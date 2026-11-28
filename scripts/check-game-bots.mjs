@@ -6,7 +6,7 @@
 //     · AI 那一步被规则拒了却被静默跳过 ⇒ 这一期少一个人、榜单少一条；
 //     · 扣血 / 淘汰 / 胜者与 rules 说的不一致 ⇒ 界面把错的名次念得头头是道；
 //     · 事件回合漏抽 / 事件选完没进下一回合 ⇒ 一局跑不完；
-//     · 8 回合打满却没有胜者，或者剩 2 人了还在继续打。
+//     · 6 回合打满却没有胜者，或者剩 2 人了还在继续打。
 //   src 里这一串编排是**纯函数**，所以不装 App、不开浏览器就能整局跑一遍 —— 这些只要跑就看得见。
 // ★ 一条规则都不在这里重写：import 的就是线上那三份（rules / bots / phases）。
 // ★ 反例都写了"错的时候会怎样"：见每个 rejects 上面的注释。
@@ -127,7 +127,7 @@ const shopOf = (state, id) => state.shops[id];
   eq("AI 三票都落在别人的片子上", voting.entries.reduce((sum, e) => sum + e.votedBy.length, 0), 3);
 }
 
-// ────────────────────────────── 1. 整局：8 回合 / 扣血 / 淘汰 / 胜者 / 事件（§2.0 / §2.5 / §2.3b） ──────────────────────────────
+// ────────────────────────────── 1. 整局：6 回合 / 扣血 / 淘汰 / 胜者 / 事件（§2.0 / §2.5 / §2.3b） ──────────────────────────────
 
 /**
  * 一局的完整跑法（真人那几步用最简单的合法选择：买第一张买得起且装得下的卡、交最好的卡、
@@ -183,7 +183,11 @@ function playOne(seed, ids = IDS, ai = AI) {
       eq(`第 ${state.round} 回合排片按上一期名次倒序`, playlist.map((e) => e.playerId), ranked);
     }
     state = must("进展映", P.toScreening(state, ai, rng)).state;
-    state = must("真人点赞", R.likeEntry(state, ME, playlist[0].id)).state;
+    // 2026-11-28 主人规格：不能赞自己。真人挑一条别人的（自己那条另有反例断言）。
+    const likeTarget = playlist.find((entry) => entry.playerId !== ME) ?? playlist[0];
+    const myEntryNow = R.entryOfPlayer(state, ME);
+    if (myEntryNow) eq(`第 ${state.round} 回合自赞被拒`, R.likeEntry(state, ME, myEntryNow.id).reason, "self-like");
+    state = must("真人点赞", R.likeEntry(state, ME, likeTarget.id)).state;
     const likedBy = state.entries.flatMap((e) => e.likedBy);
     eq(`第 ${state.round} 回合点赞没重复（一条一次）`, new Set(likedBy.map((id, i) => `${i}:${id}`)).size, likedBy.length);
 
@@ -228,7 +232,7 @@ function playOne(seed, ids = IDS, ai = AI) {
       break;
     }
 
-    // ⑥ 事件（第 2/4/6 回合之后）：AI 先选，真人从便宜的往贵的试（落不了账就试下一个，都不行才跳过）
+    // ⑥ 事件（第 2/4 回合之后）：AI 先选，真人从便宜的往贵的试（落不了账就试下一个，都不行才跳过）
     if (state.phase === "event") {
       state = must("AI 选事件", P.aiEventChoices(state, ai, rng)).state;
       const options = must("真人的事件选项", R.eventOptionsFor(state, ME)).options;
@@ -262,20 +266,20 @@ function playOne(seed, ids = IDS, ai = AI) {
   const state = first.state;
   eq("整局跑到 over", state.phase, "over");
   ok("整局至少打了 1 回合", first.rounds.length >= 1);
-  ok("整局不超过 8 回合（§5-2）", first.rounds.length <= R.MAX_ROUNDS);
+  ok("整局不超过 6 回合（§5-2）", first.rounds.length <= R.MAX_ROUNDS);
   const winners = R.winnersOf(state);
   ok("结束时给出胜者（1~2 名）", winners.length === 1 || winners.length === 2);
   ok("胜者都还活着", winners.every((id) => !find(state, id).eliminated));
   const alive = aliveOf(state);
-  ok("结束时剩 ≤2 人（或打满 8 回合）", alive.length <= 2 || state.round >= R.MAX_ROUNDS);
+  ok("结束时剩 ≤2 人（或打满 6 回合）", alive.length <= 2 || state.round >= R.MAX_ROUNDS);
   if (state.round >= R.MAX_ROUNDS && alive.length > 2) {
-    eq("打满 8 回合时按血量取两名胜者", winners.length, 2);
+    eq("打满 6 回合时按血量取两名胜者", winners.length, 2);
   }
   eq("结束时不抽事件", state.currentEventId, null);
   ok("事件最多 3 次且不重样（§2.3b）", new Set(state.drawnEventIds).size === state.drawnEventIds.length && state.drawnEventIds.length <= 3);
-  // 事件只在第 2/4/6 回合之后：跑到的回合里，事件回合必须落在这三个数上
-  const eventRounds = first.rounds.filter((r) => [2, 4, 6].includes(r.round) && r.phase === "event").map((r) => r.round);
-  eq("事件落在第 2/4/6 回合之后（打不到就不算）", eventRounds, [2, 4, 6].filter((r) => r <= state.round));
+  // 事件只在第 2/4 回合之后：跑到的回合里，事件回合必须落在这两个数上
+  const eventRounds = first.rounds.filter((r) => [2, 4].includes(r.round) && r.phase === "event").map((r) => r.round);
+  eq("事件落在第 2/4 回合之后（打不到就不算）", eventRounds, [2, 4].filter((r) => r <= state.round));
   // 复盘：同一 seed 再跑一遍，必须一模一样（AI 不许在两次之间换主意）
   const again = playOne(seed);
   eq("同一个 seed 跑出同一局（可复盘）", show(again.rounds), show(first.rounds));
@@ -304,7 +308,7 @@ function playOne(seed, ids = IDS, ai = AI) {
   eq("8 人局对手 7 个（AI 补位）", state.players.filter((p) => p.id !== ME).length, 7);
   eq("8 人局跑到 over", state.phase, "over");
   ok("8 人局至少打了 1 回合", first.rounds.length >= 1);
-  ok("8 人局不超过 8 回合（§5-2）", first.rounds.length <= R.MAX_ROUNDS);
+  ok("8 人局不超过 6 回合（§5-2）", first.rounds.length <= R.MAX_ROUNDS);
   // 第 1 回合全员都在：扣血从好到差 = 10/10/10/10/10/20/30/40（8 人阶梯，见 rules.DAMAGE_LADDER）
   eq("8 人局第 1 回合 8 个人都掉血", first.rounds[0].damages.length, 8);
   eq(
@@ -315,7 +319,7 @@ function playOne(seed, ids = IDS, ai = AI) {
   const winners8 = R.winnersOf(state);
   ok("8 人局结束时给 1~2 名胜者", winners8.length === 1 || winners8.length === 2);
   ok("8 人局胜者都还活着", winners8.every((id) => !find(state, id).eliminated));
-  ok("8 人局结束时剩 ≤2 人（或打满 8 回合）", aliveOf(state).length <= 2 || state.round >= R.MAX_ROUNDS);
+  ok("8 人局结束时剩 ≤2 人（或打满 6 回合）", aliveOf(state).length <= 2 || state.round >= R.MAX_ROUNDS);
   // 复盘：同一 seed 再跑一遍逐字段一致（AI 的顺序与人数都不会在两次之间漂）
   const again = playOne(seed, IDS8, AI8);
   eq("8 人局同一个 seed 跑出同一局（可复盘）", show(again.rounds), show(first.rounds));

@@ -7,8 +7,8 @@
  *   scripts/check-game-rules.mjs 的正反例（与 data/cutProject.ts 同一条理由：规则只有一份实现，
  *   检查脚本 import 的就是线上那一份，不在脚本里重写）。
  * ★ 出处：docs/workshop-game-design.md §2.1（卡牌与背包）/ §2.2（风格卡）/ §2.3（商店与经济）/
- *   §2.3b（事件）/ §2.5（展映投票与扣血）；§5 的待拍板项取默认值（4 人、8 回合、
- *   第 2/4/6 回合后各一次事件、模型最高 L3）。
+ *   §2.3b（事件）/ §2.5（展映投票与扣血）；§5 的待拍板项取默认值（4 人、6 回合、每段 10 秒、
+ *   第 2/4 回合后各一次事件、模型最高 L3）。
  * ★ 规则层不接 UI、不接生成：没有 React / three / store，也没有一句界面文案。展示名先给英文占位，
  *   中文文案等 G2 界面那一步走 Lingui（check-i18n 的棘轮拦新增中文字面量，纯规则模块不引 @lingui）。
  */
@@ -62,7 +62,7 @@ export interface GameGenerationTier {
 }
 
 /**
- * 一期作品（§2.4 创作 / §2.5 展映投票）—— G3 是一条**占位视频**：三张卡 + 一句提示词 + 固定 5 秒。
+ * 一期作品（§2.4 创作 / §2.5 展映投票）—— G3 是一条**占位视频**：三张卡 + 一句提示词 + 固定 10 秒。
  * ★ 存卡的**本身**而不是 id：展映排片要读卡名与品质（AI 投票按品质加权），而回合内这些卡是锁住的
  *   （rules 只在 shop 阶段允许卖 / 换），所以快照就是当时的真相；G4 接真出片时这一份正好是生成契约的输入。
  * ★ 点赞 / 投票落在作品上（`likedBy` / `votedBy` 里是 playerId）：§2.5「一回合给同一条只能点一次」、
@@ -116,6 +116,39 @@ export interface EntryTally {
   rank: number;
 }
 
+/**
+ * 计分链的一期段分（2026-11-28，主人规格；公式在零依赖的 ./scoring，规则层结算时写进 GameState）。
+ *
+ * ★ 为什么放在 state 里、不放在结算回执里：一局 6 期的段分要**累加**成最终排行，
+ *   而清算之后 `entries` 会被 beginRound 清掉（作品只在"本期"有意义）—— 不在这一拍记账，
+ *   下一期就再也算不出前几期的分了。联机局暂时也走这一份本机账本（服务端还没有这些字段，见 store 的 TODO）。
+ */
+export interface PhaseScoreEntry {
+  playerId: string;
+  /** 这一段的时长（秒）：主人规格固定 10，6 期合计 60；出片实测时长不覆盖它（计分认规格）。 */
+  seconds: number;
+  /** 桌上参与本段的角色卡数（"点名越多加分越多"） */
+  roles: number;
+  /** 挂在这些角色卡上的道具卡数 */
+  items: number;
+  likes: number;
+  votes: number;
+  /** 段基础分（scoring.BASE_SEGMENT_SCORE） */
+  base: number;
+  rolePoints: number;
+  itemPoints: number;
+  likePoints: number;
+  votePoints: number;
+  /** 这一段的段分（各项相加） */
+  total: number;
+}
+
+/** 一期（阶段）的段分账本：round + 全员各自的段分。 */
+export interface PhaseScore {
+  round: number;
+  entries: PhaseScoreEntry[];
+}
+
 /** 一期的两个榜 + 综合名次（§2.5）；rules.settleRoundFromVotes 会把它连同结算摘要一起交出来。 */
 export interface RoundTally {
   round: number;
@@ -136,9 +169,9 @@ export interface RoundTally {
  *   create  → 创作阶段（G4）
  *   screening → 展映（§2.5）
  *   voting  → 投票（§2.5）
- *   event   → 事件三选一（§2.3b；只在第 2/4/6 回合结算后出现）
+ *   event   → 事件三选一（§2.3b；只在第 2/4 回合结算后出现）
  *   round-end → 本期收尾，等 beginRound 进下一回合
- *   over    → 本局结束（剩下 ≤2 人或打满 §5 默认的 8 回合）
+ *   over    → 本局结束（剩下 ≤2 人或打满 §5 默认的 6 回合）
  * ★ phase 是**唯一的开关**：卖卡 / 装备只准在 shop 阶段（创作阶段背包锁住，否则正在出片的那一段
  *   会引用一张被卖掉 / 被换掉的卡），查 phase 的地方一律回 "wrong-phase"、不静默放过。
  */
@@ -305,13 +338,13 @@ export interface RoundSettlement {
   eliminated: string[];
   /** 本期结束还活着的人（按名次）。 */
   alive: string[];
-  /** 本期结束时的胜者：剩下 ≤2 人时给；打满 8 回合给血最多的两名；否则空数组。 */
+  /** 本期结束时的胜者：剩下 ≤2 人时给；打满 6 回合给血最多的两名；否则空数组。 */
   winners: string[];
   streaks: StreakEntry[];
 }
 
 export interface GameState {
-  /** 1 起。第 2/4/6 回合结算后出事件（§2.3b / §5-7 默认值）。 */
+  /** 1 起。第 2/4 回合结算后出事件（§2.3b / §5-7 默认值）。 */
   round: number;
   phase: GamePhase;
   players: GamePlayer[];
@@ -350,4 +383,11 @@ export interface GameState {
    * ★ 放在 state 里而不是模块级计数器：模块级的计数器活过「新开一局」，回放 / 测试就对不上了。
    */
   cardSerial: number;
+  /**
+   * 计分链的账本：每结算一期追加一条（rules.settleRoundFromVotes 一处写）。
+   * ★ 只记**规则事实**（那一期的卡数 / 赞 / 票）；最终排行由零依赖的 scoring.matchLeaderboardOf 现算，
+   *   不在 state 里另存一份"总分"——总分与段分两处存，改公式时必漂。
+   * ★ 6 期一满就是"每人 6 段 × 10 秒 = 60 秒"，与 scoring.MATCH_PHASES / SEGMENT_SECONDS 同一条规格。
+   */
+  phaseScores: PhaseScore[];
 }

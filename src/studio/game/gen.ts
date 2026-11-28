@@ -25,7 +25,7 @@ import {
   type AppendSpec,
   type FlowNode,
 } from "../flowStore";
-import { castCardsOf } from "./rules";
+import { castCardsOf, VIDEO_SECONDS } from "./rules";
 import { genTierIdOf } from "./genTier";
 import type { GamePlayer } from "./types";
 
@@ -45,6 +45,8 @@ export function gameMaterialOf(card: { id: string; type: "role" | "scene" | "ite
  * 这一期的出片契约：桌面上的卡（+ 装备在角色身上的道具）当素材，玩家那句当剧情。
  * ★ `chain: false`：每回合那一段是独立的（摆哪几张卡由玩家自己说，不承接上一段的尾帧）——
  *   承接会让"这回合换了个场景"变成"接着上一段的画面拍"，而两张卡根本不是同一场戏。
+ * ★ `durationSec: VIDEO_SECONDS`（2026-11-28 主人规格：每段**固定 10 秒**）：真出片那一发按 10 秒下单，
+ *   6 段合成 60 秒；改时长只改 scoring.SEGMENT_SECONDS 一处（rules.VIDEO_SECONDS 转发它）。
  * ★ `gameRound` 标记这一局出的段（工作流预览只认它），不缺省。
  */
 export function gameSegmentSpec(player: GamePlayer, prompt: string, round: number): AppendSpec {
@@ -52,7 +54,7 @@ export function gameSegmentSpec(player: GamePlayer, prompt: string, round: numbe
   const proposalId = uid("game");
   return {
     proposals: [
-      { id: proposalId, title: `R${round}`, plot: prompt, firstFrame: "", lastFrame: "", durationSec: 5 },
+      { id: proposalId, title: `R${round}`, plot: prompt, firstFrame: "", lastFrame: "", durationSec: VIDEO_SECONDS },
     ],
     chosenId: proposalId,
     materials,
