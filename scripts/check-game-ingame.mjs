@@ -280,6 +280,20 @@ console.log("5) 源码断言（接线）");
   ok("投票面板每条投稿有举报键", voting.includes("<ReportButton"));
   ok("投票面板与展映共用同一份举报判据", voting.includes("entryReportTargetOf("));
 
+  // ★ 2026-11-28（对局计分链）：本机的展映 / 投票从两块底部面板换成**一整屏计分页**
+  //   （渐黑切过去、轮流播 10 秒、♥ / ◆ 两个动作、自己那条禁用）。联机仍走 Online* 两块面板。
+  const scoreStage = read("src/studio/game/ui/ScoringVoteStage.tsx");
+  ok("本机计分页挂进 GameLayer（voting 阶段 + 单机才走它）", layer.includes("ScoringVoteStage") && /!online && stage === "voting"/.test(layer));
+  ok("计分页读 view.scoringViewOf（不在组件里算规则）", scoreStage.includes("scoringViewOf("));
+  ok("两个动作的禁用态来自 scoring.likeStateOf / voteStateOf（view 里）", read("src/studio/game/view.ts").includes("likeStateOf("));
+  ok("段分预览用 scoring.segmentScoreOf（与结算同一份公式）", scoreStage.includes("segmentScoreOf(") && scoreStage.includes("../scoring"));
+  ok("渐黑转场：黑幕 0→1 之后再挂内容（.ingame-rise 复用）", scoreStage.includes("CURTAIN_MS") && scoreStage.includes("ingame-rise") && scoreStage.includes("transition-opacity"));
+  ok("减少动态：渐黑幕不做过渡", scoreStage.includes("motion-reduce:transition-none"));
+  ok("排行榜小窗挂在 GameLayer", layer.includes("<LeaderboardWindow"));
+  const leaderboard = read("src/studio/game/ui/LeaderboardWindow.tsx");
+  ok("排行榜读 view.scoreboardOf（累计分由纯函数算）", leaderboard.includes("scoreboardOf("));
+  ok("排行榜的关闭键走 store.dismissLeaderboard（回桌面进下一阶段）", leaderboard.includes("dismissLeaderboard()"));
+
   const reportCore = read("src/studio/game/reports.ts");
   ok("判据模块是零依赖（只可能 import type）", !/^\s*import\s+(?!type\b)/m.test(reportCore));
   ok("两类 targetType 与 server models/Report.js 逐字相等", reportCore.includes('"user" | "game-entry"'));
@@ -770,8 +784,10 @@ console.log("8) 新手引导：大厅（lobby）+ 对局（ingame）");
     { name: "game-shop", top: 6, bottom: 136.8 }, // 商店栏 = 满宽横带（6 是舞台内边距）
     { name: "game-bag", top: 263.8, bottom: 351 }, // 手牌 4 张（含「卖 +1」那一行）
     { name: "game-create", top: 154.9, bottom: 248.8 },
-    { name: "game-like", top: 221, bottom: 242.8 },
-    { name: "game-vote", top: 139.5, bottom: 242.8 },
+    // 2026-11-28（对局计分链）：展映 / 投票并成一整屏计分页，两个锚点在同一排按钮里
+    // （实测 800×363：top 88.3 / bottom 124.3 —— 见 docs/game-scoring.md §6）
+    { name: "game-like", top: 88.3, bottom: 124.3 },
+    { name: "game-vote", top: 88.3, bottom: 124.3 },
     { name: "game-result", top: 167.3, bottom: 248.8 },
   ];
   const cardBox = (a) => {
@@ -809,9 +825,11 @@ console.log("8) 新手引导：大厅（lobby）+ 对局（ingame）");
   eq("商店栏（顶部那一条）", anchorIn("src/studio/game/ui/ShopPanel.tsx", "game-shop"), 1);
   eq("背包条（拖出卡的那一半；3D 卡位没有 DOM 锚点）", anchorIn("src/studio/game/ui/BagBar.tsx", "game-bag"), 1);
   eq("创作面板（本地 / 联机同一个组件）", anchorIn("src/studio/game/ui/CreatePanel.tsx", "game-create"), 1);
-  eq("展映控制条（本地那一屏）", anchorIn("src/studio/game/ui/ScreeningPanel.tsx", "game-like"), 1);
+  eq("展映/投票控制区（本机的计分全屏页：♥ / ◆ 两个锚点同屏）", [
+    anchorIn("src/studio/game/ui/ScoringVoteStage.tsx", "game-like"),
+    anchorIn("src/studio/game/ui/ScoringVoteStage.tsx", "game-vote"),
+  ], [1, 1]);
   eq("展映控制条（联机那一屏，同一个锚点名）", anchorIn("src/studio/game/ui/OnlineScreeningPanel.tsx", "game-like"), 1);
-  eq("投票卡排（本地那一屏）", anchorIn("src/studio/game/ui/VotingPanel.tsx", "game-vote"), 1);
   eq("投票卡排（联机那一屏，同一个锚点名）", anchorIn("src/studio/game/ui/OnlineVotingPanel.tsx", "game-vote"), 1);
   // 结算屏有四个正式分支（联机结算 / 联机结束 / 本机结算 / 本机结束），每个根都挂：少挂一个那一支的圈就没了
   eq("结算屏的**四个**分支根都挂了锚点", anchorIn("src/studio/game/ui/RoundResultPanel.tsx", "game-result"), 4);

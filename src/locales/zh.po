@@ -867,6 +867,12 @@ msgstr "{0} 人做了同款"
 msgid "{0} 人按这条的流程做了同款"
 msgstr "{0} 人按这条的流程做了同款"
 
+#. placeholder {0}: row.roles
+#. placeholder {1}: row.items
+#: src/studio/game/ui/LeaderboardWindow.tsx
+msgid "{0} 人物 · {1} 道具"
+msgstr "{0} 人物 · {1} 道具"
+
 #. placeholder {0}: source.title
 #: src/studio/ui/SchemeEditorSheet.tsx
 msgid "{0} 副本"
@@ -3393,6 +3399,10 @@ msgstr "<0>这一步不是每次都全对。</0>实测每隔几发就会有 1~2 
 msgid "⏳ 接着等上一组（图不再收钱）"
 msgstr "⏳ 接着等上一组（图不再收钱）"
 
+#: src/studio/game/ui/ScoringVoteStage.tsx
+msgid "⏸"
+msgstr "⏸"
+
 #: src/studio/game/ui/OnlineScreeningPanel.tsx
 #: src/studio/game/ui/ScreeningPanel.tsx
 msgid "⏸ 暂停"
@@ -3419,6 +3429,10 @@ msgstr "▭ 框"
 msgid "▲ 收起"
 msgstr "▲ 收起"
 
+#: src/studio/game/ui/ScoringVoteStage.tsx
+msgid "▶"
+msgstr "▶"
+
 #: src/pages/SupportModelNewPage.tsx
 msgid "▶ 再跑一遍"
 msgstr "▶ 再跑一遍"
@@ -3434,6 +3448,10 @@ msgstr "▶ 圈选"
 #: src/studio/game/ui/PhaseBar.tsx
 msgid "▶ 开始展映"
 msgstr "▶ 开始展映"
+
+#: src/studio/game/ui/PhaseBar.tsx
+msgid "▶ 开始投票 / 点赞"
+msgstr "▶ 开始投票 / 点赞"
 
 #: src/pages/SupportModelNewPage.tsx
 msgid "▶ 开始试跑"
@@ -3483,6 +3501,7 @@ msgstr "▼ 展开"
 #~ msgstr "▾ 收起商店"
 
 #: src/studio/game/ui/OnlineScreeningPanel.tsx
+#: src/studio/game/ui/ScoringVoteStage.tsx
 #: src/studio/game/ui/ScreeningPanel.tsx
 #: src/studio/game/ui/SpectateScreen.tsx
 msgid "◀ 上一条"
@@ -3491,6 +3510,14 @@ msgstr "◀ 上一条"
 #: src/pages/CutPage.tsx
 #~ msgid "◀ 前移"
 #~ msgstr "◀ 前移"
+
+#: src/studio/game/ui/ScoringVoteStage.tsx
+msgid "◆ 投这一条"
+msgstr "◆ 投这一条"
+
+#: src/studio/game/ui/ScoringVoteStage.tsx
+msgid "◆ 进入投票"
+msgstr "◆ 进入投票"
 
 #: src/studio/StudioPage.tsx
 msgid "○ 演示模式"
@@ -3516,6 +3543,10 @@ msgstr "★ 封面"
 #: src/components/DeckCard.tsx
 msgid "★ 当前"
 msgstr "★ 当前"
+
+#: src/studio/game/ui/ScoringVoteStage.tsx
+msgid "♥ 点赞这一条"
+msgstr "♥ 点赞这一条"
 
 #. placeholder {0}: liveAnns.length
 #. placeholder {1}: annBySeg.size
@@ -4515,6 +4546,10 @@ msgstr "💬 记录"
 #: src/pages/CutPage.tsx
 #~ msgid "💬 说一句"
 #~ msgstr "💬 说一句"
+
+#: src/studio/game/ui/ScoringVoteStage.tsx
+msgid "📊 看排行榜"
+msgstr "📊 看排行榜"
 
 #. placeholder {0}: report.summary.round
 #: src/studio/game/ui/RoundResultPanel.tsx
@@ -6404,6 +6439,7 @@ msgid "下一回合能出 {0} 段"
 msgstr "下一回合能出 {0} 段"
 
 #: src/studio/game/ui/OnlineScreeningPanel.tsx
+#: src/studio/game/ui/ScoringVoteStage.tsx
 #: src/studio/game/ui/ScreeningPanel.tsx
 #: src/studio/game/ui/SpectateScreen.tsx
 msgid "下一条 ▶"
@@ -6894,6 +6930,10 @@ msgstr "不给封面也能发，市场里会是一块空的卡面。"
 msgid "不能投给自己——选别人的一条"
 msgstr "不能投给自己——选别人的一条"
 
+#: src/studio/game/ui/ScoringVoteStage.tsx
+msgid "不能投自己"
+msgstr "不能投自己"
+
 #: src/studio/game/roundsReasons.ts
 msgid "不能投自己那条片子"
 msgstr "不能投自己那条片子"
@@ -6901,6 +6941,14 @@ msgstr "不能投自己那条片子"
 #: src/api/blocking.ts
 msgid "不能拉黑自己。"
 msgstr "不能拉黑自己。"
+
+#: src/studio/game/reasons.ts
+msgid "不能给自己的片子点赞——点别人的一条"
+msgstr "不能给自己的片子点赞——点别人的一条"
+
+#: src/studio/game/ui/ScoringVoteStage.tsx
+msgid "不能赞自己"
+msgstr "不能赞自己"
 
 #: src/studio/game/ui/CreatePanel.tsx
 msgid "不花 token：用占位片交这一期"
@@ -9115,6 +9163,10 @@ msgstr "免费版用 MiniMax 出片只能用文字：这一段带着画面或参
 msgid "全不选"
 msgstr "全不选"
 
+#: src/studio/game/ui/ScoringVoteStage.tsx
+msgid "全员表态完毕——可以看排行榜了。"
+msgstr "全员表态完毕——可以看排行榜了。"
+
 #: src/studio/game/ui/PhaseBar.tsx
 msgid "全员都交片了（{submittedCount}/{aliveCount}）"
 msgstr "全员都交片了（{submittedCount}/{aliveCount}）"
@@ -9392,10 +9444,15 @@ msgstr "关键帧还在画（约 20~30 秒），画完才能另挑特效。"
 #: src/components/GenerationPill.tsx
 #: src/components/IconTapButton.tsx
 #: src/components/UpdateSheet.tsx
+#: src/studio/game/ui/LeaderboardWindow.tsx
 #: src/studio/game/ui/RoomScreen.tsx
 #: src/studio/ui/modals.tsx
 msgid "关闭"
 msgstr "关闭"
+
+#: src/studio/game/ui/LeaderboardWindow.tsx
+msgid "关闭 · 回桌面（发利息）"
+msgstr "关闭 · 回桌面（发利息）"
 
 #: src/studio/game/ui/MatchHistory.tsx
 msgid "关闭回放"
@@ -13152,6 +13209,10 @@ msgstr "同一秒被标了不止一次。删掉重复的那几帧再来（重复
 msgid "同分区 · {0}"
 msgstr "同分区 · {0}"
 
+#: src/studio/game/ui/LeaderboardWindow.tsx
+msgid "同分同名次；顺序按票、赞、座位定死（同一局永远同一张榜）。"
+msgstr "同分同名次；顺序按票、赞、座位定死（同一局永远同一张榜）。"
+
 #: src/pages/LoginPage.tsx
 msgid "同意协议"
 msgstr "同意协议"
@@ -14533,6 +14594,10 @@ msgstr "定稿与重拍不能同时做——先定稿，满意了再重拍"
 msgid "实习生导演"
 msgstr "实习生导演"
 
+#: src/studio/game/ui/LeaderboardWindow.tsx
+msgid "实时排行榜"
+msgstr "实时排行榜"
+
 #: src/studio/game/roundsReasons.ts
 #~ msgid "实时连接中"
 #~ msgstr "实时连接中"
@@ -14951,9 +15016,17 @@ msgstr "展开简介"
 msgid "展映"
 msgstr "展映"
 
+#: src/studio/game/ui/ScoringVoteStage.tsx
+msgid "展映中：每一条都能点一次 ♥；票在「进入投票」之后投。"
+msgstr "展映中：每一条都能点一次 ♥；票在「进入投票」之后投。"
+
 #: src/studio/game/ui/PhaseBar.tsx
 msgid "展映中：给别人的片子点赞（联机版不能给自己点赞）"
 msgstr "展映中：给别人的片子点赞（联机版不能给自己点赞）"
+
+#: src/studio/game/ui/ScoringVoteStage.tsx
+msgid "展映中先点赞；点下面「进入投票」之后 ◆ 才会亮。"
+msgstr "展映中先点赞；点下面「进入投票」之后 ◆ 才会亮。"
 
 #: src/components/guide/tours.tsx
 msgid "展映时点赞"
@@ -14962,6 +15035,10 @@ msgstr "展映时点赞"
 #: src/pages/CreatePage.tsx
 msgid "展映看全员的片，点赞榜 + 投票榜"
 msgstr "展映看全员的片，点赞榜 + 投票榜"
+
+#: src/studio/game/ui/ScoringVoteStage.tsx
+msgid "展映结束后才能点赞"
+msgstr "展映结束后才能点赞"
 
 #: src/components/guide/tours.tsx
 msgid "工作台里的「删除」不是从列表里划掉：<0>云端那段模板视频和原始素材会一起没掉</0>， 谁都找不回。所以要点两下才认。"
@@ -15535,6 +15612,14 @@ msgstr "已把上一笔 Google Play 购买取回，到账 {0} token"
 msgid "已把上一笔购买取回，到账 {0} token"
 msgstr "已把上一笔购买取回，到账 {0} token"
 
+#: src/studio/game/ui/ScoringVoteStage.tsx
+msgid "已投过（一人一票）"
+msgstr "已投过（一人一票）"
+
+#: src/studio/game/ui/ScoringVoteStage.tsx
+msgid "已投这一条 ◆"
+msgstr "已投这一条 ◆"
+
 #: src/components/BlockButton.tsx
 msgid "已拉黑"
 msgstr "已拉黑"
@@ -15675,6 +15760,10 @@ msgstr "已添加"
 #: src/pages/SettingsStoragePage.tsx
 msgid "已清理 {n} 个文件"
 msgstr "已清理 {n} 个文件"
+
+#: src/studio/game/ui/ScoringVoteStage.tsx
+msgid "已点赞 ♥"
+msgstr "已点赞 ♥"
 
 #: src/studio/game/ui/OnlineScreeningPanel.tsx
 #: src/studio/game/ui/ScreeningPanel.tsx
@@ -16314,6 +16403,10 @@ msgstr "开新的这条"
 #: src/studio/game/ui/VotingPanel.tsx
 msgid "弃权"
 msgstr "弃权"
+
+#: src/studio/game/ui/ScoringVoteStage.tsx
+msgid "弃权（也算表态）"
+msgstr "弃权（也算表态）"
 
 #: src/studio/canvasAgent.ts
 msgid "引号里填模板名（下面可直接点）"
@@ -16967,6 +17060,7 @@ msgid "成片预览（各段按时间线依次播放）"
 msgstr "成片预览（各段按时间线依次播放）"
 
 #: src/studio/game/labels.ts
+#: src/studio/game/ui/LeaderboardWindow.tsx
 #: src/studio/game/ui/MatchHistory.tsx
 msgid "我"
 msgstr "我"
@@ -17022,6 +17116,7 @@ msgstr "我已逐个核对，编号无误"
 #: src/components/support/VoiceMarket.tsx
 #: src/components/TabBar.tsx
 #: src/studio/game/ui/OnlineScreeningPanel.tsx
+#: src/studio/game/ui/ScoringVoteStage.tsx
 #: src/studio/game/ui/ScreeningPanel.tsx
 msgid "我的"
 msgstr "我的"
@@ -17628,9 +17723,17 @@ msgstr "投榜"
 msgid "投票"
 msgstr "投票"
 
+#: src/studio/game/ui/ScoringVoteStage.tsx
+msgid "投票 / 点赞"
+msgstr "投票 / 点赞"
+
 #: src/studio/game/ui/SpectateScreen.tsx
 msgid "投票中"
 msgstr "投票中"
+
+#: src/studio/game/ui/ScoringVoteStage.tsx
+msgid "投票阶段：给别人的一条投 ◆，或者弃权。"
+msgstr "投票阶段：给别人的一条投 ◆，或者弃权。"
 
 #: src/api/admin.ts
 msgctxt "举报对象的类别（单数）：工坊对局一回合里的一条投稿（提示词 + 生成的片子）"
@@ -21102,6 +21205,18 @@ msgstr "本片卡组 · {0} 张"
 msgid "本片弹幕 {othersCount} 条"
 msgstr "本片弹幕 {othersCount} 条"
 
+#. placeholder {0}: detail.amount
+#. placeholder {1}: detail.goldBefore
+#. placeholder {2}: detail.goldAfter
+#. placeholder {3}: detail.total
+#: src/studio/game/ui/GameLayer.tsx
+msgid "本阶段利息 +{0} 金 · 金币 {1} → {2}（本期收入 +{3}）"
+msgstr "本阶段利息 +{0} 金 · 金币 {1} → {2}（本期收入 +{3}）"
+
+#: src/studio/game/ui/GameLayer.tsx
+msgid "本阶段利息已发放"
+msgstr "本阶段利息已发放"
+
 #: src/components/flow/DialogueWizard.tsx
 msgid "机位"
 msgstr "机位"
@@ -22569,6 +22684,10 @@ msgstr "段{0}"
 msgid "段{0} · {1}s"
 msgstr "段{0} · {1}s"
 
+#: src/studio/game/ui/ScoringVoteStage.tsx
+msgid "段分（基础 100 · 人物 20 · 道具 6 · 赞 4 · 投 12）"
+msgstr "段分（基础 100 · 人物 20 · 道具 6 · 赞 4 · 投 12）"
+
 #: src/pages/CutPage.tsx
 msgid "段已删"
 msgstr "段已删"
@@ -22692,6 +22811,10 @@ msgstr "每条 {0} 字以内，最多 {1} 条。"
 #: src/pages/tutor/TutorNewPage.tsx
 msgid "每条原则都从一次失败讲起，先找哪里错了再倒推。"
 msgstr "每条原则都从一次失败讲起，先找哪里错了再倒推。"
+
+#: src/studio/game/ui/ScoringVoteStage.tsx
+msgid "每段 10 秒 · 6 段共 60 秒"
+msgstr "每段 10 秒 · 6 段共 60 秒"
 
 #. placeholder {0}: run.brief.length
 #: src/components/cut/AutoEditSheet.tsx
@@ -26098,6 +26221,7 @@ msgstr "看着满意就定稿：把这同一份样片升成 1080p 成片（画�
 
 #. placeholder {0}: dot + 1
 #: src/studio/game/ui/OnlineScreeningPanel.tsx
+#: src/studio/game/ui/ScoringVoteStage.tsx
 #: src/studio/game/ui/ScreeningPanel.tsx
 #: src/studio/game/ui/SpectateScreen.tsx
 msgid "看第 {0} 条"
@@ -26812,6 +26936,10 @@ msgstr "空镜"
 msgid "空镜（没放卡）"
 msgstr "空镜（没放卡）"
 
+#: src/studio/game/ui/ScoringVoteStage.tsx
+msgid "空镜（这一期没放卡）"
+msgstr "空镜（这一期没放卡）"
+
 #: src/types.ts
 msgid "空间结构、地貌与建筑轮廓及整体色调"
 msgstr "空间结构、地貌与建筑轮廓及整体色调"
@@ -26912,6 +27040,11 @@ msgstr "第 {0} / {1} 步"
 #: src/studio/ui/SceneRails.tsx
 #~ msgid "第 {0} / {1} 页 · 翻页用桌面两侧的箭头"
 #~ msgstr "第 {0} / {1} 页 · 翻页用桌面两侧的箭头"
+
+#. placeholder {0}: last?.round ?? state.round
+#: src/studio/game/ui/LeaderboardWindow.tsx
+msgid "第 {0} / {MATCH_PHASES} 期"
+msgstr "第 {0} / {MATCH_PHASES} 期"
 
 #. placeholder {0}: stepNow + 1
 #: src/studio/game/ui/DealingB.tsx
@@ -27403,6 +27536,10 @@ msgstr "第 {partIndex} 段 · {partTitle}"
 #: src/components/blockout/VisionFramePicker.tsx
 msgid "第 {rel} 秒"
 msgstr "第 {rel} 秒"
+
+#: src/studio/game/ui/ScoringVoteStage.tsx
+msgid "第 {round} / {MATCH_PHASES} 期"
+msgstr "第 {round} / {MATCH_PHASES} 期"
 
 #: src/studio/game/ui/GenSheet.tsx
 msgid "第 {round} 回合 · 视频生成"
@@ -28278,6 +28415,10 @@ msgstr "紫"
 msgctxt "人偶的主色（挂卡提醒那句话里显示）"
 msgid "紫"
 msgstr "紫"
+
+#: src/studio/game/ui/LeaderboardWindow.tsx
+msgid "累计段分 = 已结算各期相加"
+msgstr "累计段分 = 已结算各期相加"
 
 #: src/components/guide/tours.tsx
 msgid "组卡组：怎么加、怎么改"
@@ -30823,6 +30964,11 @@ msgstr "还存不了草稿（空白工程或写盘失败）"
 msgid "还差 {0} 个人表态——全员表态之后才能结算"
 msgstr "还差 {0} 个人表态——全员表态之后才能结算"
 
+#. placeholder {0}: view.pending
+#: src/studio/game/ui/ScoringVoteStage.tsx
+msgid "还差 {0} 个人表态。"
+msgstr "还差 {0} 个人表态。"
+
 #. placeholder {0}: round.votesPending
 #: src/studio/game/ui/SpectateScreen.tsx
 msgid "还差 {0} 人表态"
@@ -31884,6 +32030,10 @@ msgstr "这一期没有抽到事件——等下一回合。"
 msgid "这一期没有片子可放（数据不对）——去右栏结束对局再开一局。"
 msgstr "这一期没有片子可放（数据不对）——去右栏结束对局再开一局。"
 
+#: src/studio/game/ui/ScoringVoteStage.tsx
+msgid "这一期没有片子可放（数据不对）——回桌面结束这一局再开一局。"
+msgstr "这一期没有片子可放（数据不对）——回桌面结束这一局再开一局。"
+
 #: src/studio/game/reasons.ts
 msgid "这一期没有这条片子"
 msgstr "这一期没有这条片子"
@@ -32171,6 +32321,11 @@ msgstr "这一步已计费 {price} token。"
 #: src/pages/SupportModelNewPage.tsx
 msgid "这一步是把「我们的演出协议」对到「你这个模型自己的名字」上。不改也行 —— 服务器已经按常见命名猜了一份，下面每一行左边的 ▶ 可以当场在上面的预览里试一下。"
 msgstr "这一步是把「我们的演出协议」对到「你这个模型自己的名字」上。不改也行 —— 服务器已经按常见命名猜了一份，下面每一行左边的 ▶ 可以当场在上面的预览里试一下。"
+
+#. placeholder {0}: String(rejection.failure.reason)
+#: src/studio/game/ui/ScoringVoteStage.tsx
+msgid "这一步没成功：{0}"
+msgstr "这一步没成功：{0}"
 
 #. placeholder {0}: String(failure.reason)
 #: src/studio/game/reasons.ts
@@ -34049,6 +34204,10 @@ msgstr "这是会发出去的开头画面——不对就再点一次「换一张
 msgid "这是你公开的制作过程；到<0>编辑页</0>可以关闭或删除。"
 msgstr "这是你公开的制作过程；到<0>编辑页</0>可以关闭或删除。"
 
+#: src/studio/game/ui/ScoringVoteStage.tsx
+msgid "这是你自己的段：可以看，不能赞、不能投——选别人的一条。"
+msgstr "这是你自己的段：可以看，不能赞、不能投——选别人的一条。"
+
 #: src/components/VideoTemplateExtractor.tsx
 msgid "这是做模板这一次的花费；以后每次有人套用出片，按所套那一段的时长另计一笔。"
 msgstr "这是做模板这一次的花费；以后每次有人套用出片，按所套那一段的时长另计一笔。"
@@ -34576,6 +34735,10 @@ msgstr "这颗键印着价钱"
 #: src/components/guide/tours.tsx
 msgid "这颗键才真的开局"
 msgstr "这颗键才真的开局"
+
+#: src/studio/game/ui/ScoringVoteStage.tsx
+msgid "进入投票后才能投"
+msgstr "进入投票后才能投"
 
 #: src/components/PhotoSubjectPicker.tsx
 msgid "进卡的那一张"

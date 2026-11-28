@@ -179,10 +179,12 @@ export default function PhaseBar({
         break;
       case "create":
         // ★ G4 第 3 步起没有"三个虚框"了（一期作品的卡 = 桌面上的卡 + 装备的道具，见 rules.castCardsOf）
+        // ★ 2026-11-28：交片之后进的是「投票 / 点赞」全屏页（每一段 10 秒、6 段 60 秒），
+        //   那颗键就是"全员就绪之后开始投票/点赞"。
         hint = roundView?.mine
           ? t`交片了：${roundView.mine.entry.cards.length} 张卡 + 一句提示词（${Math.round(roundView.mine.entry.seconds)} 秒）`
           : t`桌面上摆好卡、写一句提示词，点「🎬 视频生成」真出片（或交占位片）`;
-        action = { label: t`▶ 开始展映`, onClick: () => useGame.getState().enterScreening(), tone: "primary" };
+        action = { label: t`▶ 开始投票 / 点赞`, onClick: () => useGame.getState().enterScreening(), tone: "primary" };
         break;
       case "screening":
         hint = t`播放中每条可以点赞（同一条只能点一次），看完去投票`;

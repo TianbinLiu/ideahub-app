@@ -53,6 +53,10 @@ const ZERO_DEP = [
   "src/data/live2dMotionCheck.ts",
   "src/data/gameTicketRules.ts",
   "src/studio/game/rules.ts",
+  // 对局计分链（2026-11-28，主人规格）：段分公式 / 断点利息 / 点赞投票合法性 / 6 期累计排行。
+  // scripts/check-game-scoring.mjs 直接 import 它跑正反例；值导出为零（只 import type 两个账本形状），
+  // 规则层 rules.ts 值引用它 —— 这正是 ③ 允许的"零依赖模块之间值引用"。
+  "src/studio/game/scoring.ts",
   // 大厅 / 自定义房间的纯状态机（2026-11-23）：scripts/check-game-lobby.mjs 直接 import 它跑正反例。
   // ★ 它值引用 rules.ts（那一个也是零依赖模块，座位数上下界只有一份），这不是违反 ③ 而是 ③ 允许的
   //   "值 import 只许来自表里另一个零依赖模块"。

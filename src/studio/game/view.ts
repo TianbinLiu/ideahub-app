@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 对局界面读的那一份视图模型（G2 第二块：把规则引擎接到工坊界面上）。
  *
  * ★ 这里**一条规则都不算**：利息、档位、背包占用、类型上限、连胜口径全部问 ./rules
@@ -11,6 +11,8 @@
  *   labels.ts，失败原因的人话在 reasons.ts —— 三个文件各管一段，别混。
  */
 import { modelUpgradeGate } from "./genTier";
+import { matchLeaderboardOf, likeStateOf, voteStateOf } from "./scoring";
+import type { LikeState, MatchScoreRow, VoteState } from "./scoring";
 import {
   bagUsage,
   entryById,
@@ -33,6 +35,7 @@ import type {
   GamePhase,
   GamePlayer,
   GameState,
+  PhaseScore,
   RoundEntry,
   RoundSettlement,
   RoundTally,
@@ -181,11 +184,77 @@ export function roundViewOf(state: GameState, playerId: string): RoundView | nul
   return {
     playlist,
     mine: mineEntry ? entryViewOf(mineEntry, playerId) : null,
-    canLike: state.phase === "screening",
+    // 点赞在展映与投票两个阶段都能点（2026-11-28：投票页把"♥ / ◆"摆在同一屏）
+    canLike: state.phase === "screening" || state.phase === "voting",
     votable: playlist.filter((view) => !view.mine),
     spoken,
     pending: votesPendingOf(state).length,
   };
+}
+
+/**
+ * 「投票/点赞页」的读数（2026-11-28 主人规格）：一屏里两个动作的**开关与禁用理由**。
+ * ★ 判据来自零依赖的 scoring.likeStateOf / voteStateOf（按钮灰着说的理由与 rules 回执同一份），
+ *   组件只负责画，不自己拼 `phase === … && !mine && …`。
+ */
+export interface ScoringEntryView extends EntryView {
+  like: LikeState;
+  vote: VoteState;
+}
+
+export interface ScoringView {
+  phase: GamePhase;
+  /** 这一期按展映顺序排好的片子（含自己那条：自己那条只展示、按钮是禁用态） */
+  playlist: ScoringEntryView[];
+  mine: ScoringEntryView | null;
+  /** 我这一期表过态没有（投过 / 弃权过） */
+  spoken: boolean;
+  /** 还差几个人表态（全员表态后能看排行榜） */
+  pending: number;
+  /** 这一期已经能结算了吗（我表过态 + 全员表态；点「看排行榜」会先走投票阶段再结算） */
+  readyForLeaderboard: boolean;
+}
+
+export function scoringViewOf(state: GameState, playerId: string): ScoringView | null {
+  const base = roundViewOf(state, playerId);
+  if (!base) return null;
+  const playlist: ScoringEntryView[] = base.playlist.map((entry) => ({
+    ...entry,
+    like: likeStateOf({ phase: state.phase, mine: entry.mine, likedByMe: entry.likedByMe }),
+    vote: voteStateOf({
+      phase: state.phase,
+      mine: entry.mine,
+      votedByMe: entry.votedByMe,
+      spoken: base.spoken,
+    }),
+  }));
+  return {
+    phase: state.phase,
+    playlist,
+    mine: playlist.find((entry) => entry.mine) ?? null,
+    spoken: base.spoken,
+    pending: base.pending,
+    // 投票阶段 + 我表过态 + 全员表过态 ⇒ 可以结算（AI 的票在 enterVoting 那一拍投完）
+    readyForLeaderboard: base.spoken && base.pending === 0,
+  };
+}
+
+/** 最近一期（当前那一期）的段分账本；还没结算过就是 null。 */
+export function lastPhaseScoreOf(state: GameState): PhaseScore | null {
+  const phases = state.phaseScores ?? [];
+  return phases.length > 0 ? phases[phases.length - 1] : null;
+}
+
+/**
+ * 一局的累计排行（实时排行榜小窗读它）：6 期段分相加，名次 / 顺序 / 同分规则都在 zero-dep 的
+ * scoring.matchLeaderboardOf 一处。★ 这里只补上"账本里没有段分的人"（淘汰 / 还没交片的人显示 0 分），
+ * 不重算任何一个数。
+ */
+export function scoreboardOf(state: GameState): MatchScoreRow[] {
+  return matchLeaderboardOf(
+    state.phaseScores ?? [],
+    state.players.map((player) => player.id),
+  );
 }
 
 /** 一条作品按 entryId 取出来（结算屏要把榜单上的 entryId 换回卡名 / 提示词）。 */

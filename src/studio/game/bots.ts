@@ -143,13 +143,15 @@ const AI_LIKE_CHANCE = 0.55;
 /**
  * AI 在展映里给哪些片子点赞（返回 entryId 列表，调用方逐条走 rules.likeEntry）。
  * ★ 随机、不看品质：点赞是"讨喜"，本来就该和"专业"（投票）分开 —— §2.5 要的就是两个榜。
- * ★ 也点自己那条（规则允许，见 rules.likeEntry 的 ★）。
+ * ★ 不能点自己那条（2026-11-28 主人规格：不能赞/投自己）。规则也会拒；这里先不挑，
+ *   否则 toScreening 的逐条 likeEntry 会撞上 self-like 把整局停住。
  */
 export function aiLikes(state: GameState, playerId: string, rng: Rng): string[] {
   const player = state.players.find((candidate) => candidate.id === playerId);
   if (!player || player.eliminated) return [];
   const picks: string[] = [];
   for (const entry of screeningOrderOf(state)) {
+    if (entry.playerId === playerId) continue;
     if (entry.likedBy.includes(playerId)) continue;
     if (unit(rng) < AI_LIKE_CHANCE) picks.push(entry.id);
   }

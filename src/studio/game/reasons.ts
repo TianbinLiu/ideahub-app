@@ -89,6 +89,8 @@ export function ruleFailureText(failure: RuleFailure): string {
       return t`这一期没有这条片子`;
     case "entry-already-liked":
       return t`这一条你已经点过赞了（同一期同一条只能点一次）`;
+    case "self-like":
+      return t`不能给自己的片子点赞——点别人的一条`;
     case "already-voted":
       return t`这一期你已经投过票（或者已经弃权了）——一人一票`;
     case "self-vote":

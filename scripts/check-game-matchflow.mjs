@@ -204,10 +204,16 @@ console.log("7) 接线（store / GameLayer / TableScene / TripoNpc / StudioPage�
   ok("toggleShop 用 setShopOpen（幂等）+ 同一目标态不写", /setShopOpen\(match, desired\)/.test(store) && /if \(next === match\) return/.test(store));
   ok("交片显式把阶段推到 waiting", /match:\s*markSubmitted\(get\(\)\.match\)/.test(store));
   ok("生成 / 结束生成两个动作在 store 里", /beginGenerating:/.test(store) && /endGenerating:/.test(store));
+  // ★ 2026-11-28（对局计分链）：leaderboard 这一格不再是占位 —— settle 弹实时排行榜小窗，
+  //   关闭（dismissLeaderboard）走 nextRound 回下一期，利息提示由 nextRound 那一拍留下。
+  ok("结算弹实时排行榜（leaderboardOpen: true）", /leaderboardOpen:\s*true/.test(store));
+  ok("关闭排行榜回下一期（dismissLeaderboard → nextRound）", /dismissLeaderboard:[\s\S]{0,500}nextRound\(\)/.test(store));
+  ok("每阶段回桌面发利息并留提示（nextRound）", /kind:\s*"interest"/.test(store) && /interestFor\(goldBefore\)/.test(store));
 
   const layer = read("src/studio/game/ui/GameLayer.tsx");
   ok("GameLayer 从 store.match 读阶段", /useGame\(\(s\) => s\.match\.stage\)/.test(layer));
   ok("商店栏 = 流程机的 shop 格（不再 phase + shopOpen 两处拼）", /const shopVisible = stage === "shop"/.test(layer));
+  ok("GameLayer 挂计分全屏页与排行榜小窗（计分链两屏）", layer.includes("ScoringVoteStage") && layer.includes("LeaderboardWindow"));
   ok("风格屏 = stylePick（浮层）", /if \(stage === "stylePick"\)/.test(layer));
   ok("阶段喂给 gameCam", /setGameCamStage\(stage\)/.test(layer));
   ok("卸载时 resetGameCam（相机是模块单例，不能带进下一局）", /resetGameCam\(\)/.test(layer));

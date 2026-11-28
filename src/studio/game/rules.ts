@@ -7,7 +7,7 @@
  *   · 唯一的外部输入是注入的 Rng —— 同一 seed 可以复盘一局，检查脚本也能写确定性用例；
  *   · 每个改法都**返回新对象**（不改入参）、失败一律回带 `reason` 的结果（铁律八：不静默失败）。
  * ★ 规则出处（设计稿 docs/workshop-game-design.md）逐条写在对应函数头上；§5 的待拍板项用默认值：
- *   4 人、8 回合、第 2/4/6 回合后各一次事件、模型最高 L3（要 3 连胜才开放）。
+ *   4 人、6 回合（每段 10 秒；2026-11-28 主人规格）、第 2/4 回合后各一次事件、模型最高 L3（要 3 连胜才开放）。
  * ★ 为什么所有东西都堆在一个文件：Node 剥类型后直接 import 它（检查脚本）要求运行时零依赖；
  *   拆成多个 import 值的文件就要开 allowImportingTsExtensions，而且规则会散成两处实现。
  */
@@ -37,6 +37,21 @@ import type {
   TableSlot,
   TableSlots,
 } from "./types";
+// ★ 计分链（2026-11-28）：规格常量 / 段分 / 利息 / 投票合法性都在零依赖的 ./scoring 一处，
+//   规则层只调用。这一行是**值 import**，但 scoring.ts 在 check-import-direction 的 ZERO_DEP 表里
+//   （与 lobby.ts → rules.ts 同一条允许：零依赖模块之间可以值引用），Node 直接 import 照样起得来。
+import {
+  INTEREST_CAP as SCORING_INTEREST_CAP,
+  INTEREST_STEP_GOLD,
+  MATCH_PHASES,
+  SEGMENT_SECONDS,
+  interestOf,
+  likePhaseOpen,
+  likeRejectionOf,
+  phaseScoreOf,
+  votePhaseOpen,
+  voteRejectionOf,
+} from "./scoring.ts";
 
 // ────────────────────────────── 常量（设计稿里写死的数都在这里，别在函数里现编） ──────────────────────────────
 
@@ -83,11 +98,19 @@ export const START_GOLD = 4;
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 8;
 
-/** §5-2 默认值：打满 8 回合或剩下 ≤2 人结束。 */
-export const MAX_ROUNDS = 8;
+/**
+ * §5-2 默认值：打满几回合结束 —— **6 回合**（2026-11-28 主人规格：每阶段一段 10 秒、共 6 段，
+ * 每人一局 60 秒）。★ 这个数只在 scoring.MATCH_PHASES 一处；规则层从它取，界面 / 检查脚本读同一份。
+ * （G2/G3 那会儿是 8 回合、5 秒占位片：8×5=40 秒；主人这一轮把时长与段数一起钉死成 6×10=60。）
+ */
+export const MAX_ROUNDS = MATCH_PHASES;
 
-/** §2.3b / §5-7 默认值：第 2、4、6 回合结算之后各出一次事件（一局 3 次）。 */
-export const EVENT_AFTER_ROUNDS: readonly number[] = [2, 4, 6];
+/**
+ * §2.3b / §5-7 默认值：事件在**第 2、4 回合**结算之后各出一次（一局 2 次）。
+ * ★ 最后一期（第 6 回合）结算完直接 over（`isGameOver`），事件抽不到 —— 留着第 6 格只会是一条
+ *   永远为假的配置，所以这里明写 [2, 4]（G2 的 8 回合版本是 [2,4,6]）。
+ */
+export const EVENT_AFTER_ROUNDS: readonly number[] = [2, 4];
 
 /** §2.3：每回合商店刷 5 张；手动刷新 2 金；锁定免费。 */
 export const SHOP_SIZE = 5;
@@ -98,8 +121,9 @@ export const CARD_SELL_GOLD = 1;
 
 /** §2.3：每回合收入 = 基础 5 + 利息 min(5, floor(gold/10)) + 连胜/连败奖励。 */
 export const INCOME_BASE = 5;
-export const INTEREST_PER = 10;
-export const INTEREST_CAP = 5;
+/** 利息的步长与上限：**转发** scoring 的那两个数（不在两个文件里各写一遍）。 */
+export const INTEREST_PER = INTEREST_STEP_GOLD;
+export const INTEREST_CAP = SCORING_INTEREST_CAP;
 
 /**
  * 连胜 / 连败奖励档（§2.3：2 连起 +1，5 连 +3）。
@@ -165,11 +189,11 @@ export const MODEL_GATE_OPEN: ModelGate = { upgrade: true };
 export const STYLE_PICK_COUNT = 3;
 
 /**
- * §2.4：一期作品的占位视频固定 5 秒（G3 不接生成）。展映播放器的进度条按这一格走。
- * ★ 放在规则层而不是界面：一条片子的时长是"作品"的属性，G4 接真出片后由生成契约填进来，
- *   播放器那时不用改（它一直读 entry.seconds）。
+ * §2.4 / 主人规格：一期作品的占位视频**固定 10 秒**（2026-11-28 从 5 秒改成 10 秒）。
+ * ★ 6 段 × 10 秒 = 每人一局 60 秒；真出片那一发也按 10 秒下单（game/gen.ts 的 durationSec 读它）。
+ * ★ 放在规则层而不是界面：一条片子的时长是"作品"的属性，展映播放器的进度条 / 计分账本都读它。
  */
-export const VIDEO_SECONDS = 5;
+export const VIDEO_SECONDS = SEGMENT_SECONDS;
 
 /**
  * §2.4：一句提示词的字符上限（按 Unicode 码点数，一个汉字算 1）。
@@ -191,7 +215,7 @@ export const PROMPT_BASE_MAX = 80;
  * ★ 为什么写死成表而不是公式：这是调平过的经验值，公式看着简洁但改一个系数整局经济都会歪；
  *   表可以直接按回合微调、也能被 check 脚本逐行核对「每行合计 100」「5 费条目的卡池非空」。
  * ★ 每行合计 100；第 1 回合 5 费是 0（开局就摸到金卡会让「卡池质量」这条成长线在第一回合就结束）；
- *   第 8 回合 4+5 费合计 45%（§2.3「越到后期高费卡概率越高」，最后一回合留翻盘窗口）。
+ * ★ 8 回合版是 45%（§2.3「越到后期高费卡概率越高」，最后一回合留翻盘窗口）；6 回合版第 6 回合用这一行。
  */
 export const SHOP_QUALITY_WEIGHTS: readonly (readonly [number, number, number, number, number])[] = [
   [55, 30, 12, 3, 0], // 回合 1
@@ -341,6 +365,8 @@ export type RuleRejectReason =
   | "entries-pending"
   | "entry-not-found"
   | "entry-already-liked"
+  /** 不能给自己的片子点赞（2026-11-28 主人规格：投票/点赞页"不能赞/投自己"） */
+  | "self-like"
   | "already-voted"
   | "self-vote"
   | "votes-pending";
@@ -486,6 +512,8 @@ export function createGame(playerIds: readonly string[], rng: Rng): GameState {
     currentEventId: null,
     eventPicks: {},
     cardSerial: 0,
+    // 计分链账本：一局从空账开始，每结算一期由 settleRoundFromVotes 追加一条（最多 6 条）
+    phaseScores: [],
   };
 }
 
@@ -776,10 +804,14 @@ export function cardSellValue(_card: GameCard): number {
   return CARD_SELL_GOLD;
 }
 
-/** §2.3：利息 = min(5, floor(gold/10))。★ 按**本回合开始时的金币**算（回合收入发下去之前）。 */
+/**
+ * §2.3 利息 = `min(5, floor(gold/10))`（按**本回合开始时的金币**算，回合收入发下去之前）。
+ * ★ 2026-11-28 起公式与主人规格的"每阶段回桌面发利息"共用零依赖的 scoring.interestOf：
+ *   主人逐格钉的 10~19→1、20~29→2、30~39→3、40~49→4、≥50→5（上限 5）就是这一条式子；
+ *   规则层只转发，不在两个文件里各写一遍。
+ */
 export function interestFor(gold: number): number {
-  if (!Number.isFinite(gold) || gold <= 0) return 0;
-  return Math.min(INTEREST_CAP, Math.floor(gold / INTEREST_PER));
+  return interestOf(gold);
 }
 
 /** 连 N 的奖励；超过表尾按表尾（5 连及以上都是 +3）。 */
@@ -867,7 +899,7 @@ function rollShopCards(round: number, rng: Rng, serial: number): { cards: (GameC
  * 开一回合：ready（第一回合，不发收入）或 round-end（下一回合，先发上回合收入）。
  * §2.3：每回合开始自动刷新 5 张；锁定的商店不自动刷（锁定免费），解锁后才刷。
  * ★ 收入按**发钱前**的金币算利息：先算后加，别写反（写反等于按新金币给利息，多 1~2 金）。
- * ★ `allowPastLimit`（联机专用）：服务端的回合引擎**没有 8 回合上限**（它只按「剩到胜者名额」收局），
+ * ★ `allowPastLimit`（联机专用）：服务端的回合引擎**没有 6 回合上限**（它只按「剩到胜者名额」收局），
  *   而本机这份单机循环有。联机局打到第 9 回合时本机要能跟着开 —— 只放行这一格，单机那几条路
  *   一个都不许传（否则 MAX_ROUNDS 这条设计就只剩一句注释）。
  */
@@ -1380,9 +1412,9 @@ export function winnerTargetOf(playerCount: number): number {
 /**
  * §2.5 胜者：存活人数缩到 `winnerTargetOf(座位数)` 时给出（血多的排前面；同血看金币，
  * 再同按 id 定序 —— 回放要稳定）。
- * ★ 打满 MAX_ROUNDS（§5-2 的 8 回合）还没打完时，取存活者里血最多的那几名（设计稿只说「两名胜者」，
+ * ★ 打满 MAX_ROUNDS（§5-2 的 6 回合）还没打完时，取存活者里血最多的那几名（设计稿只说「两名胜者」，
  *   没说打满怎么挑；这是规则层拍的，报告里单列）。0 人存活 = 平局，回空数组。
- * ★ 2 人局的名额是 1（见 winnerTargetOf）：打满 8 回合时按血量取第一名，不再"两个人都是赢家"。
+ * ★ 2 人局的名额是 1（见 winnerTargetOf）：打满 6 回合时按血量取第一名，不再"两个人都是赢家"。
  */
 export function winnersOf(state: GameState): string[] {
   const alive = [...alivePlayers(state)].sort((a, b) => b.hp - a.hp || b.gold - a.gold || (a.id < b.id ? -1 : 1));
@@ -1403,8 +1435,8 @@ export function isGameOver(state: GameState): boolean {
 
 /**
  * §2.5 回合结算：传本期名次（从好到差）→ 扣血、淘汰、更新连胜/连败 →
- * 存活人数缩到胜者名额（winnersOf / winnerTargetOf：4/8 人局 2 名、2 人局 1 名）或打满 8 回合就 over；
- * 否则第 2/4/6 回合抽一个不重样的事件进 event，其余进 round-end。
+ * 存活人数缩到胜者名额（winnersOf / winnerTargetOf：4/8 人局 2 名、2 人局 1 名）或打满 6 回合就 over；
+ * 否则第 2/4 回合抽一个不重样的事件进 event，其余进 round-end。
  * ★ ranking 必须**恰好**是当前存活玩家、不重不漏：少一个人会让某个人的名次错位、扣错血（零报错），
  *   所以整份排名称拒并回 ranking-mismatch。
  * ★ 时效增益在**结算这一回合时清掉**（它们是在上一个事件里发的、本来只保这一个回合）；
@@ -1474,7 +1506,7 @@ export function settleRound(state: GameState, ranking: readonly string[], rng: R
     currentEventId: null,
     eventPicks: {},
   };
-  // 事件（§2.3b）：第 2/4/6 回合结算之后抽一个不重样的 —— 抽哪张与联机版共用一处（见 drawEventAfterRound）
+  // 事件（§2.3b）：第 2/4 回合结算之后抽一个不重样的 —— 抽哪张与联机版共用一处（见 drawEventAfterRound）
   const evented = over ? settled : drawEventAfterRound(settled, rng);
 
   const summary: RoundSettlement = {
@@ -1495,7 +1527,7 @@ export function settleRound(state: GameState, ranking: readonly string[], rng: R
 }
 
 /**
- * 结算之后按回合数抽一个事件（§2.3b：第 2/4/6 回合、一局里不重样）。
+ * 结算之后按回合数抽一个事件（§2.3b：第 2/4 回合、一局里不重样）。
  *
  * ★ 单机（settleRound）与联机（服务端只算 hp / 名次，事件仍在本机跑）**共用这一份**：
  *   两处各写一遍「哪几回合出事件 / 从池子里不重样地抽」，改一处另一处就会悄悄漂。
@@ -1653,18 +1685,30 @@ export function screeningOrderOf(state: GameState): RoundEntry[] {
 // ────────────────────────────── 展映：点赞（§2.5） ──────────────────────────────
 
 /**
- * §2.5 点赞：展映播放中可以给**任意一条**点一次（含自己那条 —— §2.5 只写"任何人可点赞"，
- * 而投票那一句才明说"不能投自己"；平台上给自己点个赞也不稀奇，且四条各 +1 在名次上没有影响）。
+ * §2.5 / 2026-11-28 主人规格 点赞：投票页上给**别人的**片子点一次赞。
+ *
+ * ★★ 不能赞自己（主人这一轮明写"不能赞/投自己"）：G3 时按 §2.5 的字面（"任何人可点赞"）允许自赞，
+ *   现在收回来 —— 合法性判据只在零依赖的 scoring.likeRejectionOf，界面禁用态读同一份。
+ * ★ 展映与投票两个阶段都能点（投票页把"♥ 点亮 / ◆ 投票"摆在同一屏；规则层不再拆两个阶段）。
  * ★ 每个玩家对同一条只能点一次（entry-already-liked）；不设"取消点赞"：一回合就一次机会。
  */
 export function likeEntry(state: GameState, voterId: string, entryId: string): StateResult {
-  if (state.phase !== "screening") return reject("wrong-phase");
+  // 阶段先说（不在展映 / 投票时，"这条片子不存在"不是玩家做错的真正原因）
+  if (!likePhaseOpen(state.phase)) return reject("wrong-phase");
   const found = findPlayer(state, voterId);
   if (!found) return reject("unknown-player");
   if (found.player.eliminated) return reject("player-eliminated");
   const entry = entryById(state, entryId);
   if (!entry || entry.round !== state.round) return reject("entry-not-found");
-  if (entry.likedBy.includes(voterId)) return reject("entry-already-liked");
+  // 合法性只问 scoring：阶段 / 不能赞自己 / 一条一次（顺序：自赞优先于"已赞"）
+  const refusal = likeRejectionOf({
+    viewerId: voterId,
+    ownerId: entry.playerId,
+    phase: state.phase,
+    entryExists: true,
+    likedBy: entry.likedBy,
+  });
+  if (refusal !== null) return reject(refusal);
   return {
     ok: true,
     state: {
@@ -1677,18 +1721,26 @@ export function likeEntry(state: GameState, voterId: string, entryId: string): S
 }
 
 /**
- * §2.5 投票：**不能投自己**、每人一票、可弃权（abstainVote）。
+ * §2.5 / 2026-11-28 主人规格 投票：**不能投自己**、每人一票、可弃权。
+ * ★ 合法性（阶段 / 不能投自己 / 一人一票）只在零依赖的 scoring.voteRejectionOf：
+ *   投票页的"◆"禁用态与真点下去的回执读同一份，界面不自己拼 if。
  * ★ 投过 / 弃过都算表态，再投会回 already-voted —— 「全员表态完毕」是 settleRoundFromVotes 的闸。
  */
 export function voteEntry(state: GameState, voterId: string, entryId: string): StateResult {
-  if (state.phase !== "voting") return reject("wrong-phase");
+  if (!votePhaseOpen(state.phase)) return reject("wrong-phase");
   const found = findPlayer(state, voterId);
   if (!found) return reject("unknown-player");
   if (found.player.eliminated) return reject("player-eliminated");
-  if (hasSpoken(state, voterId)) return reject("already-voted");
   const entry = entryById(state, entryId);
   if (!entry || entry.round !== state.round) return reject("entry-not-found");
-  if (entry.playerId === voterId) return reject("self-vote");
+  const refusal = voteRejectionOf({
+    viewerId: voterId,
+    ownerId: entry.playerId,
+    phase: state.phase,
+    entryExists: true,
+    spoken: hasSpoken(state, voterId),
+  });
+  if (refusal !== null) return reject(refusal);
   return {
     ok: true,
     state: {
@@ -1796,5 +1848,28 @@ export function settleRoundFromVotes(state: GameState, rng: Rng): RoundResult {
   const tally = tallyRound(state);
   const settled = settleRound(state, tally.ranking, rng);
   if (!settled.ok) return settled;
-  return { ok: true, state: settled.state, summary: settled.summary, tally };
+  /**
+   * 计分链（2026-11-28 主人规格）：这一期的段分在这一拍记进账本。
+   * ★ 为什么在结算里记而不是界面算：votesPending 清零那一刻才是"这一期的赞 / 票都定了"；
+   *   界面随便重渲一次不该重算，而清算之后 entries 会在下一期 beginRound 被清掉 —— 只有这一拍拿得到。
+   * ★ 公式只在 scoring.segmentScoreOf / phaseScoreOf；这一段只负责把作品折成它的入参。
+   * ★ 6 期各记一条，最终排行 = 6 条相加（scoring.matchLeaderboardOf），不另存总分。
+   */
+  const phaseScore = phaseScoreOf(
+    state.round,
+    state.entries
+      .filter((entry) => entry.round === state.round)
+      .map((entry) => ({
+        playerId: entry.playerId,
+        cards: entry.cards,
+        likes: entry.likedBy.length,
+        votes: entry.votedBy.length,
+      })),
+  );
+  return {
+    ok: true,
+    state: { ...settled.state, phaseScores: [...(state.phaseScores ?? []), phaseScore] },
+    summary: settled.summary,
+    tally,
+  };
 }

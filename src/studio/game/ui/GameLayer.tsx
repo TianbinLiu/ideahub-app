@@ -40,6 +40,7 @@ import GameDragLayer from "./GameDragLayer";
 import GenPreview from "./GenPreview";
 import GameHud from "./GameHud";
 import ItemRail from "./ItemRail";
+import LeaderboardWindow from "./LeaderboardWindow";
 import OnlineEventPanel from "./OnlineEventPanel";
 import OnlineScreeningPanel from "./OnlineScreeningPanel";
 import OnlineVotingPanel from "./OnlineVotingPanel";
@@ -48,6 +49,7 @@ import PhaseBar from "./PhaseBar";
 import PlayerPanel from "./PlayerPanel";
 import RoundResultPanel from "./RoundResultPanel";
 import ScreeningPanel from "./ScreeningPanel";
+import ScoringVoteStage from "./ScoringVoteStage";
 import ShopPanel from "./ShopPanel";
 import StickerBubbles from "./StickerBubbles";
 import StickerPanel from "./StickerPanel";
@@ -90,11 +92,12 @@ export default function GameLayer() {
   const [rosterOpen, setRosterOpen] = useState(false);
 
   // 轻提示 2.8 秒后自己消失（与 StudioPage 的 Toast 同一种做法：状态留在 store，显示由本地计时器管）
+  // ★ 利息那条多停一会儿（6 秒）：它是"每阶段回桌面"唯一的一次金币变化提示，主人点名要看得见。
   const [shownNotice, setShownNotice] = useState<GameNotice | null>(null);
   useEffect(() => {
     if (!notice) return;
     setShownNotice(notice);
-    const timer = setTimeout(() => setShownNotice(null), 2800);
+    const timer = setTimeout(() => setShownNotice(null), notice.kind === "interest" ? 6000 : 2800);
     return () => clearTimeout(timer);
   }, [notice]);
 
@@ -173,6 +176,16 @@ export default function GameLayer() {
   if (stage === "stylePick") return <StylePick view={view} />;
 
   /**
+   * 投票 / 点赞**全屏页**（2026-11-28 主人规格，单机那一套计分链）。
+   * ★ 判据只看流程机的 voting 格 + 规则阶段 screening / voting：联机局仍走自己的
+   *   OnlineScreeningPanel / OnlineVotingPanel（服务端推阶段、服务端记赞票），这里不抢。
+   * ★ 早退在 hooks 之后、在后面所有面板之前：全屏页要盖住 HUD / 底带 / 桌面（它自己 z-40）。
+   * ★ 整局 6 段 × 10 秒这条规格在页面里念；此刻不挂底带，避免“阶段条与页面主键各说各的下一步”。
+   */
+  const scoringStage = !online && stage === "voting" && (state.phase === "screening" || state.phase === "voting");
+  if (scoringStage) return <ScoringVoteStage />;
+
+  /**
    * 底栏那条 note 还摆不摆。
    * ★ 2026-11-24（对局内 P0-2）：**房间没了 / 被踢 / 回合服务被关**这种结局已经交给顶部红条
    *   （它带一颗「回大厅」），底栏再念同一句就是同一条信息说两遍 —— 而且底栏那句是"小字"，
@@ -233,6 +246,12 @@ export default function GameLayer() {
         return t`票投出去了`;
       case "abstained":
         return t`这一期弃权了`;
+      case "interest": {
+        const detail = n.interest;
+        return detail
+          ? t`本阶段利息 +${detail.amount} 金 · 金币 ${detail.goldBefore} → ${detail.goldAfter}（本期收入 +${detail.total}）`
+          : t`本阶段利息已发放`;
+      }
       case "online-submitted":
         return t`已交片，等其他人`;
     }
@@ -242,6 +261,10 @@ export default function GameLayer() {
     <div ref={rootRef} className="pointer-events-none absolute inset-0 z-30">
       {/* 纯预览的工作流面板（施工单 §2 第三条）：整屏盖住，只让看不让改 */}
       {previewOpen && <GenPreview />}
+
+      {/* 实时排行榜小窗（2026-11-28 主人规格）：结算完立起来，关闭回桌面进下一阶段。
+          ★ 挂在最前面（z-50）：它盖住结算屏 / 事件屏，关掉之后下面那一屏原样露出来。 */}
+      <LeaderboardWindow />
 
       {/* ── 连接横幅（2026-11-24 对局内 P0-2）：正常时不摆；断了黄条、恢复绿条 2 秒、房间没了红条 + 回大厅 ──
           ★ 挂在最上面（安全区下沿那一条）：底栏原来那行「实时连接中」已经撤了（正常时不该占地方）。
@@ -333,7 +356,15 @@ export default function GameLayer() {
             </button>
           </div>
         ) : shownNotice ? (
-          <div className="pointer-events-none rounded-lg bg-black/65 px-2.5 py-1 text-[10px] leading-snug text-slate-100">
+          <div
+            data-game-notice={shownNotice.kind}
+            data-game-interest-note={shownNotice.kind === "interest" ? "1" : undefined}
+            className={
+              shownNotice.kind === "interest"
+                ? "pointer-events-none rounded border border-[#d8b26a]/45 bg-[#0d0b08]/90 px-3 py-1.5 text-[10px] leading-snug text-[#f7e3ae] shadow-[0_4px_18px_rgb(0_0_0/0.6)]"
+                : "pointer-events-none rounded-lg bg-black/65 px-2.5 py-1 text-[10px] leading-snug text-slate-100"
+            }
+          >
             {noticeText(shownNotice)}
           </div>
         ) : null}

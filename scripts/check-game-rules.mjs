@@ -111,8 +111,10 @@ function submitAll(state, prompt = "fixture shot") {
 const source = fs.readFileSync(modPath, "utf8");
 {
   // 这个文件要能被 Node 直接 import（check 脚本 import 的就是线上那一份），所以不许有运行时 import。
+  // ★ 2026-11-28：计分链的 scoring.ts 也是零依赖模块（ZERO_DEP 表里），允许它值引用 ——
+  //   "值 import 只许来自表里另一个零依赖模块"（check-import-direction ③）。所以这里不再逐行禁
+  //   所有值 import，而是钉住唯一的例外就是 ./scoring.ts。
   for (const [i, line] of source.split(/\r?\n/).entries()) {
-    if (/^\s*import\s+(?!type\b)/.test(line)) fail(`rules.ts:${i + 1}  只准 import type（Node 直接 import 的前提）`);
     if (/^\s*(export\s+)?(const\s+)?enum\s|^\s*(export\s+)?namespace\s/.test(line)) {
       fail(`rules.ts:${i + 1}  不许用 enum / namespace（Node 只剥类型，跑不了它们）`);
     }
@@ -120,15 +122,17 @@ const source = fs.readFileSync(modPath, "utf8");
     if (/Math\s*\.\s*random\s*\(/.test(line)) fail(`rules.ts:${i + 1}  不许调全局随机数：随机源只能从参数注入`);
   }
   const imports = [...source.matchAll(/^\s*import[^;]*?from\s+["']([^"']+)["']/gm)].map((m) => m[1]);
-  eq("rules.ts 的 import 只有 ./types（零依赖）", imports, ["./types"]);
+  eq("rules.ts 的 import 只有 ./types 与 ./scoring.ts（两个零依赖模块）", imports, ["./types", "./scoring.ts"]);
+  const valueImports = [...source.matchAll(/^\s*import\s+(?!type\b)[\s\S]*?from\s+["']([^"']+)["']/gm)].map((m) => m[1]);
+  eq("rules.ts 唯一的运行时 import 是零依赖的 ./scoring.ts", valueImports, ["./scoring.ts"]);
 
   // ★ G4 施工单 §3：9 格与"按种类计数"整组撤了，上限落在桌面卡位与"每角色 3 张道具"上。
   eq("背包不再有 9 格（撤掉的老规则不许长回来）", "bagUsage" in R && !("BAG_SIZE" in R), true);
   eq("不再有按种类的上限表", "TYPE_CAPS" in R, false);
   eq("G4 桌面角色位 4 个", R.TABLE_ROLE_SLOTS, 4);
   eq("100 血起跑（§2.1）", R.START_HP, 100);
-  eq("回合上限 8（§5-2 默认值）", R.MAX_ROUNDS, 8);
-  eq("事件在第 2/4/6 回合后（§2.3b / §5-7 默认值）", R.EVENT_AFTER_ROUNDS, [2, 4, 6]);
+  eq("回合上限 6（主人规格：6 段 × 10 秒 = 每人 60 秒）", R.MAX_ROUNDS, 6);
+  eq("事件在第 2/4 回合后（最后一期打完就 over，事件抽不到）", R.EVENT_AFTER_ROUNDS, [2, 4]);
   eq("商店 5 张（§2.3）", R.SHOP_SIZE, 5);
   eq("刷新 2 金（§2.3）", R.SHOP_REFRESH_COST, 2);
   eq("卖卡 1 金（§2.1）", R.CARD_SELL_GOLD, 1);
@@ -662,7 +666,7 @@ const source = fs.readFileSync(modPath, "utf8");
 // ────────────────────────────── 7. 事件：每 2 回合三选一 / 池子不重样 / 收益落账（§2.3b） ──────────────────────────────
 
 {
-  // 1~6 回合整跑：第 2/4/6 回合结算后各出一次事件，三个人选免费项，事件不重样。
+  // 1~6 回合整跑：第 2/4 回合结算后各出一次事件，三个人选免费项，事件不重样；第 6 回合打满收 over。
   const rng = R.createRng(71);
   let state = R.createGame(IDS, rng);
   for (const id of IDS) state = must(`整跑选风格 ${id}`, R.pickStyleCard(state, id, find(state, id).styleChoices[0])).state;
@@ -673,8 +677,13 @@ const source = fs.readFileSync(modPath, "utf8");
     state = submitAll(state, `round ${round} fixture`);
     state = must(`第 ${round} 回合展映`, R.enterScreening(state)).state;
     state = must(`第 ${round} 回合投票`, R.enterVoting(state)).state;
-    const ranking = state.players.filter((p) => !p.eliminated).map((p) => p.id);
-    const settled = must(`第 ${round} 回合结算`, R.settleRound(state, ranking, rng));
+    // 每人投给除自己外的第一条（全员表态 → 结算；顺手把计分账本跑起来）
+    for (const id of state.players.filter((p) => !p.eliminated).map((p) => p.id)) {
+      const target = R.screeningOrderOf(state).find((entry) => entry.playerId !== id);
+      if (target) state = must(`第 ${round} 回合 ${id} 投票`, R.voteEntry(state, id, target.id)).state;
+      else state = must(`第 ${round} 回合 ${id} 弃权`, R.abstainVote(state, id)).state;
+    }
+    const settled = must(`第 ${round} 回合结算`, R.settleRoundFromVotes(state, rng));
     state = settled.state;
     if (state.phase === "event") {
       eventRounds.push({ round, id: state.currentEventId });
@@ -687,12 +696,13 @@ const source = fs.readFileSync(modPath, "utf8");
         state = must(`第 ${round} 回合 ${picker.id} 选事件`, R.applyEventChoice(state, picker.id, free.id, rng)).state;
       }
     }
-    if (round < 6) state = must(`第 ${round + 1} 回合开商店`, R.beginRound(state, rng)).state;
+    if (state.phase === "round-end" && round < 6) state = must(`第 ${round + 1} 回合开商店`, R.beginRound(state, rng)).state;
   }
-  eq("事件只在第 2/4/6 回合之后（§2.3b / §5-7）", eventRounds.map((e) => e.round), [2, 4, 6]);
-  eq("三次事件抽到的池子不重样（§2.3b）", new Set(eventRounds.map((e) => e.id)).size, 3);
-  eq("事件池记下已抽过的 3 个", state.drawnEventIds.length, 3);
-  eq("整跑 6 回合后收在 round-end", state.phase, "round-end");
+  eq("事件只在第 2/4 回合之后（最后一期打满就 over）", eventRounds.map((e) => e.round), [2, 4]);
+  eq("两次事件抽到的池子不重样（§2.3b）", new Set(eventRounds.map((e) => e.id)).size, 2);
+  eq("事件池记下已抽过的 2 个", state.drawnEventIds.length, 2);
+  eq("整跑 6 回合后打满收 over（每人一局 60 秒）", state.phase, "over");
+  eq("6 期记满段分账本", state.phaseScores.length, 6);
 
   // 第 1 回合结算后没有事件（§2.3b 只在双数回合）。
   const first = newMatch(72);
@@ -871,14 +881,14 @@ const source = fs.readFileSync(modPath, "utf8");
   eq("同归于尽 = 0 人存活", drawSettle.summary.alive, []);
   eq("平局不给胜者", drawSettle.summary.winners, []);
 
-  // 打满 8 回合（§5-2）：血最多的两名胜出（设计稿没写打满怎么挑，这是规则层拍的，报告里单列）。
+  // 打满 6 回合（主人规格）：血最多的两名胜出（设计稿没写打满怎么挑，这是规则层拍的，报告里单列）。
   const lastRound = withPlayer(
-    withPlayer(withPlayer(withPlayer({ ...voting, round: 8 }, "p1", { hp: 90 }), "p2", { hp: 80 }), "p3", { hp: 70 }), "p4", { hp: 60 },
+    withPlayer(withPlayer(withPlayer({ ...voting, round: R.MAX_ROUNDS }, "p1", { hp: 90 }), "p2", { hp: 80 }), "p3", { hp: 70 }), "p4", { hp: 60 },
   );
-  const cappedSettle = must("打满 8 回合", R.settleRound(lastRound, ["p3", "p4", "p1", "p2"], R.createRng(87)));
-  eq("第 8 回合结算后本局结束（§5-2）", cappedSettle.state.phase, "over");
+  const cappedSettle = must("打满 6 回合", R.settleRound(lastRound, ["p3", "p4", "p1", "p2"], R.createRng(87)));
+  eq("第 6 回合结算后本局结束（§5-2）", cappedSettle.state.phase, "over");
   // 排名 p3 第 1 / p4 第 2 / p1 第 3 / p2 最后：掉血后 p1 75、p3 65 最高。
-  eq("打满 8 回合取血最多的两名", cappedSettle.summary.winners, ["p1", "p3"]);
+  eq("打满 6 回合取血最多的两名", cappedSettle.summary.winners, ["p1", "p3"]);
 
   // 名次校验：少人 / 多人 / 重复 / 陌生人 / 已淘汰的人 —— 全都整份拒。
   // 反例：名次少一个人时静默按数组顺序算 = 后面的人全体错位扣血，而游戏不会报错。
@@ -902,15 +912,15 @@ const source = fs.readFileSync(modPath, "utf8");
   eq("2 人存活时两人都是胜者（§2.5）", R.winnersOf(twoAlive).sort(), ["p1", "p2"]);
   eq("2 人存活 = 本局结束", R.isGameOver(twoAlive), true);
   eq("3 人存活 + 没打满 = 未结束", R.isGameOver(threeAlive), false);
-  eq("打满 8 回合 = 结束（§5-2）", R.isGameOver({ ...threeAlive, round: R.MAX_ROUNDS }), true);
+  eq("打满 6 回合 = 结束（§5-2）", R.isGameOver({ ...threeAlive, round: R.MAX_ROUNDS }), true);
   // 1 人存活（另外 3 个同一期全灭）：剩下的人就是胜者。
   const lastOne = withPlayer(withPlayer(withPlayer(match.state, "p2", { eliminated: true }), "p3", { eliminated: true }), "p4", { eliminated: true });
   eq("只剩 1 人时那 1 个是胜者", R.winnersOf(lastOne), ["p1"]);
-  // 打满 8 回合时按血量取两名（同血看金币，再同按 id 定序）。
+  // 打满 6 回合时按血量取两名（同血看金币，再同按 id 定序）。
   const capped = withPlayer(
     withPlayer(withPlayer(withPlayer({ ...match.state, round: R.MAX_ROUNDS }, "p1", { hp: 50 }), "p2", { hp: 90 }), "p3", { hp: 80 }), "p4", { hp: 70 },
   );
-  eq("打满 8 回合取血最多的两名", R.winnersOf(capped), ["p2", "p3"]);
+  eq("打满 6 回合取血最多的两名", R.winnersOf(capped), ["p2", "p3"]);
   eq("0 人存活不给胜者（平局）", R.winnersOf(withPlayer(match.state, "p1", { eliminated: true })), []);
 }
 
@@ -929,10 +939,10 @@ const source = fs.readFileSync(modPath, "utf8");
   const duelOver = withPlayer(duo, "b", { eliminated: true, hp: 0 });
   eq("2 人局剩 1 人 = 本局结束", R.isGameOver(duelOver), true);
   eq("2 人局剩 1 人时那 1 个是胜者", R.winnersOf(duelOver), ["a"]);
-  // 打满 8 回合还两人都在：按血量取第一名（名额 1），不是"两人都是赢家"
+  // 打满 6 回合还两人都在：按血量取第一名（名额 1），不是"两人都是赢家"
   const cappedDuo = withPlayer(withPlayer({ ...duo, round: R.MAX_ROUNDS }, "a", { hp: 40 }), "b", { hp: 70 });
-  eq("2 人局打满 8 回合只取血多的那 1 名", R.winnersOf(cappedDuo), ["b"]);
-  eq("2 人局打满 8 回合 = 结束", R.isGameOver({ ...duo, round: R.MAX_ROUNDS }), true);
+  eq("2 人局打满 6 回合只取血多的那 1 名", R.winnersOf(cappedDuo), ["b"]);
+  eq("2 人局打满 6 回合 = 结束", R.isGameOver({ ...duo, round: R.MAX_ROUNDS }), true);
 }
 
 // ────────────────────────────── 10. 阶段机（§2.0 的 ①②③④） ──────────────────────────────
@@ -969,7 +979,7 @@ const source = fs.readFileSync(modPath, "utf8");
 // ────────────────────────────── 11. 创作 / 展映 / 点赞 / 投票 / 榜单（§2.4 / §2.5，G3） ──────────────
 
 {
-  eq("占位视频固定 5 秒（§2.4）", R.VIDEO_SECONDS, 5);
+  eq("占位视频固定 10 秒（主人规格；6 段 = 60 秒）", R.VIDEO_SECONDS, 10);
   eq("提示词基础上限 80 字（§2.4）", R.PROMPT_BASE_MAX, 80);
   // 反例：三个虚框那套（SLOT_TYPES）还在 = G4 第 3 步没删干净（摆卡改成桌面 5 个卡位了）。
   eq("没有 SLOT_TYPES 了（虚框随桌面卡位一起撤）", "SLOT_TYPES" in R, false);
@@ -995,7 +1005,7 @@ const source = fs.readFileSync(modPath, "utf8");
   const mine = R.entryOfPlayer(submitted, "p1");
   eq("作品 id 是 r<回合>-<玩家>（稳定，不靠下标）", mine.id, R.roundEntryId(1, "p1"));
   eq("提示词去掉首尾空白再存", mine.prompt, "雨夜回头");
-  eq("占位视频时长 = rules 的 5 秒（没出片时）", mine.seconds, R.VIDEO_SECONDS);
+  eq("占位视频时长 = rules 的 10 秒（没出片时）", mine.seconds, R.VIDEO_SECONDS);
   eq("作品记下风格卡（出片整局带这套）", mine.styleCardId, find(submitted, "p1").styleCardId);
   // ★ 一期作品的卡 = 桌面上的卡 + 挂在角色身上的道具（rules.castCardsOf 一处派生）
   eq(
@@ -1008,9 +1018,9 @@ const source = fs.readFileSync(modPath, "utf8");
   eq("别人没交就是 null（不是空对象）", R.entryOfPlayer(submitted, "p3"), null);
 
   // 真出片那一发：videoUrl / seconds 由界面（game/gen）传进来，展映屏放的就是它。
-  const withVideo = must("交一条真出片的", R.submitRoundEntry(createA, "p1", { prompt: "出片了", videoUrl: "https://cdn.example/x.mp4", seconds: 5 })).entry;
+  const withVideo = must("交一条真出片的", R.submitRoundEntry(createA, "p1", { prompt: "出片了", videoUrl: "https://cdn.example/x.mp4", seconds: 10 })).entry;
   eq("真出片记下地址", withVideo.videoUrl, "https://cdn.example/x.mp4");
-  eq("时长用出片那一发给的", withVideo.seconds, 5);
+  eq("时长用出片那一发给的（规格钉 10 秒）", withVideo.seconds, 10);
 
   // 重交：作品 id 不变、名单不涨（创作阶段改词重摆不花钱）
   const resubmitted = must("重交", R.submitRoundEntry(submitted, "p1", { prompt: "重拍一次" })).state;
@@ -1077,13 +1087,15 @@ const source = fs.readFileSync(modPath, "utf8");
   const liked = must("给 p1 那条点赞", R.likeEntry(likePhase, "p2", p1Entry.id)).state;
   eq("点赞数落在作品上", R.entryById(liked, p1Entry.id).likedBy, ["p2"]);
   rejects("同一个人对同一条只能点一次", R.likeEntry(liked, "p2", p1Entry.id), "entry-already-liked");
-  eq("自己也可以点自己那条（§2.5 只写\"任何人可点赞\"）", must("自赞", R.likeEntry(liked, "p1", p1Entry.id)).ok, true);
+  eq("自己不能点自己那条（2026-11-28 主人规格：不能赞/投自己）", R.likeEntry(liked, "p1", p1Entry.id).reason, "self-like");
   rejects("给不存在的作品点赞", R.likeEntry(likePhase, "p2", "r2-nobody"), "entry-not-found");
   rejects("不在这一局的人点赞", R.likeEntry(likePhase, "nobody", p1Entry.id), "unknown-player");
 
   // ── 投票（§2.5：不能投自己、一人一票、可弃权） ──
   const votePhase = must("进投票", R.enterVoting(likePhase)).state;
+  // 2026-11-28：投票页把"♥ 点赞 / ◆ 投票"摆在同一屏，投票阶段仍可补赞（自赞照样拒）
   const roundNo = votePhase.round;
+  rejects("投票阶段仍不能赞自己", R.likeEntry(votePhase, "p2", R.roundEntryId(roundNo, "p2")), "self-like");
   rejects("不能投自己", R.voteEntry(votePhase, "p1", p1Entry.id), "self-vote");
   rejects("给不存在的作品投票", R.voteEntry(votePhase, "p1", R.roundEntryId(roundNo, "nobody")), "entry-not-found");
   rejects("展映阶段还不能投票", R.voteEntry(likePhase, "p1", R.roundEntryId(roundNo, "p2")), "wrong-phase");

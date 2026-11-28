@@ -39,6 +39,8 @@ import {
   abstainVote,
   applyEventChoice,
   applyOnlineEventChoice,
+  incomeFor,
+  interestFor,
   settleRoundFromVotes,
   MODEL_LEVEL_TIERS,
   winnersOf,
@@ -118,6 +120,8 @@ export type GameNoticeKind =
   | "liked"
   | "voted"
   | "abstained"
+  // 计分链：每阶段回桌面按当前金币发的利息（2026-11-28 主人规格，必须有一句可见提示）
+  | "interest"
   // 联机回合：交片已经交给服务端（任务点名要显式说"已交片，等其他人"）
   | "online-submitted";
 
@@ -127,6 +131,11 @@ export interface GameNotice {
   at: number;
   /** 卖卡回的钱（rules.cardSellValue —— 界面不自己算） */
   gold?: number;
+  /**
+   * 利息那一条的读数（kind === "interest"）：发之前多少、发了几点、发之后多少、
+   * 这一期总收入（基础 + 利息 + 连胜）。数全由 rules.incomeFor 给，界面只负责念。
+   */
+  interest?: { amount: number; goldBefore: number; goldAfter: number; total: number };
 }
 
 /** 规则拒绝的那一下：原因原样留着，界面用 reasons.ruleFailureText 说成人话 */
@@ -201,6 +210,12 @@ export interface GameStore {
   notice: GameNotice | null;
   /** 最近一次结算（§2.5）：结算屏 / 事件屏 / 结束屏读它 */
   report: RoundReport | null;
+  /**
+   * 实时排行榜小窗立起来没有（2026-11-28 主人规格：全员投票/点赞结束、结算完就弹）。
+   * ★ `settle` 置真、`nextRound` / `dismissLeaderboard` 置假：小窗只由这一个布尔控制，
+   *   不在组件里猜"这一期是不是已经弹过"（猜法漏一个阶段就是弹两次或永远不弹）。
+   */
+  leaderboardOpen: boolean;
   /** 我在第几回合被淘汰的（结束屏要说"你在第 N 回合出局"）；null = 还活着 */
   eliminatedAtRound: number | null;
   /** 正在拖的东西；null = 没在拖（见 GameDragState 的 ★） */
@@ -341,6 +356,19 @@ export interface GameStore {
   abstain: () => void;
   /** 结算：榜单由 rules 算、扣血由 rules 扣 */
   settle: () => void;
+  /**
+   * 计分链的"看排行榜"（2026-11-28）：投票/点赞页那一颗主键。
+   * 还在展映阶段就先 enterVoting（AI 的票在这一拍投完），再 settle。
+   * ★ 为什么收进 store：页面组件连调两个 action 时，第二次读的是不是第一次写完的 state
+   *   取决于 zustand 的同步时序；收成一个 action 就只有一次"读 → 改"。
+   */
+  finishScoring: () => void;
+  /**
+   * 关掉实时排行榜小窗（2026-11-28 主人规格：可关闭回桌面进下一阶段）。
+   * ★ round-end：先关小窗、再 nextRound（发收入 + 开下一期，利息提示在那一拍留下）；
+   * ★ event / over：只关小窗（事件屏 / 结束屏在下面，阶段不再前进）。
+   */
+  dismissLeaderboard: () => void;
   /** 事件三选一 */
   chooseEvent: (optionId: string) => void;
   /** 这次事件不要了（三选一全落不了账时的出口，见 rules.skipEventChoice） */
@@ -494,6 +522,8 @@ export const useGame = create<GameStore>((rawSet, get) => {
     rejection: null,
     notice: null,
     report: null,
+    // 计分链的实时排行榜小窗：结算完才弹（见 leaderboardOpen 的 ★）
+    leaderboardOpen: false,
     eliminatedAtRound: null,
     drag: null,
     createPrompt: "",
@@ -542,6 +572,7 @@ export const useGame = create<GameStore>((rawSet, get) => {
         rejection: null,
         notice: null,
         report: null,
+        leaderboardOpen: false,
         eliminatedAtRound: online?.eliminated ? 1 : null,
         drag: null,
         createPrompt: "",
@@ -571,6 +602,7 @@ export const useGame = create<GameStore>((rawSet, get) => {
         rejection: null,
         notice: null,
         report: null,
+        leaderboardOpen: false,
         eliminatedAtRound: null,
         drag: null,
         createPrompt: "",
@@ -600,6 +632,7 @@ export const useGame = create<GameStore>((rawSet, get) => {
         shopOpen: shopAutoOpen(phaseIndexOf(opened.state.round)),
         onlineSettlement: null,
         onlineWinners: null,
+        leaderboardOpen: false,
         drag: null,
       });
     },
@@ -680,9 +713,16 @@ export const useGame = create<GameStore>((rawSet, get) => {
         onlineLocalEvents: localEvents,
         eliminatedAtRound: myRow?.eliminated ? state.round : get().eliminatedAtRound,
         shopOpen: false,
+        leaderboardOpen: false,
         drag: null,
         report: null,
       });
+      // TODO(计分链 · 服务端字段缺口，2026-11-28)：联机局这里**不写 phaseScores**、也不弹实时排行榜。
+      //   本机 GameState.entries 联机时只有自己那一条，服务端 RemoteSettlement.ranking 只给
+      //   likes / votes / composite / damage / hp —— 没有"桌上参与本段的人物卡 / 道具卡"这两个计分输入。
+      //   硬拼一份"本地聚合"的段分会把服务端不知道的数据算进排名（伪造），所以先不接；
+      //   等 server 下发 phaseScores（或每期 cards 数）之后，在**这一拍**追加一条账本，再让
+      //   LeaderboardWindow 的 `!online` 闸放开 —— scoring 的公式与榜单渲染一行都不用改。
     },
 
     applyOnlineEvent: ({ round, eventId }) => {
@@ -1122,9 +1162,9 @@ export const useGame = create<GameStore>((rawSet, get) => {
       const me = next.players.find((player) => player.id === meId);
       let eliminatedAtRound = get().eliminatedAtRound;
       // ★ 淘汰发生在**这一期**：先记下回合数再跑后台回合 —— playOutAiOnly 会把 round 推到最后一回合，
-      //   晚一步记就会把"你在第 8 回合被淘汰"说成错的回合（实机验过：第 6 回合出局被念成第 8 回合）。
+      //   晚一步记就会把"你在第 6 回合被淘汰"说成错的回合（实机验过：第 6 回合出局被念成第 8 回合）。
       if (me?.eliminated) eliminatedAtRound = eliminatedAtRound ?? next.round;
-      // ★ 真人被淘汰：这一局对他已经结束，但胜者要等"剩 ≤2 人 / 打满 8 回合"才出 ——
+      // ★ 真人被淘汰：这一局对他已经结束，但胜者要等"剩 ≤2 人 / 打满 6 回合"才出 ——
       //   所以让剩下的回合在后台按 AI 自动跑完（phases.playOutAiOnly），玩家直接看到最终胜者。
       if (me?.eliminated && next.phase !== "over") {
         // 淘汰之后 AI 跑完的那几期也收进本机战绩（否则回放条只到出局那一回合，"共 N 回合"与结束屏对不上）
@@ -1139,7 +1179,38 @@ export const useGame = create<GameStore>((rawSet, get) => {
       }
       // 这一局打完了：把每回合的战绩落盘（结束屏与大厅的「最近一局回放」都读这一份）
       if (next.phase === "over") saveLocalHistory(next);
-      done({ state: next, report, eliminatedAtRound, shopOpen: false });
+      // 计分链（2026-11-28 主人规格）：结算完就把实时排行榜小窗立起来（全员表态这一拍已经过了）
+      done({ state: next, report, eliminatedAtRound, shopOpen: false, leaderboardOpen: true });
+    },
+
+    finishScoring: () => {
+      const { state } = get();
+      if (!state) return;
+      // 还在展映（= 投票/点赞页前半段）：先走一次 enterVoting 把 AI 的票投完。
+      // ★ 人自己的票在页面上随时都投（投票阶段一进来就能投），这里不替他投。
+      if (state.phase === "screening") {
+        const voting = toVoting(state, aiIdsOf(state), rng);
+        if (!voting.ok) {
+          fail(voting);
+          return;
+        }
+        done({ state: voting.state });
+      }
+      get().settle();
+    },
+
+    dismissLeaderboard: () => {
+      const { state } = get();
+      if (!state) return;
+      set({ leaderboardOpen: false, drag: null });
+      // 回合结算那一屏：关闭小窗 = 回桌面进下一期（利息在 nextRound 那一拍发并留提示）。
+      // ★ 主人规格明写"关闭回桌面"：nextRound 会按 shopAutoOpen 把商店打开（第 2 期起），
+      //   这里再收起一次，落点就是**桌子**（利息提示看得见，想买卡点商店键）。
+      // ★ event / over：只关小窗 —— 下面就是事件屏 / 结束屏，阶段不再前进。
+      if (state.phase === "round-end") {
+        get().nextRound();
+        if (get().match.stage === "shop") get().toggleShop(false);
+      }
     },
 
     chooseEvent: (optionId) => {
@@ -1167,16 +1238,40 @@ export const useGame = create<GameStore>((rawSet, get) => {
     },
 
     nextRound: () => {
-      const { state } = get();
+      const { state, meId } = get();
       if (!state) return;
+      // 利息（主人规格：每阶段回到桌面按**当前金币**发；10~19→1 … ≥50→5，上限 5）：
+      // 在 openRound 之前读金币 —— 利息按发钱前算（rules.incomeFor 一条式子，界面只说这一句）。
+      const goldBefore = state.players.find((player) => player.id === meId)?.gold ?? 0;
+      const interest = interestFor(goldBefore);
       const opened = openRound(state, aiIdsOf(state), rng);
       if (!opened.ok) {
         fail(opened);
         return;
       }
+      const meAfter = opened.state.players.find((player) => player.id === meId);
+      const income = meAfter ? incomeFor(state.players.find((player) => player.id === meId) ?? meAfter) : null;
       // 新的回合：第 2 期起按状态机的 shopAutoOpen 自动开商店（第 1 期那条判据是 false）；
-      // 上一期的报告留着也没人读（那一屏已经卸载了）
-      done({ state: opened.state, shopOpen: shopAutoOpen(phaseIndexOf(opened.state.round)) });
+      // 上一期的报告留着也没人读（那一屏已经卸载了）。
+      // ★ 利息提示只在真的发到钱（amount > 0）时留；没有利息不摆一条"利息 +0"。
+      done({
+        state: opened.state,
+        shopOpen: shopAutoOpen(phaseIndexOf(opened.state.round)),
+        leaderboardOpen: false,
+        notice:
+          interest > 0
+            ? {
+                kind: "interest",
+                at: Date.now(),
+                interest: {
+                  amount: interest,
+                  goldBefore,
+                  goldAfter: meAfter?.gold ?? goldBefore + (income?.total ?? interest),
+                  total: income?.total ?? interest,
+                },
+              }
+            : null,
+      });
     },
 
     restart: () => {
