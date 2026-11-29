@@ -1,14 +1,18 @@
-// 启动页（2026-11-29，App 转向 阶段 2）：**游戏式加载 → 登录/注册窗口 → 直接进大厅**。
+// 启动页（2026-11-29，App 转向 阶段 2）：**游戏式加载 → 登录/注册窗口 → 落点看身份**。
 //
-// 流程（设计正本 docs/app-pivot-plan.md §C2，主人拍板）：
+// 流程（设计正本 docs/app-pivot-plan.md §C2；落点在 2026-11-29 由主人改口，见 docs/app-pivot-phase2.md §13）：
 //   空 hash 冷启动 → main.tsx 改写到 /start（启动入口开关 game 时）→
 //     ① 加载页（BootScreen：品牌 / 看板娘 / 进度；最短 1.5s，等会话水合最多 4.5s）
 //     ② 会话结论：
-//        · 已登录 → replace 到 /studio?lobby=1（**不经过竖屏首页**）
+//        · 已登录正式账号 → replace 到 /studio?lobby=1
+//        · 已登录**游客** → replace 到 /（竖屏视频流；大厅对游客关闭）
 //        · 未登录 → 登录/注册窗口（游客优先；密码 / 邮箱验证码 / 手机 / 第三方照旧）
-//     ③ 游客或正式登录成功 → /studio?lobby=1
+//     ③ 正式登录成功 → 大厅；游客登录成功 → 竖屏首页
 //   `?upgrade=1`：游客从「升级为正式账号」进来 → 窗口右侧是 GuestUpgradePanel（绑定同 id）；
-//   `?next=`：从 RequireAuth / 游客提示卡带回来的原地址，登录成功后落回去。
+//     **绑定成功 → 直接进大厅**（主人：别让刚升级的人自己去找）。
+//   `?next=`：从 RequireAuth / 游客提示卡带回来的原地址，**正式账号**登录成功后落回去；
+//     游客不认它（landingAfterSignIn 的 ★）。
+// ★ 落点判据只有 data/bootEntry.landingAfterSignIn 一处（游客 / 正式 / 升级收尾都问它）。
 //
 // ★ 加载页与登录窗口**都是横屏**：钩子在 hooks/useOrientationLock（/start 在 LANDSCAPE_ROUTES 里），
 //   这里不自己碰方向 API（铁律：方向只有一个主人）。
@@ -25,7 +29,7 @@ import ConfirmDialog from "../components/ConfirmDialog";
 import BootScreen from "../components/BootScreen";
 import AuthPanel from "../components/auth/AuthPanel";
 import GuestUpgradePanel from "../components/auth/GuestUpgradePanel";
-import { GAME_BOOT_HOME } from "../data/bootEntry";
+import { GAME_BOOT_HOME, landingAfterSignIn, upgradeBackHome } from "../data/bootEntry";
 import { useAuthState } from "../hooks/useAccount";
 import { startGuest, authState, isGuest, isRemoteMode } from "../data/account";
 import { fetchCapabilities, type AuthCapabilities } from "../api/auth";
@@ -44,7 +48,12 @@ export default function StartPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const upgrade = params.get("upgrade") === "1";
-  const next = params.get("next") || GAME_BOOT_HOME;
+  /** 带回来的原地址（可能为空；正式账号登录后落回去、游客不认它 —— 见 landingAfterSignIn） */
+  const nextParam = params.get("next");
+  /** 表单层缺省的「去哪」：正式账号 = 大厅，升级窗口 = 回首页（取消 / 绑定接口不可用时） */
+  const next = upgrade ? upgradeBackHome(nextParam) : nextParam || GAME_BOOT_HOME;
+  /** 升级成功之后的落点：主人点名「绑定完直接进大厅」，不是回首页 */
+  const upgradedHome = GAME_BOOT_HOME;
   const auth = useAuthState();
   const remote = isRemoteMode();
 
@@ -101,7 +110,7 @@ export default function StartPage() {
   const pendingTimeout = elapsed >= PENDING_MAX_MS;
   const sessionReady = auth !== "pending" || pendingTimeout;
 
-  // 加载页 → 窗口 / 大厅：时间到了、会话也有结论了（或等超时）才走
+  // 加载页 → 窗口 / 落点：时间到了、会话也有结论了（或等超时）才走
   useEffect(() => {
     if (phase !== "loading" || hold !== null) return;
     if (!timeReady || !sessionReady) return;
@@ -111,19 +120,20 @@ export default function StartPage() {
         return;
       }
       if (auth === "in") {
-        navigate(next, { replace: true });
+        // ★ 正式账号进大厅、游客进竖屏首页：判据只有 landingAfterSignIn（bootEntry）
+        navigate(landingAfterSignIn(isGuest(), nextParam), { replace: true });
         return;
       }
       setPhase("auth");
     }, 200);
     return () => clearTimeout(id);
-  }, [phase, hold, timeReady, sessionReady, auth, upgrade, next, navigate]);
+  }, [phase, hold, timeReady, sessionReady, auth, upgrade, nextParam, navigate]);
 
-  // 会话在登录窗口里变成"已登录"（第三方回程 / 别处登录）：直接进大厅
+  // 会话在登录窗口里变成"已登录"（第三方回程 / 别处登录）：按身份落到大厅或竖屏首页
   useEffect(() => {
     if (phase !== "auth" || upgrade) return;
-    if (auth === "in") navigate(next, { replace: true });
-  }, [phase, auth, upgrade, next, navigate]);
+    if (auth === "in") navigate(landingAfterSignIn(isGuest(), nextParam), { replace: true });
+  }, [phase, auth, upgrade, nextParam, navigate]);
 
   // ── 进度（0..1）：hold 冻结（验收截图用）；到点了先给 1，再换屏 ──
   const shownProgress =
@@ -154,7 +164,8 @@ export default function StartPage() {
       // ★ 2026-11-29（收紧游客权限）：能力位以服务端为准 —— 建号这一刻再问一次（force），
       //   用的不是"打开启动窗口那一刻"那份（中间可能刚改过开关）。问不到 = 本机规则（不能玩）。
       void refreshGuestCaps(true);
-      navigate(next, { replace: true });
+      // ★ 游客一律落竖屏视频首页（主人拍板）：不认 next（见 bootEntry.landingAfterSignIn）
+      navigate(landingAfterSignIn(true, nextParam), { replace: true });
     });
   };
 
@@ -322,7 +333,12 @@ export default function StartPage() {
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
             {upgrade ? (
-              <GuestUpgradePanel next={next} onDone={(to) => navigate(to || next, { replace: true })} />
+              // ★ 绑定成功落大厅（upgradedHome），「先继续用游客 / 稍后再说」回 next（游客进不去大厅）
+              <GuestUpgradePanel
+                next={next}
+                done={upgradedHome}
+                onDone={(to) => navigate(to || next, { replace: true })}
+              />
             ) : (
               <AuthPanel next={next} onDone={() => navigate(next, { replace: true })} compact />
             )}

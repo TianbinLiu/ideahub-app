@@ -23,13 +23,15 @@ const INPUT =
 const RESEND_SEC = 60;
 
 export interface GuestUpgradePanelProps {
-  /** 成功之后去哪（绑定接口还没上线时的"注册新账号"也用它） */
+  /** 放弃 / 绑定接口不可用 / 不是游客时去哪（启动页给：当前页或竖屏首页，不会是游客进不去的大厅） */
   next: string;
+  /** 绑定**成功**之后去哪（缺省 = next）。★ 2026-11-29 主人点名：升级完直接进大厅，别让用户自己找 */
+  done?: string;
   /** 绑定成功 / 放弃 / 去注册的收尾（启动页用它导航） */
   onDone: (to?: string) => void;
 }
 
-export default function GuestUpgradePanel({ next, onDone }: GuestUpgradePanelProps) {
+export default function GuestUpgradePanel({ next, done, onDone }: GuestUpgradePanelProps) {
   const { t } = useLingui();
   const navigate = useNavigate();
   const remote = isRemoteMode();
@@ -122,7 +124,8 @@ export default function GuestUpgradePanel({ next, onDone }: GuestUpgradePanelPro
         ...(nick.trim() ? { displayName: nick.trim() } : {}),
       });
       // ★ 同一个 id：这里不用搬任何本机数据（见文件头 ★★）
-      onDone(next);
+      // ★ 成功落 done（大厅），不是"带回来的当前页"：升级完的下一步是去玩
+      onDone(done ?? next);
     } catch (e) {
       fail(e);
     } finally {
@@ -138,7 +141,7 @@ export default function GuestUpgradePanel({ next, onDone }: GuestUpgradePanelPro
           <Trans>绑定要连服务器。现在这台设备没连上，游客可以照常浏览视频、照常存本机。</Trans>
         </p>
         <button onClick={() => onDone(next)} className="rounded-xl bg-brand px-4 py-2 text-sm font-bold text-ink">
-          <Trans>先回大厅</Trans>
+          <Trans>先回首页</Trans>
         </button>
       </div>
     );

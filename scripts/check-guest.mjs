@@ -12,7 +12,9 @@
 //     方向是安全的（从严），但"服务端明明放行 browse，App 却按最严处理"是一种静默的错，
 //     所以下面 ③c 直接拿**线上真实 payload** 当 fixture。
 //   · 启动入口开关的优先级写反（localStorage 压过地址栏 / 认错大小写）：回退演练时
-//     `?boot=legacy` 不生效，只能重新出包 —— 这是"退路"本身，必须钉住。
+//     `?boot=legacy` 不生效，只能重新出包 —— 这是"退路"本身，必须钉住；
+//   · **落点判据**（2026-11-29 主人改口）：游客必须落竖屏首页、正式账号必须落大厅。
+//     写反了是"游客被送进 3D 大厅白等 6 秒再被弹走"（或正式账号看不到大厅），零报错。
 //   规则一条都不在这里重打：直接 import 那两个模块（Node 只剥类型，所以它们必须零依赖）。
 // ★ 仓内门禁纪律：写完先造真违规试红（--guest= / --boot= 指向改坏的副本）。逐条试过，
 //   下面这几条各自变红：① 删掉 GUEST_ALLOWED 里的 "browse"；② 把 publish 加进白名单；
@@ -203,8 +205,30 @@ eq("作废后仍然能浏览视频", G.guestAllows("browse"), true);
 // ── ④ 启动入口开关（优先级：地址栏 > 本机存储 > 构建期 > 缺省） ──────
 eq("缺省入口是 game（新启动）", B.DEFAULT_BOOT_ENTRY, "game");
 eq("启动页路由是 /start", B.START_ROUTE, "/start");
-eq("游戏启动落点是大厅", B.GAME_BOOT_HOME, "/studio?lobby=1");
+eq("正式账号的落点是大厅", B.GAME_BOOT_HOME, "/studio?lobby=1");
 ok("localStorage 键非空", typeof B.BOOT_ENTRY_KEY === "string" && B.BOOT_ENTRY_KEY.length > 0);
+
+// ── ④b 落点判据（2026-11-29 主人改口：游客落竖屏首页，大厅对游客关闭）──────
+// ★ 验收口径：游客从 /start 登录 / 「以游客身份开始」→ `/`；正式账号 → 大厅；
+//   游客碰到任何大厅地址（含 ?lobby=1 / 尾斜杠 / 完整 URL）→ 回 `/`；
+//   升级成功 → 大厅（upgradeBackHome 只管"先继续用游客"那条收尾，别把它和后一条搞混）。
+eq("游客落点是竖屏首页", B.GUEST_HOME, "/");
+eq("游客登录后落竖屏首页（不管 next 是什么）", B.landingAfterSignIn(true), "/");
+eq("游客 next=/video/1 也回竖屏首页（游客只浏览，不按深链落）", B.landingAfterSignIn(true, "/video/1"), "/");
+eq("游客 next 指向大厅 → 竖屏首页", B.landingAfterSignIn(true, "/studio?lobby=1"), "/");
+eq("正式账号缺省落大厅", B.landingAfterSignIn(false), "/studio?lobby=1");
+eq("正式账号显式 next 照旧落回去", B.landingAfterSignIn(false, "/video/1"), "/video/1");
+ok("大厅路径认 /studio", B.isLobbyPath("/studio"));
+ok("大厅路径认 /studio?lobby=1", B.isLobbyPath("/studio?lobby=1"));
+ok("大厅路径认尾斜杠 /studio/", B.isLobbyPath("/studio/"));
+ok("大厅路径认完整 URL 的 hash 段", B.isLobbyPath("https://localhost/#/studio?lobby=1"));
+ok("非大厅不误判：/", !B.isLobbyPath("/"));
+ok("非大厅不误判：/studio2", !B.isLobbyPath("/studio2"));
+ok("非大厅不误判：/workshop", !B.isLobbyPath("/workshop"));
+eq("升级面板「先继续用游客」回 /", B.upgradeBackHome(), "/");
+eq("升级面板「先继续用游客」认非大厅 next", B.upgradeBackHome("/me"), "/me");
+eq("升级面板 next 是 /studio 时回 /（游客进不去大厅）", B.upgradeBackHome("/studio"), "/");
+eq("升级面板 next 是 /studio?lobby=1 时回 /", B.upgradeBackHome("/studio?lobby=1"), "/");
 
 store.clear();
 globalThis.window.location.search = "";
@@ -236,7 +260,7 @@ if (problems.length) {
   for (const p of problems) console.error("  · " + p);
   console.error(
     "\n改法：规则只在 src/data/guest.ts（key 形状 / 能力矩阵 / parseGuestCaps 的字段名）与 " +
-      "src/data/bootEntry.ts（入口优先级）；页面只读它们，别把判断抄第二份。" +
+      "src/data/bootEntry.ts（入口优先级 / 落点判据）；页面只读它们，别把判断抄第二份。" +
       "能力位名字对不上时先看 https://api.ideahubs.org/api/auth/capabilities 的 guests 对象。\n",
   );
   process.exit(1);

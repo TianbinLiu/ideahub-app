@@ -312,6 +312,9 @@
 
 ### 12.2 落点为什么选「大厅」，不选竖屏首页
 
+> ★★ **同日晚上主人改口了**：游客落点改成竖屏首页、大厅对游客关闭 —— 见本文 **§13**。
+> 这一节保留的是 §12 当时（同一天更早）的理由与代价，别再按它实现。
+
 1. **主人原话里的"手机入口"只在大厅**：那是 `studio/game/ui/LobbyPortals` 底部一排中间那颗
    （手机机身 + 看板娘）。游客落在大厅，才叫"点击手机入口去浏览视频"；落在首页就没有这个动作了。
 2. **首页落点会让大厅对游客彻底消失**：`← 大厅` 那颗键只在"从大厅进来"时出现
@@ -478,4 +481,146 @@
   行为与合并前一致（大厅锁定态 / 提示卡 / 券闸 / 视频流 / 关注闸 / 绑定窗口）。
 - 截图证据：`C:\Users\tliu7\ideahub\_agent92_evidence\`（01~06 六张 + `07-guest-video-detail-read-only.png`
   与 `08-guest-create-blocked.png` 两张补充）。
+
+---
+
+## 13. 阶段 2.2（2026-11-29 同日）：游客落点改竖屏首页、大厅对游客关闭
+
+> 分支 `feat/guest-landing-feed` · 基线 main `148c7137`（#584 / #585 / #587 / #589 已 merge）。
+> 主人拍板：**「游客登录后直接落竖屏首页（视频流），不进大厅」**，以及**「升级成功后自动跳大厅」**。
+> 本轮只动**落点 / 大厅闸 / 升级收尾 / 方向**四条线；对局规则、计分、匹配、3D 场景**一个字节都没改**。
+
+### 13.1 结论（四句话）
+
+1. **游客登录 / 「以游客身份开始」→ `/`（竖屏视频流）**；已登录的游客冷启动也直接落 `/`，不经过 3D 大厅。
+2. **大厅对游客关闭**：`/studio`（无论带不带 `?lobby=1`、从哪条入口 / 深链进来）在**挂载 StudioPage 之前**
+   就 `replace` 回 `/`，并给一句轻提示「升级为正式账号后可进入对局大厅」——**不再白等 ~6 s 的 3D**。
+   方向也不再先翻横屏（`useOrientationLock` 对游客的 `/studio` 保持竖屏），否则屏幕会闪一下。
+3. **升级入口只有首页右上角那颗胶囊**（游客态）：点它 → `/start?upgrade=1`（不再带 next）。
+   **绑定成功 → 直接 `/studio?lobby=1`**；「先继续用游客 / 稍后再说」→ 回首页（或来处，但不会是游客进不去的大厅）。
+4. **离线 / 老服务端**：判据只问 `isGuest()`，拿不到能力位也按游客最严规则 → 仍落 `/`。
+
+### 13.2 落点：唯一判据 `data/bootEntry.landingAfterSignIn`
+
+| 身份 | 落点 | 代码路径 |
+|---|---|---|
+| 游客（在线 / 本机 / 拿不到能力位） | `/`（`GUEST_HOME`） | `StartPage`：加载页会话结论那一拍、游客建号成功那一拍、登录窗口里变成已登录那一拍 |
+| 正式账号，无 next | `/studio?lobby=1`（`GAME_BOOT_HOME`，一个字节没变） | 同上 |
+| 正式账号，有 `?next=` | 原样落回去（第三方登录 / 深链回程） | 同上 |
+
+- 判定收在 `src/data/bootEntry.ts` 的 `landingAfterSignIn(guest, next)` 一处（零依赖、`check-guest.mjs` 实跑），
+  启动页三处落点都问它，没有第二份 `guest ? "/" : lobby` 的写法。
+- **游客不认 `?next=`**：从登录墙带回来的 next 多半是 `/studio`（大厅）、`/publish`（游客整页说明）这类
+  他进不去的页；按它落回去只会让人先看一眼「你不能用」再被弹走。正式账号那一支照旧认 next。
+- 已登录游客冷启动：`main.tsx` 把空 hash 改写到 `/start` → 加载页 1.5 s 最短 → 直接 `/`；
+  `#/studio` 的旧深链由 13.3 的闸兜底（不会再进大厅）。
+
+### 13.3 大厅对游客关闭：路由闸在**挂载之前**
+
+- 新组件 `src/components/auth/GuestLobbyGate.tsx`，挂在 `App.tsx` 的 `/studio` 路由里（套在 `RequireAuth` 内）：
+  判据 `authState() === "in" && user.guest === true` → `showToast("升级为正式账号后可进入对局大厅", 3200)` +
+  `navigate("/", { replace: true })`；**这一帧不渲染 StudioPage**（3D 场景 / `lobbyStore.openLobby` 一个都不执行）。
+- 为什么不是"进了大厅再拦"：大厅那一屏要先挂 3D 窗景 / 月亮 / 模型（模拟器冷启动 ~6 s，§7.3）。
+  闸在挂载之前，游客从任何入口（直输 `/studio`、`/studio?lobby=1`、三入口深链、分享链接）进来都是
+  **一帧之内**回首页 + 一句轻提示。`StudioPage` 里原来那段「游客一进来就开大厅」的兜底与本页游客整页说明一并删掉
+  （留着的活，万一哪天有人从别处又挂一次 StudioPage 就会绕过路由闸）。
+- **方向**：`hooks/useOrientationLock.ts` 对「游客 + `/studio`」不再锁横屏 —— 否则路由闸生效前会先转一次横屏，
+  屏幕在「横 → 竖」之间闪一下（模拟器 screencap 抓到了中间那帧是斜的）。正式账号 / 其它横屏路由一个字节没变。
+- 轻提示文案的英文在 `src/locales/en.po`（`Upgrade to a full account to enter the match lobby.`）。
+
+### 13.4 升级入口与「绑定成功 → 大厅」
+
+- 入口：竖屏首页右上角胶囊「游客 · 升级为正式账号」→ `/start?upgrade=1`（`data-guest-upgrade="feed"`，
+  游客态才画；沉浸全屏时按既有口径收起）。受限入口（发布 / 关注 / 评论 / 我的钱包…）的升级卡仍带 `next=`，
+  但**绑定的落点不再看 next**。
+- `GuestUpgradePanel` 新增 `done` prop：**绑定成功**走 `done`（= `GAME_BOOT_HOME`），放弃 / 绑定接口未开通 /
+  不是游客走 `next`。`StartPage` 传 `next=upgradeBackHome(params.next)`、`done=/studio?lobby=1`。
+- `upgradeBackHome` 把「大厅」从放弃回程里剔掉：游客点「先继续用游客」不会再撞一次路由闸。
+  离线时那句「先回大厅」改成了「先回首页」。
+
+### 13.5 离线 / 老服务端（拿不到能力位）
+
+- 判据不是 `caps.guestEnabled`，而是 `data/account.isGuest()`（服务端 `user.guest` 的权威值；本机游客打同一个字段）。
+  所以：断网、老服务端没有 `guests` / `guestUpgrade`、启动页能力位请求超时，**都不影响落点** —— 是游客就落 `/`。
+- 在线游客本来就在服务端 `guests` 里被收紧（`play/write/ai/tickets` 全 false，§12.3）；离线本机游客走
+  `GUEST_ALLOWED`（browse + localSave）。两处都**不知道 ≠ 允许**，方向仍是严的那一边。
+
+### 13.6 验收（模拟器）
+
+- **设备**：`emulator-5556`（`Pixel_8_API_36`，Android 36，1080×2400 / dpr 420；本轮 5554 被并行任务
+  占用，新开一台互不覆盖）。启动参数与 5554 同一套：`-no-window -no-audio -no-boot-anim -gpu host -no-snapshot`。
+- **包**：本分支 `assembleSideloadDebug`（`com.ideahub.branchvideo.debug`，`versionName=2.86-debug`）。
+  - 游客落点 / 重定向 / 耗时：**离线包**（`.env.production.local` 置空 `VITE_API_BASE`；与 §7.3 的 6.67 s
+    是同一环境，才可比）。
+  - 升级面板 / 绑定成功进大厅 / 正式账号登录：**在线包**（`.env.production` = `https://api.ideahubs.org`）。
+    ⚠ 绑定那一发在验收里是**页面内 fetch 替身**（真服务端要往邮箱发一次性验证码，验收机没有那个收件箱）：
+    只替 `guest/upgrade/start` 与 `guest/upgrade/verify` 的两发回包（verify 回真游客 token + `guest:false` 的同一账号），
+    App 自己的代码路径（`GuestUpgradePanel → guestUpgradeVerify → finishRemoteSignIn → StartPage.onDone`）原样跑；
+    **正式账号登录**那一张同理，只替 `POST /api/auth/login` 的回包（token 用同一张真实游客 token），
+    `AuthPanel → signInWithPassword → finishRemoteSignIn → StartPage` 原样跑。**产品代码没有为验收加任何钩子**。
+- **装包核对**（`adb shell dumpsys package com.ideahub.branchvideo.debug | grep lastUpdateTime`）：
+  在线包 **05:04:55**（截图 01–05 全部取自这一版）、离线包 **05:14:23**（耗时三次取自这一版）；
+  两次都是 `install -r` 覆盖，装前对过 `git log -1` = 本分支 HEAD。
+- **语言**：中文（清数据后先写 `localStorage["ideahub-app.lang"]="zh"` 再重载）。
+
+**截图**（`C:\Users\tliu7\ideahub\_agent93_evidence\`）
+
+| 文件 | 内容 |
+|---|---|
+| `01-guest-landing-feed.png` | 游客（在线）登录后落竖屏首页：视频流在播，右上角「游客 · 升级为正式账号」胶囊可见 |
+| `01a-guest-landing-feed-offline.png` | 同一落点的离线包版本（本机游客；首页示例作品） |
+| `02-guest-studio-redirect-toast.png` | 游客访问 `/studio` → 被重定向回 `/` + 轻提示「升级为正式账号后可进入对局大厅」；测量里 `canvas` 数恒为 0 |
+| `03-guest-upgrade-panel.png` | 点胶囊 → `/start?upgrade=1` 绑定面板（邮箱 / 手机、用户名、密码、验证码） |
+| `04-upgrade-success-lobby.png` | 绑定成功 → 自动 `/studio?lobby=1`（大厅首屏） |
+| `05-formal-login-lobby.png` | 正式账号在登录窗口登录 → 直接进大厅（不经过首页） |
+
+**耗时**（游客，离线包，`emulator-5556`；冷启动 = `am force-stop` → `am start` → 首页出现视频与升级胶囊）
+
+| 次数 | 墙钟（`am start` → 首页可刷） | 页面内 `performance.now()` | 备注 |
+|---|---|---|---|
+| 1 | 7.65 s | 6.02 s | 刚装完包的第一跑（JIT / 资源冷） |
+| 2 | 4.52 s | 3.41 s | |
+| 3 | 4.32 s | 3.35 s | |
+| **中位数** | **4.52 s** | **3.41 s** | 对比 §7.3 游客冷启动 → 大厅 **6.67 s**（约 -32%） |
+
+- **同机同包的对照**（正式账号，旧落点大厅；离线本地账号 `agent93lobby`，冷启动 → `[data-lobby-screen="home"]`）：
+  墙钟 5.55 / 4.87 / 4.46 s，中位数 **4.87 s**；页面内 3.72 / 3.64 / 3.28 s。
+  ⇒ 今天这台机器整体比 §7.3 那天快，**首页落点比大厅落点只快约 0.35 s（墙钟）**；
+  冷启动的大头是开机装载（`bootData`：作品库 / 账号 / 社交 / 模板 / 草稿 / 弹幕）加加载页最短 1.5 s，
+  落点本身（路由级）只占 **1.8 s** 左右（见下一条）。如实记，不把"落点变快"说成"启动被重写"。
+- **路由级落点**（同一个已启动的 App 里从 `/start` 出发）：游客 `#/start` → 首页可刷 **1.85 s**；
+  正式账号 `#/start` → 大厅首屏 **1.78–1.85 s**（三次）—— 两者都被加载页最短 1.5 s 主导，差别在落点之后。
+- **游客访问 `/studio` 的重定向**：`location.hash="#/studio"` → 轻提示出现，页面内 `performance.now()` 差
+  **101 ms**（另一次 45 ms）；同一次测量里 `document.querySelectorAll("canvas").length` **恒为 0**、
+  `[data-lobby-screen]` 不存在 ⇒ 3D / 大厅 store **一次都没挂过**（对比 §12 之前"等 6 s 3D 再弹升级卡"）。
+- **离线 / 老服务端**：离线包（`VITE_API_BASE` 为空 = `isRemoteMode()` 假，能力位请求一发都不发）`pm clear`
+  后走本机游客，登录成功落 `/`；之后三次冷启动也都落 `/`。在线老服务端的等价条件（拿不到 `guests` 能力位）
+  由 `check-guest.mjs` 的正反例与判据本身覆盖：落点只问 `isGuest()`，不读能力位。
+
+### 13.7 构建 / CI / PR / 落地记录
+
+- `npm run build`：绿（tsc + lingui extract + 47 道 check + vite build）。
+- `npm run check:all`：绿（`check-guest.mjs` 从 101 条扩到 **118 条**：新增落点 / 大厅路径 / 升级回程正反例；
+  `check-i18n` en 缺译 0）。
+- 新增英文文案 2 条（`先回首页` / `升级为正式账号后可进入对局大厅`）随 `src/locales/{zh,en}.po` 提交。
+- 分支：`feat/guest-landing-feed`（基线 main `148c7137`）
+- 改动文件（只动这些）：`src/data/bootEntry.ts`、`src/pages/{StartPage,FeedPage}.tsx`、
+  `src/components/auth/{GuestLobbyGate,GuestUpgradePanel}.tsx`、`src/App.tsx`、`src/studio/StudioPage.tsx`、
+  `src/hooks/useOrientationLock.ts`、`scripts/check-guest.mjs`、`src/locales/{zh,en}.po`、本文件。
+- PR / CI / merge：见文末（PR 号、CI run、merge commit 以实际为准）。
+- 截图证据：`C:\Users\tliu7\ideahub\_agent93_evidence\`（01~05 五张 + `check-guest` / 耗时 JSON 读数）。
+
+### 13.8 剩余风险
+
+1. **绑定成功那一张是替身回包**（见 13.6）：真服务端 `/guest/upgrade/verify` 没有端到端证据 ——
+   验收机收不到邮箱验证码。真机上有收件箱时请补一次：游客登录 → 首页 → 胶囊 → 绑定 → 大厅。
+   代码里 `guestUpgradeVerify` 与 `finishRemoteSignIn` 一行未改，落点是 `StartPage.onDone(done)`。
+2. **老包（2.87 及以前）没有这道大厅闸**：升级后仍可能被登录链路送进大厅；服务端对游客的 `GUEST_FORBIDDEN`
+   是另一道。低风险，但"游客不进大厅"只对新包成立。
+3. **游客在 `/studio` 上不再看到样板间**：§12.2 当时"让人看见产品形态"的价值随本次改口一起放弃；
+   要恢复只需删掉 `GuestLobbyGate` 并把 `StudioPage` 那段兜底接回来（§12.2 记着当时的理由与代价）。
+4. **方向**：游客在 `/studio` 保持竖屏（不闪横屏）；如果将来"游客可看大厅只读版"回来，
+   `useOrientationLock` 里那条 `guestAtLobby` 要一起删。
+5. **升级入口只有首页右上角一颗胶囊**：游客从 `/me` / 发布页这类受限页进来的升级卡也能用，但
+   首页胶囊在沉浸全屏时按既有口径收起（抖音式全屏里不叠按钮）—— 这是有意的，不是丢入口。
 
