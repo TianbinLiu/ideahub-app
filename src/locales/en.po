@@ -9036,12 +9036,16 @@ msgid "先听一遍：要的是<0>这个人说话</0>的干净片段。用 {0} �
 msgstr "Listen to it first: you want a clean clip of <0>this person speaking</0>. When rendering with {0}, dialogue written in quotes sends this clip to the AI as a voice reference (free). The sample stays on this device and isn't included when you share the card."
 
 #: src/components/auth/GuestUpgradePanel.tsx
-msgid "先回大厅"
-msgstr "Back to the lobby"
+#~ msgid "先回大厅"
+#~ msgstr "Back to the lobby"
 
 #: src/components/auth/GuestUpgradePanel.tsx
 #~ msgid "先回大厅玩"
 #~ msgstr "Back to the lobby"
+
+#: src/components/auth/GuestUpgradePanel.tsx
+msgid "先回首页"
+msgstr "Back to the feed"
 
 #: src/pages/CutPage.tsx
 msgid "先存起来，圈完所有要改的地方再一次性重新生成"
@@ -11581,6 +11585,10 @@ msgstr "Upgrade to a full account"
 #: src/components/auth/GuestGateHost.tsx
 msgid "升级为正式账号后：游玩、生成内容、领游戏券与 token 额度、发布作品、关注评论私信、换设备同步。"
 msgstr "With a full account: play, generate content, get game tickets and tokens, publish works, follow, comment and message, and sync across devices."
+
+#: src/components/auth/GuestLobbyGate.tsx
+msgid "升级为正式账号后可进入对局大厅"
+msgstr "Upgrade to a full account to enter the match lobby."
 
 #: src/pages/ProfilePage.tsx
 msgid "升级为正式账号后才有额度、充值与商店"
@@ -15535,8 +15543,8 @@ msgstr "The Studio project couldn't be kept on this device (not enough storage, 
 #~ msgstr "What the Studio is"
 
 #: src/studio/StudioPage.tsx
-msgid "工坊桌面、开局与对局都要正式账号。把手机横过来回大厅，或者现在就去视频流。"
-msgstr "The workshop desk, starting a game and matches all need a full account. Rotate your phone to return to the lobby, or go to the video feed now."
+#~ msgid "工坊桌面、开局与对局都要正式账号。把手机横过来回大厅，或者现在就去视频流。"
+#~ msgstr "The workshop desk, starting a game and matches all need a full account. Rotate your phone to return to the lobby, or go to the video feed now."
 
 #: src/components/DraftSheet.tsx
 msgid "工坊模式"
@@ -24439,8 +24447,8 @@ msgid "游客不能进房间：凭码加入要正式账号。"
 msgstr "Guests cannot join rooms: joining by code needs a full account."
 
 #: src/studio/StudioPage.tsx
-msgid "游客只能浏览视频"
-msgstr "Guests can only browse videos"
+#~ msgid "游客只能浏览视频"
+#~ msgstr "Guests can only browse videos"
 
 #: src/pages/StartPage.tsx
 msgid "游客只能浏览视频、把草稿存本机；开局、商店、券与 AI、发布都要正式账号，随时可以绑定。"

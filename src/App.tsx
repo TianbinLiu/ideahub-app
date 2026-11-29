@@ -80,6 +80,7 @@ import { initOauthDeepLink, onOauthResult } from "./utils/oauth";
 import { loginFailPath, loginNextOf, oauthReturnOnStart } from "./data/oauthState";
 import BootScreen from "./components/BootScreen";
 import GuestGateHost from "./components/auth/GuestGateHost";
+import GuestLobbyGate from "./components/auth/GuestLobbyGate";
 import RequireFullAccount from "./components/auth/RequireFullAccount";
 import { refreshGuestCaps, resetGuestCaps } from "./data/guestCaps";
 import { isGameBoot } from "./data/bootEntry";
@@ -486,15 +487,18 @@ export default function App() {
         path="/create"
         element={fullOnly(<CreatePage />)}
       />
-      {/* ★ 大厅（/studio）**不**套 RequireFullAccount：游客的落点就是这一屏
-          （主人原话「游客只能点击手机入口去浏览视频」里那个手机入口就在大厅底部）。
-          玩法入口全部禁用 + 升级入口由大厅自己画（studio/game/ui/Lobby），
-          3D 工坊那一层对游客进不去（「✕ 返回工坊」被闸住）。 */}
+      {/* ★★ 大厅（/studio）**对游客关闭**（2026-11-29 主人拍板「游客登录后直接落竖屏首页，不进大厅」）：
+          GuestLobbyGate 在挂载 StudioPage **之前**把游客送回 `/` 并轻提示一句（不在 3D 挂起来之后拦，
+          那要白等 ~6 s）。任何入口（三入口的深链、直输 /studio、`?lobby=1`、分享链接）都走这一道闸。
+          ★ 正式账号照旧：进来就是 3D 工坊桌面 / 大厅，一个字节都没动。
+          ★ 游客的升级入口不在这里 —— 竖屏首页右上角那颗胶囊（pages/FeedPage）。 */}
       <Route
         path="/studio"
         element={
           <RequireAuth>
-            <StudioPage />
+            <GuestLobbyGate>
+              <StudioPage />
+            </GuestLobbyGate>
           </RequireAuth>
         }
       />

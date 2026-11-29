@@ -87,10 +87,61 @@ export function setBootEntryOverride(v: BootEntry | null): void {
 }
 
 /**
- * 游戏启动的落点。`/studio?lobby=1` 是 StudioPage 早就支持的 boot 标记
+ * **正式账号**登录后的落点。`/studio?lobby=1` 是 StudioPage 早就支持的 boot 标记
  * （CreatePage「开始做完整作品」同一条）：进来就开大厅、标记用完自动抹掉。
+ * ★ 游客**不是**这里 —— 见下面 GUEST_HOME / landingAfterSignIn()。
  */
 export const GAME_BOOT_HOME = "/studio?lobby=1";
+
+/**
+ * 游客的落点：竖屏视频首页（2026-11-29 主人拍板「游客登录后直接落竖屏首页（视频流），不进大厅」）。
+ *
+ * ★★ 为什么单列一条：游客唯一被允许的事就是浏览视频（data/guest.GUEST_ALLOWED = browse +
+ *   localSave），大厅里每颗键都要先弹升级卡，而那一屏还要先等 3D 窗景与月亮（模拟器冷启动
+ *   ~6 s，见 docs/app-pivot-phase2.md §7.3 / §12.8-5）。落点改成首页之后，加载页结束（~1.5 s）就
+ *   直接能刷；冷启动整体 ~4.5 s（开机装载主导，§13.6 有本轮三次读数）。
+ * ★ 升级成正式账号之后**不再回这里**：绑定成功直接进大厅（StartPage 的 upgrade 分支）。
+ */
+export const GUEST_HOME = "/";
+
+/**
+ * 这个地址是不是「大厅」。
+ * ★ 判据只在这里一处：`/studio` 不带任何标记也是大厅（StudioPage 对非游客照样铺开大厅），
+ *   所以路由闸不能只认 `?lobby=1`。端口 / 完整 URL 也接得住（只取 hash 那一截再看 path）。
+ */
+export function isLobbyPath(to: string): boolean {
+  const raw = String(to ?? "");
+  const hashAt = raw.indexOf("#");
+  const hash = hashAt >= 0 ? raw.slice(hashAt + 1) : raw;
+  const path = hash.split("?")[0].replace(/\/+$/, "") || "/";
+  return path === "/studio";
+}
+
+/**
+ * 登录 / 游客身份建好之后去哪。**唯一判据**（启动页三处落点都问它，别各写一遍）。
+ *
+ * - 游客：一律竖屏首页 `GUEST_HOME`。**不认 `?next=`** —— 游客从登录墙带回来的 next 多半是
+ *   `/studio`（大厅）、`/publish`（游客整页说明）这类他进不去的页；按 next 落回去只会
+ *   让人先看一眼"你不能用"再被弹走。
+ * - 正式账号：显式 next 优先（第三方登录 / 深链回来要落回原页），否则大厅。
+ * ★ 2026-11-29 改：原来所有账号的缺省落点都是大厅（GAME_BOOT_HOME）。现在游客这一支
+ *   被主人点名改成首页；正式账号一个字节都没动。
+ */
+export function landingAfterSignIn(guest: boolean, next?: string | null): string {
+  if (guest) return GUEST_HOME;
+  const want = String(next ?? "").trim();
+  return want || GAME_BOOT_HOME;
+}
+
+/**
+ * 升级面板「先继续用游客 / 稍后再说」回哪：显式 next 优先，但它若指向大厅（游客进不去）
+ * 就落到首页 —— 否则点「稍后再说」会撞上路由闸，再被弹回来一次。
+ * ★ 升级**成功**的落点不在这里：主人要求绑定完直接进大厅（StartPage 的 upgrade 分支用 GAME_BOOT_HOME）。
+ */
+export function upgradeBackHome(next?: string | null): string {
+  const want = String(next ?? "").trim();
+  return want && !isLobbyPath(want) ? want : GUEST_HOME;
+}
 
 /** 启动页路由（空 hash 改写到它；登录 / 游客 / 升级窗口都住在这里） */
 export const START_ROUTE = "/start";

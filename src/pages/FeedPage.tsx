@@ -1451,15 +1451,17 @@ export default function FeedPage() {
     <div ref={rootRef} className="fixed inset-0 z-0 bg-black">
       {tabs}
 
-      {/* 游客的升级入口（2026-11-29 收紧游客权限）。
+      {/* 游客的升级入口（2026-11-29 收紧游客权限；同日落点改口后它是游客**唯一**的升级入口——
+          大厅对游客关了，见 App.tsx 的 GuestLobbyGate）。
           ★ 位置：顶栏之下、右上角 —— 首页的几何是量过的（底缘 100px 里叠着进度条 / 时长 /
             右栏 / 底栏），唯一还能摆东西的空档就是这一块；absolute 定位不动任何既有元素。
           ★ 沉浸（全屏播放）时收起来，与 tabs 同一个口径。
-          ★ 文案说两件事：你是游客、点它能升级（不给券 / 额度 / 开局这些细节在提示卡里说）。 */}
+          ★ 文案说两件事：你是游客、点它能升级（不给券 / 额度 / 开局这些细节在提示卡里说）。
+          ★ 点了只进 `/start?upgrade=1`，不带 next：绑定成功由 StartPage 直接送大厅（下一条 ★）。 */}
       {guest && !immersive && (
         <button
           data-guest-upgrade="feed"
-          onClick={() => navigate(`/start?upgrade=1&next=${encodeURIComponent("/")}`)}
+          onClick={() => navigate("/start?upgrade=1")}
           style={{ top: "calc(env(safe-area-inset-top, 0px) + 44px)" }}
           className="absolute right-3 z-20 flex h-8 items-center gap-1 rounded-full border border-[#d8b26a]/60 bg-black/45 px-2.5 text-[11px] font-semibold text-[#f0dfb8] backdrop-blur active:scale-95"
         >

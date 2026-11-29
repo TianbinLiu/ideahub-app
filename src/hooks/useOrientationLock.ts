@@ -32,6 +32,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { useLocation } from "react-router";
 import { Capacitor } from "@capacitor/core";
 import { ScreenOrientation } from "@capacitor/screen-orientation";
+import { isGuest } from "../data/account";
 
 /**
  * 锁横屏的路由前缀。用前缀而不是全等：工坊 / 创意工坊加子路由（/studio/xxx、/workshop/mine）
@@ -100,7 +101,13 @@ export function useOrientationLock(): void {
     // 两个来源合成一个结论：显式请求（首页转屏全屏）或工坊路由 → 横屏，其余一律竖屏。
     // ★ 这里不再有 unlock()：`unlock()` 的意思是"跟着手机方向转"，那等于工坊在竖/横之间
     //   摇摆，正是 G1 要消掉的东西（桌面坐标、机位都只按横屏摆了一套）。
-    const want = landscape || routeIsLandscape(pathname);
+    // ★★ 2026-11-29（游客落点改竖屏首页）：**游客走进 `/studio` 时不要锁横屏**。
+    //   那一页对游客是路由闸（components/auth/GuestLobbyGate）直接送回 `/` 并轻提示 ——
+    //   若这里先按路由锁一次横屏，屏幕会在"横 → 竖"之间闪一下（模拟器实测：screencap 抓到
+    //   中间那帧是斜的），而游客根本没看见大厅。`/studio` 之外照旧（/start、/me 等仍是横屏）。
+    //   ★ 判据只问 data/account.isGuest()：正式账号（含刚升级完的同一个人）一个字节都没变。
+    const guestAtLobby = pathname.startsWith("/studio") && isGuest();
+    const want = landscape || (routeIsLandscape(pathname) && !guestAtLobby);
     // ★ 吞掉异常而不是让它冒泡：锁屏失败顶多是能转，不该把页面切换整个搞挂。
     //   部分厂商 ROM（分屏 / 悬浮窗态）会直接拒绝 setRequestedOrientation。
     void ScreenOrientation.lock({ orientation: want ? "landscape" : "portrait" }).catch(() => {});
