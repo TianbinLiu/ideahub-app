@@ -68,12 +68,15 @@ const shopOf = (state, id) => state.shops[id];
   // 开局（4 人）→ 真人选完风格 → 商店阶段当夹具（真人的选择不影响 AI 的那几步）
   const match = must("开局", P.startMatch(IDS, AI, R.createRng(7)));
   const ready = must("真人选风格", R.pickStyleCard(match.state, ME, find(match.state, ME).styleChoices[0])).state;
-  const state = must("开第一回合", P.openRound(ready, AI, R.createRng(8))).state;
+  const state = openShopRound(ready, AI, R.createRng(8));
   ok("开局后四人都在商店阶段", state.phase === "shop" && aliveOf(state).length === 4);
   eq("真人还在选风格之后能开店（AI 已各自挑完）", find(state, "ai-1").styleCardId === null, false);
 
   // 买卡：买得起里最贵的（先造一个"钱够买 3 费卡"的局面）
-  const rich = withPlayer(state, "ai-1", { gold: 10 });
+  // ★ 2026-11-28（事件回合）：第 3 回合的商店开张时 AI 已经把买得起的买走了（事件多给了钱，
+  //   这一次它把 5 张全买光）；夹具先刷一批出来，AI 的取最贵逻辑才有卡可挑。
+  const restocked = must("夹具：给 ai-1 补一批商店", R.refreshShop(state, "ai-1", R.createRng(81))).state;
+  const rich = withPlayer(restocked, "ai-1", { gold: 10 });
   const shop = shopOf(rich, "ai-1");
   const maxPrice = Math.max(...shop.cards.filter((c) => c !== null && R.cardPrice(c) <= 10).map((c) => R.cardPrice(c)));
   const move = B.aiShopMove(rich, "ai-1");
@@ -81,7 +84,7 @@ const shopOf = (state, id) => state.shops[id];
   eq("AI 挑的是买得起里最贵的那张", R.cardPrice(shop.cards[move.slot]), maxPrice);
   eq("AI 挑的那一格现在真的装得下", R.canAddCard(find(rich, "ai-1"), shop.cards[move.slot]), null);
   // 反例：钱不够时不该硬买（rules.buyShopCard 会回 not-enough-gold）
-  const poor = withPlayer(state, "ai-1", { gold: 0 });
+  const poor = withPlayer(restocked, "ai-1", { gold: 0 });
   eq("没钱就收手", B.aiShopMove(poor, "ai-1"), { kind: "done" });
 
   // ★ G4 施工单 §3：背包不再有上限，"装不下 → 顶掉一张更便宜的旧卡"那条 AI 分支整条删掉了
@@ -130,6 +133,42 @@ const shopOf = (state, id) => state.shops[id];
 // ────────────────────────────── 1. 整局：6 回合 / 扣血 / 淘汰 / 胜者 / 事件（§2.0 / §2.5 / §2.3b） ──────────────────────────────
 
 /**
+ * 事件回合：全员各选一个免费项（真人从便宜的往贵的试），选完调 closeEventRound 回桌面。
+ * ★ 2026-11-28（事件回合）：选完**不再自动**进 round-end —— 事件屏由 closeEventRound 收，
+ *   所以这里必须补上"回桌面"那一拍；少这一步整局会停在第 1 回合。
+ */
+function playEventRound(state, rng) {
+  let next = state;
+  ok(`第 ${next.round} 回合是事件回合`, R.isEventRound(next.round));
+  while (next.phase === "event") {
+    const picker = next.players.find((p) => !p.eliminated && next.eventPicks[p.id] === undefined);
+    if (!picker) break;
+    const options = must(`第 ${next.round} 回合 ${picker.id} 的事件选项`, R.eventOptionsFor(next, picker.id)).options;
+    const ordered = [...options].sort((a, b) => a.cost - b.cost);
+    let chosen = null;
+    for (const option of ordered) {
+      const picked = R.applyEventChoice(next, picker.id, option.id, rng);
+      if (picked.ok) {
+        chosen = picked.state;
+        break;
+      }
+    }
+    next = chosen ?? must(`第 ${next.round} 回合 ${picker.id} 跳过事件`, R.skipEventChoice(next, picker.id)).state;
+  }
+  return must(`第 ${next.round} 回合关闭事件屏回桌面`, R.closeEventRound(next)).state;
+}
+
+/** 夹具：从选完风格一路开到**第 1 个出片回合的商店**（第 1、2 回合是事件回合，这里替全员选掉）。 */
+function openShopRound(state, ai, rng) {
+  let next = must("开第一回合", P.openRound(state, ai, rng)).state;
+  for (let guard = 0; guard < 4 && next.phase === "event"; guard += 1) {
+    next = playEventRound(next, rng);
+    next = must("下一回合", P.openRound(next, ai, rng)).state;
+  }
+  return next;
+}
+
+/**
  * 一局的完整跑法（真人那几步用最简单的合法选择：买第一张买得起且装得下的卡、交最好的卡、
  * 给排片第一条点赞、投除自己外的第一条）。
  * ★ 真人这里**只走 rules 的公开改法**（buyShopCard / submitRoundEntry / likeEntry / voteEntry / …），
@@ -142,6 +181,7 @@ function playOne(seed, ids = IDS, ai = AI) {
   state = must("开第一回合", P.openRound(state, ai, rng)).state;
 
   const rounds = [];
+  const eventScreens = [];
   for (let guard = 0; guard < 40; guard += 1) {
     if (state.phase === "over") break;
     // 真人被淘汰：剩下的回合让 AI 跑完（store 在被淘汰的那一拍也走这一条路），再把最终胜者收走
@@ -150,6 +190,16 @@ function playOne(seed, ids = IDS, ai = AI) {
       ok("被淘汰后还能跑到本局结束", played.rounds >= 1);
       state = played.state;
       break;
+    }
+    // ⓪ 事件回合（第 1、2 回合）：整回合只有事件屏 —— 不出片、不计段分。
+    if (state.phase === "event") {
+      eq(`第 ${state.round} 回合（事件回合）没有作品`, state.entries, []);
+      eq(`第 ${state.round} 回合（事件回合）不记段分`, state.phaseScores.length, rounds.length);
+      eventScreens.push({ round: state.round, id: state.currentEventId });
+      state = playEventRound(state, rng);
+      eq(`第 ${state.round} 回合事件回合结束回桌面`, state.phase, "round-end");
+      state = must("下一回合", P.openRound(state, ai, rng)).state;
+      continue;
     }
     if (state.phase !== "shop") throw new Error(`回合 ${state.round}：期望商店阶段，实际是 ${state.phase}`);
 
@@ -224,30 +274,11 @@ function playOne(seed, ids = IDS, ai = AI) {
     });
 
     // ★ 真人在这一期被淘汰：这一局对他已经结束（store 那一拍也是这么走的），剩下的让 AI 跑完。
-    //   不加这一步的话，淘汰之后再进"真人的事件三选一"会拿到 wrong-phase（事件阶段已经不请他表态了）——
-    //   G4 第 3 步之后 AI 会摆卡、票数变了，真人更早出局，这条路才第一次被走到。
+    //   （事件回合在第 1、2 回合，真人出局只可能发生在出片回合，所以这里不会再遇到事件屏。）
     if (find(state, ME)?.eliminated) {
       const played = must("真人淘汰后跑完剩下的回合", P.playOutAiOnly(state, ai, PROMPTS, rng));
       state = played.state;
       break;
-    }
-
-    // ⑥ 事件（第 2/4 回合之后）：AI 先选，真人从便宜的往贵的试（落不了账就试下一个，都不行才跳过）
-    if (state.phase === "event") {
-      state = must("AI 选事件", P.aiEventChoices(state, ai, rng)).state;
-      const options = must("真人的事件选项", R.eventOptionsFor(state, ME)).options;
-      ok(`第 ${state.round} 回合的事件有可选项`, options.length > 0);
-      let chosen = null;
-      for (const option of [...options].sort((a, b) => a.cost - b.cost)) {
-        const picked = R.applyEventChoice(state, ME, option.id, rng);
-        if (picked.ok) {
-          chosen = picked.state;
-          break;
-        }
-      }
-      // 三选一全落不了账（满背包 + 没钱）时，rules 给的出口是"跳过"（见 rules.skipEventChoice 的 ★★）
-      state = chosen ?? must("真人跳过事件", R.skipEventChoice(state, ME)).state;
-      eq(`第 ${state.round} 回合事件选完就进下一回合（或被下一期收走）`, ["event", "round-end"].includes(state.phase), true);
     }
 
     if (state.phase === "round-end") {
@@ -257,7 +288,7 @@ function playOne(seed, ids = IDS, ai = AI) {
     }
     break;
   }
-  return { state, rounds };
+  return { state, rounds, eventScreens };
 }
 
 {
@@ -265,25 +296,27 @@ function playOne(seed, ids = IDS, ai = AI) {
   const first = playOne(seed);
   const state = first.state;
   eq("整局跑到 over", state.phase, "over");
-  ok("整局至少打了 1 回合", first.rounds.length >= 1);
-  ok("整局不超过 6 回合（§5-2）", first.rounds.length <= R.MAX_ROUNDS);
+  ok("整局至少打了 1 个出片回合", first.rounds.length >= 1);
+  eq("出片回合只有 6 个（第 3~8 回合）", first.rounds.map((r) => r.round), [3, 4, 5, 6, 7, 8]);
+  ok("整局不超过 8 回合（§5-2）", state.round <= R.MAX_ROUNDS);
   const winners = R.winnersOf(state);
   ok("结束时给出胜者（1~2 名）", winners.length === 1 || winners.length === 2);
   ok("胜者都还活着", winners.every((id) => !find(state, id).eliminated));
   const alive = aliveOf(state);
-  ok("结束时剩 ≤2 人（或打满 6 回合）", alive.length <= 2 || state.round >= R.MAX_ROUNDS);
+  ok("结束时剩 ≤2 人（或打满 8 回合）", alive.length <= 2 || state.round >= R.MAX_ROUNDS);
   if (state.round >= R.MAX_ROUNDS && alive.length > 2) {
-    eq("打满 6 回合时按血量取两名胜者", winners.length, 2);
+    eq("打满 8 回合时按血量取两名胜者", winners.length, 2);
   }
   eq("结束时不抽事件", state.currentEventId, null);
-  ok("事件最多 3 次且不重样（§2.3b）", new Set(state.drawnEventIds).size === state.drawnEventIds.length && state.drawnEventIds.length <= 3);
-  // 事件只在第 2/4 回合之后：跑到的回合里，事件回合必须落在这两个数上
-  const eventRounds = first.rounds.filter((r) => [2, 4].includes(r.round) && r.phase === "event").map((r) => r.round);
-  eq("事件落在第 2/4 回合之后（打不到就不算）", eventRounds, [2, 4].filter((r) => r <= state.round));
+  eq("一局只有两次事件屏（第 1、2 回合）", first.eventScreens.map((e) => e.round), [1, 2]);
+  ok("两个事件不重样（§2.3b）", new Set(state.drawnEventIds).size === state.drawnEventIds.length && state.drawnEventIds.length === 2);
+  eq("每人的段分账本都是 6 段 × 10 秒 = 60 秒", IDS.map((id) => state.phaseScores.reduce((sum, p) => sum + (p.entries.find((e) => e.playerId === id)?.seconds ?? 0), 0)), [60, 60, 60, 60]);
+  eq("段分账本的回合号 = 3~8（事件回合一条都不记）", state.phaseScores.map((p) => p.round), [3, 4, 5, 6, 7, 8]);
   // 复盘：同一 seed 再跑一遍，必须一模一样（AI 不许在两次之间换主意）
   const again = playOne(seed);
   eq("同一个 seed 跑出同一局（可复盘）", show(again.rounds), show(first.rounds));
   eq("同一个 seed 收在同一个状态", show(again.state), show(state));
+  eq("同一 seed 的事件屏也一样", show(again.eventScreens), show(first.eventScreens));
   eq("AI 不享后门：真人也是 100 血起跑（§2.1）", R.createGame(IDS, R.createRng(1)).players.every((p) => p.hp === 100), true);
   console.log(
     `  整局（seed=${seed}）：${first.rounds.length} 回合 · 事件 ${state.drawnEventIds.length} 次 → ` +
@@ -307,19 +340,24 @@ function playOne(seed, ids = IDS, ai = AI) {
   eq("8 人局开局就是 8 个座位", state.players.length, 8);
   eq("8 人局对手 7 个（AI 补位）", state.players.filter((p) => p.id !== ME).length, 7);
   eq("8 人局跑到 over", state.phase, "over");
-  ok("8 人局至少打了 1 回合", first.rounds.length >= 1);
-  ok("8 人局不超过 6 回合（§5-2）", first.rounds.length <= R.MAX_ROUNDS);
-  // 第 1 回合全员都在：扣血从好到差 = 10/10/10/10/10/20/30/40（8 人阶梯，见 rules.DAMAGE_LADDER）
-  eq("8 人局第 1 回合 8 个人都掉血", first.rounds[0].damages.length, 8);
+  ok("8 人局至少打了 1 个出片回合", first.rounds.length >= 1);
+  // ★ 8 人局按「人数/4」放大扣血，常常打到第 4~6 个出片回合就只剩 2 人 —— 真人这一侧打到的出片回合
+  //   是 [3..8] 的一段前缀（真人出局后剩下的由 playOutAiOnly 跑完，不进 first.rounds）。
+  eq("8 人局出片回合从第 3 回合起、连续递增", first.rounds.map((r) => r.round), first.rounds.map((_, index) => 3 + index));
+  ok("8 人局打到的回合不超过第 8 回合", state.round <= R.MAX_ROUNDS);
+  ok("8 人局不超过 8 回合（§5-2）", state.round <= R.MAX_ROUNDS);
+  // 第 1 个出片回合全员都在：扣血从好到差 = 10/10/10/10/10/20/30/40（8 人阶梯，见 rules.DAMAGE_LADDER）
+  eq("8 人局第 1 个出片回合 8 个人都掉血", first.rounds[0].damages.length, 8);
   eq(
-    "8 人局第 1 回合扣血：前 5 名各 10、后三名 20/30/40",
+    "8 人局第 1 个出片回合扣血：前 5 名各 10、后三名 20/30/40",
     first.rounds[0].damages.map((row) => row[1]),
     [10, 10, 10, 10, 10, 20, 30, 40],
   );
   const winners8 = R.winnersOf(state);
   ok("8 人局结束时给 1~2 名胜者", winners8.length === 1 || winners8.length === 2);
   ok("8 人局胜者都还活着", winners8.every((id) => !find(state, id).eliminated));
-  ok("8 人局结束时剩 ≤2 人（或打满 6 回合）", aliveOf(state).length <= 2 || state.round >= R.MAX_ROUNDS);
+  ok("8 人局结束时剩 ≤2 人（或打满 8 回合）", aliveOf(state).length <= 2 || state.round >= R.MAX_ROUNDS);
+  eq("8 人局的事件屏也只在第 1、2 回合", first.eventScreens.map((e) => e.round), [1, 2]);
   // 复盘：同一 seed 再跑一遍逐字段一致（AI 的顺序与人数都不会在两次之间漂）
   const again = playOne(seed, IDS8, AI8);
   eq("8 人局同一个 seed 跑出同一局（可复盘）", show(again.rounds), show(first.rounds));
@@ -336,7 +374,7 @@ function playOne(seed, ids = IDS, ai = AI) {
 {
   const match = must("夹具开局", P.startMatch(IDS, AI, R.createRng(21)));
   rejects("选风格阶段不能开店（beginRound 的闸）", P.openRound(match.state, AI, R.createRng(22)), "wrong-phase");
-  const state = must("开第一回合", P.openRound(must("真人选风格", R.pickStyleCard(match.state, ME, find(match.state, ME).styleChoices[0])).state, AI, R.createRng(23))).state;
+  const state = openShopRound(must("真人选风格", R.pickStyleCard(match.state, ME, find(match.state, ME).styleChoices[0])).state, AI, R.createRng(23));
 
   // 商店阶段再"开一回合" = 阶段机原地打转（收入会被发两次）
   rejects("商店阶段再开一回合", P.openRound(state, AI, R.createRng(24)), "wrong-phase");
@@ -358,7 +396,8 @@ function playOne(seed, ids = IDS, ai = AI) {
   // 结算：真人还没投票时不许结算（否则名次是"三个人投出来的"）
   rejects("少了真人的票不能结算", R.settleRoundFromVotes(voting, R.createRng(31)), "votes-pending");
   const settled = must("全员表态后结算", R.settleRoundFromVotes(must("真人投票", R.voteEntry(voting, ME, R.screeningOrderOf(voting).find((e) => e.playerId !== ME).id)).state, R.createRng(32)));
-  eq("结算后进了下一期（round-end / event）", ["round-end", "event"].includes(settled.state.phase), true);
+  eq("结算后进 round-end（结算不再抽事件）", settled.state.phase, "round-end");
+  eq("结算后没有待选事件", settled.state.currentEventId, null);
 }
 
 // ────────────────────────────── 汇总 ──────────────────────────────

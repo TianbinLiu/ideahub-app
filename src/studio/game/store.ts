@@ -22,8 +22,11 @@ import { create } from "zustand";
 import {
   buyShopCard,
   cardSellValue,
+  closeEventRound,
   createRng,
   equipItem,
+  EVENT_ROUNDS,
+  isEventRound,
   likeEntry,
   pickStyleCard,
   placeOnTable,
@@ -49,7 +52,6 @@ import {
   type StateResult,
 } from "./rules";
 import {
-  aiEventChoices,
   beginOnlineRound as beginOnlineRoundPhases,
   fillLocalOpponents,
   onlineEventPhase,
@@ -120,6 +122,8 @@ export type GameNoticeKind =
   // G3：创作 / 展映 / 投票那几下
   | "entry-saved"
   | "generated"
+  /** 事件回合：这一下三选一记下了（选完 = 全员选完就摆「回桌面」） */
+  | "event-picked"
   | "liked"
   | "voted"
   | "abstained"
@@ -291,14 +295,16 @@ export interface GameStore {
    * ★ 不重放 `effects.client`：本机那份效果随刷新 / 杀进程一起丢了（金币 / 卡组都是本机事实），
    *   再补一次会与重开后的资源对不上（回血那一半是服务端落库的，不会丢）。
    */
-  markOnlineEventChosen: (optionId: string) => void;
+  markOnlineEventChosen: (optionId: string, allChosen: boolean) => void;
   /** 服务端那一发事件不可用：退回本机事件（抽一张 + AI 选掉），并记号「只在本机生效」 */
   fallbackToLocalEvents: () => void;
   /**
    * 落一次联机事件选择：扣 `cost` + 只应用 `effects.client`。
    * ★ hp 不在这里：服务端已经落库，新血量由 `syncOnlineHp` 从房间快照读回来。
+   * ★★ `allChosen` 是服务端 POST 回包里的那一格（本机不自己判全员）：还没全员选完就留在事件屏等人，
+   *   全员选完才收屏回桌面 —— 这就是"联机时等服务端全员提交"。
    */
-  chooseOnlineEvent: (choice: OnlineEventChoice) => void;
+  chooseOnlineEvent: (choice: OnlineEventChoice, allChosen: boolean) => void;
   /** 把本机 hp 对齐服务端房间快照里那一份（事件回血由服务端落库） */
   syncOnlineHp: (hp: number) => void;
   /** 这局已经结束（GAME_OVER，含平局）：本机进 over 并把胜者摆出来 */
@@ -381,6 +387,13 @@ export interface GameStore {
   chooseEvent: (optionId: string) => void;
   /** 这次事件不要了（三选一全落不了账时的出口，见 rules.skipEventChoice） */
   skipEvent: () => void;
+  /**
+   * 关闭事件屏、回桌面（2026-11-28 事件回合）：事件回合的唯一出口。
+   * ★ 单机：全员（AI 即时 + 我）选完之后由事件屏的「回桌面」按；
+   *   联机：服务端 `allChosen` 之后由 `useOnlineRounds` 的 effect 自动调用（本机不自己判全员）。
+   * ★ 规则层 `rules.closeEventRound` 是同一份闸：没选完回 event-pending、不是事件回合回 wrong-phase。
+   */
+  closeEvent: () => void;
   /** 下一回合（发收入 + 刷商店 + AI 买卡） */
   nextRound: () => void;
   /** 再来一局（= 用新种子开一局） */
@@ -413,10 +426,11 @@ function freshSeed(): number {
  * ★ AI 的风格与买卡都走 phases / rules（不直接改 styleChoices）：规则里"一人一次 / 只能选自己那三张 /
  *   全员选完才 ready"这三条与真人共用一处，AI 不该有后门。
  * ★ AI 是谁从 state 现算（aiIdsOf）：4 人桌 3 个、8 人桌 7 个 —— 这里不再有一份固定的 AI 名单。
+ * ★ 单机第 1 回合是事件回合（openRound 抽事件、AI 当场选好）；联机没有事件回合（skipEventRounds）。
  */
-function beginFirstRound(state: GameState): StateResult {
+function beginFirstRound(state: GameState, skipEventRounds: boolean): StateResult {
   if (state.phase !== "ready") return { ok: true, state };
-  return openRound(state, aiIdsOf(state), rng);
+  return openRound(state, aiIdsOf(state), rng, { skipEventRounds });
 }
 
 export const useGame = create<GameStore>((rawSet, get) => {
@@ -427,20 +441,28 @@ export const useGame = create<GameStore>((rawSet, get) => {
    *   为什么在 set 这一层而不是让 20 多个动作各写一次 match：漏一个的后果是那一屏 / 那台相机
    *   停在上一格（界面上看不出来是"流程机漏了一步"）。这里收一次，任何改到 `state.phase` 的动作
    *   自动把阶段带上；还想显式给阶段的动作（交片 → waiting）传 `match` 覆盖即可。
-   * ★ phaseIndex 永远从 round 现算（1 起始 → 0 起始）：它是"第几期"的事实，不该另存一份。
+   * ★ phaseIndex 永远从 round 现算（0 起始的**出片回合序号**）：单机前面有 2 个事件回合，
+   *   所以传 `EVENT_ROUNDS.length`；联机传 0（服务端回合号，没有事件回合）。判据见 phaseIndexOf 的 ★。
    */
   const set = (patch: Partial<GameStore>) => {
     rawSet((prev) => {
       const state = patch.state !== undefined ? patch.state : prev.state;
       const shopOpen = patch.shopOpen !== undefined ? patch.shopOpen : prev.shopOpen;
+      const online = patch.online !== undefined ? patch.online : prev.online;
+      const eventRoundCount = online ? 0 : EVENT_ROUNDS.length;
       const next =
         patch.match ??
-        reconcileMatchFlow(prev.match, { phase: state?.phase ?? null, shopOpen });
+        reconcileMatchFlow(prev.match, {
+          phase: state?.phase ?? null,
+          shopOpen,
+          round: state?.round ?? null,
+          eventRoundCount,
+        });
       return {
         ...prev,
         ...patch,
         // 显式 match（交片 / 生成）不走 reconcile，但 phaseIndex 仍以 state 为准
-        match: { ...next, phaseIndex: state ? phaseIndexOf(state.round) : next.phaseIndex },
+        match: { ...next, phaseIndex: state ? phaseIndexOf(state.round, eventRoundCount) : next.phaseIndex },
       };
     });
   };
@@ -770,7 +792,7 @@ export const useGame = create<GameStore>((rawSet, get) => {
       done({ state: evented.state, onlineLocalEvents: evented.state.phase === "event" });
     },
 
-    chooseOnlineEvent: (choice) => {
+    chooseOnlineEvent: (choice, allChosen) => {
       const { state, meId } = get();
       if (!state) return;
       // gate 与"摆哪些选项"那一次同一个（免费账号升不了档；服务端不知道套餐，筛与判都在本机）
@@ -779,23 +801,42 @@ export const useGame = create<GameStore>((rawSet, get) => {
         fail(chosen);
         return;
       }
-      done({ state: chosen.state, onlineLocalEvents: false });
+      // ★ 联机"全员选完"只认服务端：还没全选完就留在事件屏（等其他人），全选完才收屏回桌面。
+      const phase = allChosen ? "round-end" : "event";
+      done({
+        state: { ...chosen.state, phase },
+        onlineLocalEvents: false,
+      });
       // 选择已经记下（服务端那一份也是），但某条 client 效果没落上（罕见：随机卡把背包撑破）：
       // 状态照常前进，原因说出来 —— 不整项回滚（回滚会跟服务端各说各话）。
       if (chosen.effectFailure) fail(chosen.effectFailure);
     },
 
-    markOnlineEventChosen: (optionId) => {
+    markOnlineEventChosen: (optionId, allChosen) => {
       const { state, online, meId } = get();
       if (!state || !online) return;
       if (state.phase !== "event") return;
-      if (state.eventPicks[meId] !== undefined) return;
       const me = state.players.find((player) => player.id === meId);
       if (!me || me.eliminated) return;
-      // ★ 服务端已经记下这一选（幂等、第一选作数）：本机只补这个表态并收屏（回结算屏/阶段条），
-      //   **不重放 client 效果**（理由见接口注释）；hp 那一半服务端早就落了，下一拍从房间快照对齐。
+      // 已经记过这一选（刷新回来 / 别人选完那一拍又读到一次）：只补"全员选完 → 收屏"，不再记一次。
+      if (state.eventPicks[meId] !== undefined) {
+        if (allChosen && state.phase === "event") {
+          set({ state: { ...state, phase: "round-end" }, drag: null });
+        }
+        return;
+      }
+      // ★ 2026-11-28（事件回合）：服务端回包说**还没全员选完**时留在事件屏（等其他人提交），
+      //   全员选完才收屏回桌面。联机时"全员"是服务端房间成员，本机这些 AI 座位不参与 ——
+      //   所以这一步只看服务端给的 `allChosen`，不在本机数人头（数了会把几位真人当成 AI 漏掉）。
+      //   ★ 服务端刻意不拿 allChosen 拦 next（见 OnlineEventPanel 的 ★）：房主在事件屏上仍有
+      //     「下一回合」那颗键，等不到人也能推进 —— 否则一个人掉线就整桌卡在事件屏上。
+      // ★ 不重放 client 效果（理由见接口注释）；hp 那一半服务端早就落了，下一拍从房间快照对齐。
       set({
-        state: { ...state, eventPicks: { ...state.eventPicks, [meId]: optionId }, phase: "round-end" },
+        state: {
+          ...state,
+          eventPicks: { ...state.eventPicks, [meId]: optionId },
+          phase: allChosen ? "round-end" : "event",
+        },
         drag: null,
       });
     },
@@ -864,18 +905,23 @@ export const useGame = create<GameStore>((rawSet, get) => {
     },
 
     finishStyle: () => {
-      const { state } = get();
+      const { state, online } = get();
       if (!state) return;
       if (state.phase !== "style" && state.phase !== "ready") return; // 不在选风格阶段：按钮不该出现
-      const advanced = beginFirstRound(state);
+      const advanced = beginFirstRound(state, online !== null);
       if (!advanced.ok) {
         fail(advanced);
         return;
       }
-      // ★★ 2026-11-28（主人点名）：**第 1 轮不自动开商店**。选完风格回桌面，玩家手上没有卡，
-      //   点「商店」才开（相机那时候才移到铸卡师正前方）。判据只有 matchFlow.shopAutoOpen：
-      //   phaseIndex === 0 → false；第 2 期起 nextRound 照旧自动开。
-      done({ state: advanced.state, shopOpen: shopAutoOpen(phaseIndexOf(advanced.state.round)) });
+      // ★★ 2026-11-28（主人点名）：**第 1 个出片回合不自动开商店**。选完风格回桌面 / 进事件屏，
+      //   玩家手上没有卡，点「商店」才开（相机那时候才移到铸卡师正前方）。判据只有 matchFlow.shopAutoOpen：
+      //   phaseIndex === 0 → false；第 2 个出片回合起 nextRound 照旧自动开。
+      // ★ 单机第 1 回合是事件回合：这里落点是事件屏（shopOpen 恒 false），事件收完才回桌面。
+      const eventRoundCount = online ? 0 : EVENT_ROUNDS.length;
+      done({
+        state: advanced.state,
+        shopOpen: isEventRound(advanced.state.round) && !online ? false : shopAutoOpen(phaseIndexOf(advanced.state.round, eventRoundCount)),
+      });
     },
 
     toggleShop: (open) => {
@@ -1167,19 +1213,15 @@ export const useGame = create<GameStore>((rawSet, get) => {
       const report: RoundReport = { summary: settled.summary, tally: settled.tally };
       // 本机战绩：这一期先收进来（entries 下一回合就清了，这里是唯一还能拿到"我这一期片子"的一拍）
       noteLocalRound(settled.state, settled.summary, settled.tally);
-      // 事件（§2.3b）：AI 先把三选一选掉，真人的选项由事件屏摆出来
-      const evented = aiEventChoices(next, aiIdsOf(next), rng);
-      if (!evented.ok) {
-        fail(evented);
-        return;
-      }
-      next = evented.state;
+      // ★★ 2026-11-28（事件回合）：结算这一拍**不再抽事件** —— 事件是第 1、2 回合整回合的事，
+      //   出片回合的结算是"扣血 + 排行榜"的收尾。原来这里先让 AI 选事件、再把事件屏压在排行榜
+      //   下面，那一套顺序逻辑已随事件回合删掉（一个回合只有一件事）。
       const me = next.players.find((player) => player.id === meId);
       let eliminatedAtRound = get().eliminatedAtRound;
       // ★ 淘汰发生在**这一期**：先记下回合数再跑后台回合 —— playOutAiOnly 会把 round 推到最后一回合，
-      //   晚一步记就会把"你在第 6 回合被淘汰"说成错的回合（实机验过：第 6 回合出局被念成第 8 回合）。
+      //   晚一步记就会把"你在第 N 回合被淘汰"说成错的回合（实机验过：第 6 回合出局被念成第 8 回合）。
       if (me?.eliminated) eliminatedAtRound = eliminatedAtRound ?? next.round;
-      // ★ 真人被淘汰：这一局对他已经结束，但胜者要等"剩 ≤2 人 / 打满 6 回合"才出 ——
+      // ★ 真人被淘汰：这一局对他已经结束，但胜者要等"剩 ≤2 人 / 打满 8 回合"才出 ——
       //   所以让剩下的回合在后台按 AI 自动跑完（phases.playOutAiOnly），玩家直接看到最终胜者。
       if (me?.eliminated && next.phase !== "over") {
         // 淘汰之后 AI 跑完的那几期也收进本机战绩（否则回放条只到出局那一回合，"共 N 回合"与结束屏对不上）
@@ -1194,9 +1236,10 @@ export const useGame = create<GameStore>((rawSet, get) => {
       }
       // 这一局打完了：把每回合的战绩落盘（结束屏与大厅的「最近一局回放」都读这一份）
       if (next.phase === "over") saveLocalHistory(next);
-      // 计分链（2026-11-28 主人规格）：结算完就把实时排行榜小窗立起来（全员表态这一拍已经过了）。
+      // 计分链（2026-11-28 主人规格）：出片回合结算完就把实时排行榜小窗立起来（全员表态这一拍已经过了）。
       // ★ 判据与联机同一个（phaseLedger.leaderboardPhasesOf）：settleRoundFromVotes 刚追加了一段账本，
       //   所以这里一定非空 —— 写成一格常量就与联机那条路各判各的（以后谁改闸门都会漏一边）。
+      // ★ 事件回合从不走这一拍（它们不结算、不计段分、不弹排行榜），所以这里不需要再判回合类型。
       done({
         state: next,
         report,
@@ -1226,17 +1269,18 @@ export const useGame = create<GameStore>((rawSet, get) => {
       const { state, online } = get();
       if (!state) return;
       set({ leaderboardOpen: false, drag: null });
-      // 回合结算那一屏：关闭小窗 = 回桌面进下一期（利息在 nextRound 那一拍发并留提示）。
-      // ★ 主人规格明写"关闭回桌面"：nextRound 会按 shopAutoOpen 把商店打开（第 2 期起），
+      // 出片回合结算那一屏：关闭小窗 = 回桌面进下一回合（利息在 nextRound 那一拍发并留提示）。
+      // ★ 主人规格明写"关闭回桌面"：nextRound 会按 shopAutoOpen 把商店打开（第 2 个出片回合起），
       //   这里再收起一次，落点就是**桌子**（利息提示看得见，想买卡点商店键）。
       // ★ 联机**绝不能**在这儿调本机 nextRound：回合是服务端翻的，本机自己 +1 会跑到服务端前面
       //   （下一次轮询又把本机按服务端的回合拽回来，表现为"商店闪一下又没了"）。联机只关小窗，
       //   下面的联机结算屏 / 阶段条照旧等房主推进（与 view.leaderboardViewOf.nextRoundOnClose 同一份判据）。
+      // ★ 事件回合不会弹这个小窗（它们不结算、不计段分），所以这里只剩出片回合的 round-end / over 两格。
       if (!online && state.phase === "round-end") {
         get().nextRound();
         if (get().match.stage === "shop") get().toggleShop(false);
       }
-      // ★ event / over：只关小窗 —— 下面就是事件屏 / 结束屏，阶段不再前进。
+      // ★ over：只关小窗 —— 下面就是结束屏，阶段不再前进。
     },
 
     chooseEvent: (optionId) => {
@@ -1249,7 +1293,12 @@ export const useGame = create<GameStore>((rawSet, get) => {
         fail(chosen);
         return;
       }
-      done({ state: chosen.state });
+      // ★ 选完**不换屏**（rules.applyEventChoice 也只在 eventPicks 里记一笔）：单机 AI 已在开回合那一拍
+      //   选好，我这一下选完 = 全员选完，事件屏随即摆出「回桌面」那颗键（store.closeEvent）。
+      done({
+        state: chosen.state,
+        notice: { kind: "event-picked", at: Date.now() },
+      });
     },
 
     skipEvent: () => {
@@ -1260,29 +1309,46 @@ export const useGame = create<GameStore>((rawSet, get) => {
         fail(skipped);
         return;
       }
-      done({ state: skipped.state });
+      done({
+        state: skipped.state,
+        notice: { kind: "event-picked", at: Date.now() },
+      });
+    },
+
+    closeEvent: () => {
+      const { state } = get();
+      if (!state) return;
+      const closed = closeEventRound(state);
+      if (!closed.ok) {
+        fail(closed);
+        return;
+      }
+      // 回桌面 = 事件屏收起 + 商店不开（事件回合不是买东西的回合）；下一回合由 PhaseBar 那颗键进。
+      done({ state: closed.state, shopOpen: false, drag: null, notice: null });
     },
 
     nextRound: () => {
-      const { state, meId } = get();
+      const { state, meId, online } = get();
       if (!state) return;
       // 利息（主人规格：每阶段回到桌面按**当前金币**发；10~19→1 … ≥50→5，上限 5）：
       // 在 openRound 之前读金币 —— 利息按发钱前算（rules.incomeFor 一条式子，界面只说这一句）。
       const goldBefore = state.players.find((player) => player.id === meId)?.gold ?? 0;
       const interest = interestFor(goldBefore);
-      const opened = openRound(state, aiIdsOf(state), rng);
+      // ★ 联机推进回合要跳过单机的事件回合（服务端没有事件回合，见 rules.beginRound 的 skipEventRounds）。
+      const opened = openRound(state, aiIdsOf(state), rng, { skipEventRounds: online !== null });
       if (!opened.ok) {
         fail(opened);
         return;
       }
       const meAfter = opened.state.players.find((player) => player.id === meId);
       const income = meAfter ? incomeFor(state.players.find((player) => player.id === meId) ?? meAfter) : null;
-      // 新的回合：第 2 期起按状态机的 shopAutoOpen 自动开商店（第 1 期那条判据是 false）；
-      // 上一期的报告留着也没人读（那一屏已经卸载了）。
+      // 新的回合：第 2 个出片回合起按状态机的 shopAutoOpen 自动开商店（第 1 个出片回合那条判据是 false）；
+      // 事件回合根本没有商店（stage 是 event），shopOpen 一律 false。
       // ★ 利息提示只在真的发到钱（amount > 0）时留；没有利息不摆一条"利息 +0"。
+      const eventRoundCount = online ? 0 : EVENT_ROUNDS.length;
       done({
         state: opened.state,
-        shopOpen: shopAutoOpen(phaseIndexOf(opened.state.round)),
+        shopOpen: isEventRound(opened.state.round) && !online ? false : shopAutoOpen(phaseIndexOf(opened.state.round, eventRoundCount)),
         leaderboardOpen: false,
         notice:
           interest > 0

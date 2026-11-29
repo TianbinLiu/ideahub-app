@@ -127,6 +127,7 @@ export default function GameLayer() {
     setGameCamStage(stage);
   }, [stage]);
   useEffect(() => () => resetGameCam(), []);
+
   /**
    * HUD 有效带实测（2026-11-28，`feat/game-overhead-table`）：俯视机位要把"桌面 + 5 个卡位"
    * 摆进顶栏下沿与底带上沿之间，那两条线是 **DOM 的位置**（不同机型安全区不同），相机侧不许
@@ -257,23 +258,28 @@ export default function GameLayer() {
   const inShop = stage === "shop";
   /**
    * 事件屏（G4 施工单 §5）：这一屏是一次决策，不是"桌上再加一块面板"。
+   * ★★ 2026-11-28（事件回合）：判据从 `state.phase === "event"` 改成**流程机的 event 格**——
+   *   事件独占一个回合（第 1/2 回合），这一整格不出片、不计段分、不弹排行榜；事件回合收尾
+   *   （rules.phase = round-end）流程机落的是 `table`（回桌面），所以下面 `inResult` 不会挂结算屏。
    * ★ 为什么 HUD / 对手条 / 道具栏 / 背包条要在这一个阶段让位：真机横屏只有 363 CSS px 高，
    *   背包条 67 + 阶段条 22 一占，再给"图标 + 标题 + 一行收益 + 花费 + 确认键"的三张卡只剩 ~115px ——
    *   图标和收益都被挤没了，而那三样正是施工单点名的。让位之后三张卡有 ~140px 起（卡高 clamp）。
    * ★ 事件阶段这一屏里能点的只有卡与确认/跳过：卖卡、买卡、摆卡、拖道具在 rules 里全是 wrong-phase，
-   *   商店键打开的那个面板也只在商店阶段挂 —— 所以让位不拿走任何还能用的操作。
+   *   商店键在 PhaseBar 里整颗收起（不是灰着），所以让位不拿走任何还能用的操作。
    * ★ 血量 / 金币 / 回合不跟着没：它们由事件面板自己念（数还是从同一份 view 来，见 EventPanel）。
-   * ★ 阶段条**留着**：它在这一阶段写的是「三选一，拿不准可以跳过 · AI 已经选好了」。
+   * ★ 阶段条**留着**：它在这一阶段写的是「事件回合：三选一，全员选完回桌面」。
    */
-  const inEvent = state.phase === "event";
+  const inEvent = stage === "event";
   /**
    * 结算 / 对局结束那一屏（G4 收尾）：结算面板是**满宽**的（`w-full max-w-[48rem]`，真机 776px），
    * 它一立起来就把右侧道具栏吃掉一半——真机 800×363 上表现为"🧹 拆除"那颗键被面板上沿切掉，
    * 看着像坏了。而那一栏在这一阶段**没有一个能用的动作**（装备/卸下只在商店与创作两个阶段，
    * rules.PLACE_PHASES），所以干脆收起来，下一个阶段原样回来。
    * ★ 只收道具栏：背包条与阶段条在结算面板**下面**，没有被压住（施工单：结算屏只修遮挡/溢出）。
+   * ★ 2026-11-28（事件回合）：事件回合收尾也走 round-end，但流程机落的是 table（回桌面）——
+   *   所以这里按**流程机**判，事件回合结束后不会凭空冒出一块"这一回合还没有结算"的面板。
    */
-  const inResult = state.phase === "round-end" || state.phase === "over";
+  const inResult = stage === "leaderboard" && (state.phase === "round-end" || state.phase === "over");
 
   /** 动作成功的那一句（种类在 store，话在这里；两条都带数字时数字来自 store 记的 rules 值） */
   const noticeText = (n: GameNotice): string => {
@@ -300,6 +306,8 @@ export default function GameLayer() {
         return t`这一期交片了（占位片）——可以开始展映`;
       case "generated":
         return t`这一期交片了——真出片的那一条`;
+      case "event-picked":
+        return t`事件选好了——全员选完按「回桌面」，这一回合不出片、不计段分`;
       case "liked":
         return t`点了个赞`;
       case "voted":
@@ -434,11 +442,12 @@ export default function GameLayer() {
         {!inShop && state.phase === "screening" && (online ? <OnlineScreeningPanel /> : <ScreeningPanel />)}
         {!inShop && state.phase === "voting" && (online ? <OnlineVotingPanel /> : <VotingPanel />)}
         {/* ★ 事件屏两块牌子：服务端出题时渲染服务端那一份（OnlineEventPanel，[id] 同一张卡）；
-            退回本机事件（能力位为假 / 接口不可用）时才用单机那一屏，并由它写明「事件只在本机生效」。 */}
+            退回本机事件（能力位为假 / 接口不可用）时才用单机那一屏，并由它写明「事件只在本机生效」。
+            ★ 2026-11-28（事件回合）：判据是流程机的 event 格 —— 它独占一个回合，不叠在结算屏上。 */}
         {!inShop &&
-          state.phase === "event" &&
+          stage === "event" &&
           (online && !onlineLocalEvents ? <OnlineEventPanel /> : <EventPanel view={view} />)}
-        {!inShop && (state.phase === "round-end" || state.phase === "over") && <RoundResultPanel />}
+        {!inShop && inResult && <RoundResultPanel />}
 
         {/* ── 底带（A 案）：**一条横带** —— 左手牌、右手主操作。设计稿 `?v=a&s=table` 的
             `.a-band`：上沿一条从中间淡出的 1px 铜线，整条不铺底板。

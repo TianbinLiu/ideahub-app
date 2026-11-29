@@ -269,17 +269,32 @@ export function useOnlineRounds(): void {
   // ── 服务端出题的事件读回来了（比结算晚一拍 / 手动结算那一条路）：本机切到事件屏 ──
   // ★ 只在这一回合**还停在结算屏（或已在事件屏）**时动：已经进下一回合 / 已经结束都不重放。
   // ★ 服务端已经记过我这一选（myChoice 非空，例如中途刷新回来）：补一个本机表态收屏，不重放效果。
+  // ★★ 2026-11-28（事件回合）：去重键带上 `allChosen` —— 我先选完、别人还没选时本机留在事件屏，
+  //   服务端后来读到全员选完（下面的 refreshEvent 轮询）时这一条 effect 会重跑，把屏收掉。
   const appliedEvent = useRef<string | null>(null);
   useEffect(() => {
     if (!online || !event || !roomCode) return;
-    const key = `${roomCode}:${event.round}:${event.eventId}`;
+    const key = `${roomCode}:${event.round}:${event.eventId}:${event.allChosen ? 1 : 0}`;
     if (appliedEvent.current === key) return;
     const phase = useGame.getState().state?.phase;
     if (phase !== "round-end" && phase !== "event") return;
     appliedEvent.current = key;
-    useGame.getState().applyOnlineEvent({ round: event.round, eventId: event.eventId });
-    if (event.myChoice !== null) useGame.getState().markOnlineEventChosen(event.myChoice);
+    // ★ 已经在事件屏就别再 apply 一次：`applyOnlineEvent` 只从 round-end 切 event，重复调是空操作；
+    //   而这里省掉它，是为了 allChosen 从假变真那一拍不会把刚收掉的屏又打开。
+    if (phase === "round-end") useGame.getState().applyOnlineEvent({ round: event.round, eventId: event.eventId });
+    if (event.myChoice !== null) useGame.getState().markOnlineEventChosen(event.myChoice, event.allChosen);
   }, [online, event, roomCode]);
+
+  // ── 等其他人选事件：本机已经选好、服务端还没说全员选完 → 每 2.5 秒补读一拍事件（2026-11-28）──
+  // ★ 只在"服务端出题 + 我还停在事件屏 + 我已经选过 + allChosen 还是假"时转：
+  //   正常路径选完那一拍 allChosen 就为真，一条也不多问；退回本机事件时 allChosen 是本机算的，不适用。
+  const inOnlineEvent = online !== null && state?.phase === "event";
+  const eventWaiting = inOnlineEvent && eventState === "server" && event !== null && event.myChoice !== null && !event.allChosen;
+  useEffect(() => {
+    if (!eventWaiting) return;
+    const timer = setInterval(() => void useRounds.getState().refreshEvent(), 2_500);
+    return () => clearInterval(timer);
+  }, [eventWaiting]);
 
   // ── 事件那一发不可用 / 能力位为假：退回现在这套**本机事件**（界面写明「事件只在本机生效」）──
   // ★ 结算那一拍已经按 local 落过地时这里是 no-op（阶段已经不是 round-end）。

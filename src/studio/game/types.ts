@@ -169,8 +169,8 @@ export interface RoundTally {
  *   create  → 创作阶段（G4）
  *   screening → 展映（§2.5）
  *   voting  → 投票（§2.5）
- *   event   → 事件三选一（§2.3b；只在第 2/4 回合结算后出现）
- *   round-end → 本期收尾，等 beginRound 进下一回合
+ *   event   → 事件回合（2026-11-28：**第 1、2 回合整回合都是它**；不出片、不计段分、不弹排行榜）
+ *   round-end → 本期收尾，等 beginRound 进下一回合（事件回合收尾是"回桌面"，出片回合收尾是结算屏）
  *   over    → 本局结束（剩下 ≤2 人或打满 §5 默认的 6 回合）
  * ★ phase 是**唯一的开关**：卖卡 / 装备只准在 shop 阶段（创作阶段背包锁住，否则正在出片的那一段
  *   会引用一张被卖掉 / 被换掉的卡），查 phase 的地方一律回 "wrong-phase"、不静默放过。
@@ -344,7 +344,11 @@ export interface RoundSettlement {
 }
 
 export interface GameState {
-  /** 1 起。第 2/4 回合结算后出事件（§2.3b / §5-7 默认值）。 */
+  /**
+   * 1 起（1~8）。**第 1、2 回合是纯事件回合**（2026-11-28 主人拍板：整回合只有事件屏，不出片、
+   * 不计段分、不弹排行榜），第 3~8 回合出片（6 段 × 10 秒 = 每人 60 秒）。
+   * ★ 段号 ≠ 回合号：段号由 rules.segmentNoOf 现算（第 3 回合 = 第 1 段），账本里记的是回合号。
+   */
   round: number;
   phase: GamePhase;
   players: GamePlayer[];
@@ -374,9 +378,13 @@ export interface GameState {
   lastRanking: string[];
   /** 已经抽过的事件 id（§2.3b「一局里的 3~4 次事件从池子里不重样地抽」）。 */
   drawnEventIds: string[];
-  /** 本期抽到的事件（phase === "event" 时非空；beginRound 会清掉）。 */
+  /** 本期抽到的事件（phase === "event" 时非空；beginRound / drawRoundEvent 会清掉）。 */
   currentEventId: string | null;
-  /** phase === "event" 时谁已经选过（playerId → optionId）；全员选完才进 round-end。 */
+  /**
+   * phase === "event" 时谁已经选过（playerId → optionId）。
+   * ★ 全员选完**不等于**回合结束（2026-11-28 事件回合）：事件屏要等人齐（联机等服务端 allChosen），
+   *   再由 rules.closeEventRound 收这一回合 —— 所以「全员选完」的判据在 rules.eventPicksComplete 一处。
+   */
   eventPicks: Record<string, string>;
   /**
    * 商店卡实例的流水号（见 GameCard.id 的注释）：同一张目录卡买两次要有两个 id。

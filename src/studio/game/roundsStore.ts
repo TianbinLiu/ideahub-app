@@ -197,6 +197,13 @@ export interface RoundsStore {
    *   （见 ui/OnlineEventPanel → store.chooseOnlineEvent）—— 两个 store 互不认识，界面那一层对账。
    */
   chooseEvent: (optionId: string) => Promise<boolean>;
+  /**
+   * 等其他人选事件时补读一拍事件（2026-11-28 事件回合）。
+   * ★ 服务端的 `allChosen` 只有在 GET 事件时才更新（POST 回包带的是**那一刻**的值）：
+   *   本机已经选完、别人还没选时，事件屏要等服务端说全员选完才收 —— 这一拍就是去问它。
+   * ★ 只认同一回合（读到时回合已经翻篇就作废），失败静默（下一拍再问；这里不摆错误）。
+   */
+  refreshEvent: () => Promise<void>;
   /** 只刷新房间快照（事件回血之后立刻读回服务端那份 hp，别等 2 秒那一拍） */
   refreshRoom: () => Promise<void>;
 }
@@ -890,6 +897,19 @@ export const useRounds = create<RoundsStore>((set, get) => {
         note: null,
       });
       return true;
+    },
+
+    refreshEvent: async () => {
+      const session = get().session;
+      const current = get().event;
+      // 只走服务端出题那条路：退回本机事件时 allChosen 是本机算的，不需要再问。
+      if (!session || !current || get().eventState !== "server") return;
+      const res = await readRoundEvent(session.roomCode);
+      if (!res.ok) return; // 这一拍没读到就等下一拍；不叠错误（事件屏还在，玩家没少信息）
+      if (!sessionNow(session.roomCode)) return;
+      // 读回来时回合可能已经翻篇：那一份作废（与 pullEvent 同一条）
+      if (get().snapshot?.round !== current.round) return;
+      set({ event: res.value });
     },
 
     refreshRoom: async () => {

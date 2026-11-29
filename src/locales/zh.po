@@ -6024,8 +6024,12 @@ msgid "三种走向的剧情推演好了，但首尾帧一张都没画出来：{
 msgstr "三种走向的剧情推演好了，但首尾帧一张都没画出来：{framesGone}。剧情先留着，点开看看。"
 
 #: src/studio/game/ui/EventPanel.tsx
-msgid "三选一（拿不准可以跳过）"
-msgstr "三选一（拿不准可以跳过）"
+#~ msgid "三选一（拿不准可以跳过）"
+#~ msgstr "三选一（拿不准可以跳过）"
+
+#: src/studio/game/ui/EventPanel.tsx
+msgid "三选一（拿不准可以跳过）· 本回合不出片、不计段分"
+msgstr "三选一（拿不准可以跳过）· 本回合不出片、不计段分"
 
 #. placeholder {0}: pv.lateSec.toFixed(1)
 #: src/pages/CutPage.tsx
@@ -7306,8 +7310,8 @@ msgid "买来的卡在<0>背包条</0>里：按住卡<1>拖到桌面空位</1>�
 msgstr "买来的卡在<0>背包条</0>里：按住卡<1>拖到桌面空位</1>，右侧栏的道具拖到角色身上。摆好点「🎬 开始创作」。"
 
 #: src/studio/game/labels.ts
-msgid "事件"
-msgstr "事件"
+#~ msgid "事件"
+#~ msgstr "事件"
 
 #: src/studio/game/ui/EventPanel.tsx
 #: src/studio/game/ui/OnlineEventPanel.tsx
@@ -7317,6 +7321,26 @@ msgstr "事件 · {title}"
 #: src/studio/game/ui/EventPanel.tsx
 msgid "事件只在本机生效（不会影响别人）"
 msgstr "事件只在本机生效（不会影响别人）"
+
+#: src/studio/game/labels.ts
+msgid "事件回合"
+msgstr "事件回合"
+
+#. placeholder {0}: eventNoOf(view.hud.round)
+#. placeholder {1}: EVENT_ROUNDS.length
+#: src/studio/game/ui/EventPanel.tsx
+msgid "事件回合 {0} / {1}"
+msgstr "事件回合 {0} / {1}"
+
+#. placeholder {0}: eventNoOf(state.round)
+#. placeholder {1}: EVENT_ROUNDS.length
+#: src/studio/game/ui/PhaseBar.tsx
+msgid "事件回合 {0} / {1}：三选一，全员选完回桌面（本回合不出片、不计段分）"
+msgstr "事件回合 {0} / {1}：三选一，全员选完回桌面（本回合不出片、不计段分）"
+
+#: src/studio/game/ui/GameLayer.tsx
+msgid "事件选好了——全员选完按「回桌面」，这一回合不出片、不计段分"
+msgstr "事件选好了——全员选完按「回桌面」，这一回合不出片、不计段分"
 
 #: src/data/danmaku.ts
 msgid "二刷来了"
@@ -8159,6 +8183,14 @@ msgstr "你已被淘汰，等其他人投完"
 #: src/studio/game/ui/OnlineVotingPanel.tsx
 msgid "你已被淘汰，这一票不收你的"
 msgstr "你已被淘汰，这一票不收你的"
+
+#: src/studio/game/ui/EventPanel.tsx
+msgid "你已选好，等其他人"
+msgstr "你已选好，等其他人"
+
+#: src/studio/game/ui/EventPanel.tsx
+msgid "你已选好：{pickedLabel} · 等其他人"
+msgstr "你已选好：{pickedLabel} · 等其他人"
 
 #: src/studio/game/ui/OnlineVotingPanel.tsx
 #: src/studio/game/ui/VotingPanel.tsx
@@ -9166,6 +9198,14 @@ msgstr "全不选"
 #: src/studio/game/ui/ScoringVoteStage.tsx
 msgid "全员表态完毕——可以看排行榜了。"
 msgstr "全员表态完毕——可以看排行榜了。"
+
+#: src/studio/game/ui/EventPanel.tsx
+msgid "全员选完了——按「回桌面」收这一回合"
+msgstr "全员选完了——按「回桌面」收这一回合"
+
+#: src/studio/game/ui/EventPanel.tsx
+msgid "全员选完了：按「回桌面」收这一回合"
+msgstr "全员选完了：按「回桌面」收这一回合"
 
 #: src/studio/game/ui/PhaseBar.tsx
 msgid "全员都交片了（{submittedCount}/{aliveCount}）"
@@ -13567,6 +13607,10 @@ msgstr "回收超时"
 msgid "回放服务回了没见过的错误：{0}"
 msgstr "回放服务回了没见过的错误：{0}"
 
+#: src/studio/game/ui/EventPanel.tsx
+msgid "回桌面"
+msgstr "回桌面"
+
 #: src/pages/EditPage.tsx
 msgctxt "丢弃确认卡里「…再回来X」的那个动作（英文用小写动词短语）"
 msgid "回炉"
@@ -16033,6 +16077,10 @@ msgstr "已选"
 #: src/studio/game/ui/GameLayer.tsx
 #~ msgid "已选中「{0}」——点一张角色卡装备；再点一下道具取消选中。"
 #~ msgstr "已选中「{0}」——点一张角色卡装备；再点一下道具取消选中。"
+
+#: src/studio/game/ui/OnlineEventPanel.tsx
+msgid "已选好 · 等其他人提交（房主可以先开下一回合）"
+msgstr "已选好 · 等其他人提交（房主可以先开下一回合）"
 
 #: src/studio/ui/PlanBoard.tsx
 msgid "已选定 · 可换首尾帧、改剧情，改完点这一套的「重新生成」"
@@ -20740,12 +20788,20 @@ msgid "服务端出错"
 msgstr "服务端出错"
 
 #: src/studio/game/ui/OnlineEventPanel.tsx
-msgid "服务端出题（同一道题）· 全员都选好了"
-msgstr "服务端出题（同一道题）· 全员都选好了"
+#~ msgid "服务端出题（同一道题）· 全员都选好了"
+#~ msgstr "服务端出题（同一道题）· 全员都选好了"
 
 #: src/studio/game/ui/OnlineEventPanel.tsx
-msgid "服务端出题（同一道题）· 还有人没选，不挡下一回合"
-msgstr "服务端出题（同一道题）· 还有人没选，不挡下一回合"
+msgid "服务端出题（同一道题）· 全员都选好了，回桌面"
+msgstr "服务端出题（同一道题）· 全员都选好了，回桌面"
+
+#: src/studio/game/ui/OnlineEventPanel.tsx
+msgid "服务端出题（同一道题）· 还有人没选"
+msgstr "服务端出题（同一道题）· 还有人没选"
+
+#: src/studio/game/ui/OnlineEventPanel.tsx
+#~ msgid "服务端出题（同一道题）· 还有人没选，不挡下一回合"
+#~ msgstr "服务端出题（同一道题）· 还有人没选，不挡下一回合"
 
 #: src/pages/NotificationsPage.tsx
 msgid "服务端升级后即可使用，App 不用重装"
@@ -27043,8 +27099,13 @@ msgstr "第 {0} / {1} 步"
 
 #. placeholder {0}: last?.round ?? state.round
 #: src/studio/game/ui/LeaderboardWindow.tsx
-msgid "第 {0} / {MATCH_PHASES} 期"
-msgstr "第 {0} / {MATCH_PHASES} 期"
+#~ msgid "第 {0} / {MATCH_PHASES} 期"
+#~ msgstr "第 {0} / {MATCH_PHASES} 期"
+
+#. placeholder {0}: segmentNoOf(round) || MATCH_PHASES
+#: src/studio/game/ui/ScoringVoteStage.tsx
+msgid "第 {0} / {MATCH_PHASES} 段"
+msgstr "第 {0} / {MATCH_PHASES} 段"
 
 #. placeholder {0}: stepNow + 1
 #: src/studio/game/ui/DealingB.tsx
@@ -27100,6 +27161,11 @@ msgstr "第 {0} 回合 · ❤ {1} · 🗳 {2}"
 #: src/studio/game/ui/SpectateScreen.tsx
 msgid "第 {0} 回合 · 创作中"
 msgstr "第 {0} 回合 · 创作中"
+
+#. placeholder {0}: state.round
+#: src/studio/game/ui/PhaseBar.tsx
+msgid "第 {0} 回合（事件回合）结束——回桌面，进下一回合"
+msgstr "第 {0} 回合（事件回合）结束——回桌面，进下一回合"
 
 #. placeholder {0}: bar.round
 #: src/studio/game/ui/MatchHistory.tsx
@@ -27538,8 +27604,8 @@ msgid "第 {rel} 秒"
 msgstr "第 {rel} 秒"
 
 #: src/studio/game/ui/ScoringVoteStage.tsx
-msgid "第 {round} / {MATCH_PHASES} 期"
-msgstr "第 {round} / {MATCH_PHASES} 期"
+#~ msgid "第 {round} / {MATCH_PHASES} 期"
+#~ msgstr "第 {round} / {MATCH_PHASES} 期"
 
 #: src/studio/game/ui/GenSheet.tsx
 msgid "第 {round} 回合 · 视频生成"
@@ -27809,6 +27875,10 @@ msgstr "第 {seg}/{total} 段：AI 正在认画面里有哪些人…（要一到
 msgid "第 {segList} 段的真实时长没量到：字幕和配音是按申报的时长排的，时间可能对不上；闪黑与片尾淡出这一次没有做。回剪辑页把这几段各播一下（播过就量到了），再合一次。"
 msgstr "第 {segList} 段的真实时长没量到：字幕和配音是按申报的时长排的，时间可能对不上；闪黑与片尾淡出这一次没有做。回剪辑页把这几段各播一下（播过就量到了），再合一次。"
 
+#: src/studio/game/ui/LeaderboardWindow.tsx
+msgid "第 {segmentNo} / {MATCH_PHASES} 段"
+msgstr "第 {segmentNo} / {MATCH_PHASES} 段"
+
 #: src/pages/CutPage.tsx
 msgid "第 {segNo} 段 · {s}"
 msgstr "第 {segNo} 段 · {s}"
@@ -28053,6 +28123,10 @@ msgstr "等了 60 秒一个字节都没来，当断了处理。再点一次接�
 #: src/utils/nativeLoginError.ts
 msgid "等了很久也没等到{app}的回音。再点一次试试；{0}"
 msgstr "等了很久也没等到{app}的回音。再点一次试试；{0}"
+
+#: src/studio/game/ui/PhaseBar.tsx
+msgid "等其他人选完 / 等房主开下一回合"
+msgstr "等其他人选完 / 等房主开下一回合"
 
 #: src/studio/cutAgent.ts
 msgid "等回话的这几秒里时间轴上的片段变了（增删过或换过序），这一句没有落地——再说一次。"
@@ -32043,8 +32117,8 @@ msgid "这一期点过赞"
 msgstr "这一期点过赞"
 
 #: src/studio/game/ui/PhaseBar.tsx
-msgid "这一期的事件：三选一，拿不准可以跳过"
-msgstr "这一期的事件：三选一，拿不准可以跳过"
+#~ msgid "这一期的事件：三选一，拿不准可以跳过"
+#~ msgstr "这一期的事件：三选一，拿不准可以跳过"
 
 #: src/studio/game/ui/PhaseBar.tsx
 msgid "这一期的事件：三选一，拿不准可以跳过（事件只在本机生效）"
@@ -35034,7 +35108,6 @@ msgstr "选好（或现做）主角，写一场戏，AI 拆成 2~4 个镜头带�
 #~ msgid "选好了：{0}"
 #~ msgstr "选好了：{0}"
 
-#: src/studio/game/ui/EventPanel.tsx
 #: src/studio/game/ui/OnlineEventPanel.tsx
 msgid "选好了：{pickedLabel}"
 msgstr "选好了：{pickedLabel}"

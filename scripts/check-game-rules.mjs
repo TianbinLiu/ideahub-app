@@ -78,7 +78,30 @@ const withPlayer = (state, id, patch) => ({
 });
 const withBag = (state, id, bag) => withPlayer(state, id, { bag });
 
-/** 新开一局并选完风格、开第一回合商店（返回同一个 rng，后续刷新 / 结算都接着用，保证确定性）。 */
+/**
+ * 事件回合全员的表态：**全部跳过**（夹具用"跳过"而不是免费项，金币不被事件改动，
+ * 后面的经济 / 商店断言才能用确定的数）。跳完仍停在 event —— 收回合要另调 closeEventRound。
+ */
+function skipAllEvents(state) {
+  let next = state;
+  for (const id of next.players.filter((p) => !p.eliminated).map((p) => p.id)) {
+    if (next.phase !== "event") break;
+    if (next.eventPicks[id] !== undefined) continue;
+    next = must(`第 ${next.round} 回合 ${id} 跳过事件`, R.skipEventChoice(next, id)).state;
+  }
+  return next;
+}
+
+/** 事件屏的「回桌面」（rules.closeEventRound）：事件回合唯一的出口。 */
+function closeEventOf(state) {
+  return must(`关闭第 ${state.round} 回合的事件屏`, R.closeEventRound(state)).state;
+}
+
+/**
+ * 新开一局并走到**第 3 回合（第 1 个出片回合）的商店**——2026-11-28 起单机第 1、2 回合是纯事件回合，
+ * 商店类 / 作品类夹具要的是第 1 个出片回合；事件回合本身的实跑在第 7 节。
+ * 全程跳过事件（金币只吃两回合收入：4 → 9 → 14），所以 `find(state, "p1").gold` 恒为 14。
+ */
 function newMatch(seed = 20261122) {
   const rng = R.createRng(seed);
   let state = R.createGame(IDS, rng);
@@ -86,7 +109,13 @@ function newMatch(seed = 20261122) {
     const player = find(state, id);
     state = must(`选风格卡 ${id}`, R.pickStyleCard(state, id, player.styleChoices[0])).state;
   }
-  state = must("开第一回合", R.beginRound(state, rng)).state;
+  state = must("开第 1 回合（事件回合）", R.beginRound(state, rng)).state;
+  state = skipAllEvents(state);
+  state = closeEventOf(state);
+  state = must("开第 2 回合（事件回合）", R.beginRound(state, rng)).state;
+  state = skipAllEvents(state);
+  state = closeEventOf(state);
+  state = must("开第 3 回合（第 1 个出片回合）", R.beginRound(state, rng)).state;
   return { state, rng };
 }
 
@@ -131,8 +160,18 @@ const source = fs.readFileSync(modPath, "utf8");
   eq("不再有按种类的上限表", "TYPE_CAPS" in R, false);
   eq("G4 桌面角色位 4 个", R.TABLE_ROLE_SLOTS, 4);
   eq("100 血起跑（§2.1）", R.START_HP, 100);
-  eq("回合上限 6（主人规格：6 段 × 10 秒 = 每人 60 秒）", R.MAX_ROUNDS, 6);
-  eq("事件在第 2/4 回合后（最后一期打完就 over，事件抽不到）", R.EVENT_AFTER_ROUNDS, [2, 4]);
+  // ★ 2026-11-28 主人拍板：8 回合 = 2 个纯事件回合 + 6 个出片回合；段数仍是 6、每段 10 秒 = 60 秒。
+  eq("回合上限 8（2 个事件回合 + 6 个出片回合）", R.MAX_ROUNDS, 8);
+  eq("事件回合 = 第 1、2 回合", R.EVENT_ROUNDS, [1, 2]);
+  eq("出片回合 = 第 3~8 回合", R.SEGMENT_ROUNDS, [3, 4, 5, 6, 7, 8]);
+  eq("第 1/2 回合是事件回合", [R.isEventRound(1), R.isEventRound(2)].every(Boolean), true);
+  eq("第 3~8 回合是出片回合", [3, 4, 5, 6, 7, 8].every((r) => R.isSegmentRound(r)), true);
+  eq("事件回合不是出片回合", [R.isSegmentRound(1), R.isSegmentRound(2)], [false, false]);
+  eq("段号：第 3 回合 = 第 1 段、第 8 回合 = 第 6 段", [R.segmentNoOf(3), R.segmentNoOf(8)], [1, 6]);
+  eq("事件回合没有段号（段分不记它们）", [R.segmentNoOf(1), R.segmentNoOf(2)], [0, 0]);
+  eq("事件回合是第 1/2 次事件", [R.eventNoOf(1), R.eventNoOf(2)], [1, 2]);
+  eq("联机退回本机事件的服务端事件表（服务端契约 2/4/6）", R.ONLINE_EVENT_AFTER_ROUNDS, [2, 4, 6]);
+  eq("6 段 × 10 秒 = 每人 60 秒（段数在 scoring 一处）", R.VIDEO_SECONDS * 6, 60);
   eq("商店 5 张（§2.3）", R.SHOP_SIZE, 5);
   eq("刷新 2 金（§2.3）", R.SHOP_REFRESH_COST, 2);
   eq("卖卡 1 金（§2.1）", R.CARD_SELL_GOLD, 1);
@@ -456,17 +495,26 @@ const source = fs.readFileSync(modPath, "utf8");
   const noStreak = withCards([], { gold: 4, winStreak: 0, loseStreak: 0 });
   eq("开局收入只有基础 5", R.incomeFor(noStreak), { base: 5, interest: 0, streak: 0, total: 5 });
 
-  const match = newMatch(41);
-  eq("第一回合不自动发收入（开局金币原样）", find(match.state, "p1").gold, R.START_GOLD);
-  const next = must("进第 2 回合", R.beginRound({ ...match.state, phase: "round-end" }, match.rng)).state;
-  eq("第 2 回合（§2.3 每回合收入）", next.round, 2);
-  eq("4 金 → 4 + 5（利息 0）", find(next, "p1").gold, 9);
+  // ── 回合收入与事件回合（2026-11-28）：第 1 回合不发电、第 2 回合（事件）照发、第 3 回合起是出片回合 ──
+  const incomeRng = R.createRng(41);
+  let match = R.createGame(IDS, incomeRng);
+  for (const id of IDS) match = must(`收入夹具选风格 ${id}`, R.pickStyleCard(match, id, find(match, id).styleChoices[0])).state;
+  match = must("开第 1 回合（事件回合）", R.beginRound(match, incomeRng)).state;
+  eq("第 1 回合是事件回合", match.phase, "event");
+  eq("第一回合不自动发收入（开局金币原样）", find(match, "p1").gold, R.START_GOLD);
+  match = closeEventOf(skipAllEvents(match));
+  const next = must("进第 2 回合（事件回合）", R.beginRound(match, incomeRng)).state;
+  eq("第 2 回合仍是事件回合", [next.round, next.phase], [2, "event"]);
+  eq("第 2 回合（§2.3 每回合收入）：4 金 → 4 + 5（利息 0）", find(next, "p1").gold, 9);
+  const round3 = must("进第 3 回合（第 1 个出片回合）", R.beginRound(closeEventOf(skipAllEvents(next)), incomeRng)).state;
+  eq("第 3 回合是出片回合（商店）", [round3.round, round3.phase], [3, "shop"]);
+  eq("第 3 回合收入：9 金 → 9 + 5（利息仍 0）", find(round3, "p1").gold, 14);
   // 反例：利息按发完钱的金币算 = 这里会从 4 金变成 6（白送 1 金/回合，整局节奏悄悄变快）。
-  const rich = withPlayer({ ...match.state, phase: "round-end" }, "p1", { gold: 100 });
+  const rich = withPlayer({ ...next, phase: "round-end" }, "p1", { gold: 100 });
   const richNext = must("高利息回合", R.beginRound(rich, R.createRng(42))).state;
   eq("100 金时收入 5 + 利息 5", find(richNext, "p1").gold, 110);
   // 反例：没有回合上限 = 8 回合之后还能一直开局（§5-2 的「打满 8 回合结束」失守）。
-  rejects("第 8 回合之后还开下一回合", R.beginRound({ ...match.state, phase: "round-end", round: R.MAX_ROUNDS }, R.createRng(43)), "round-limit");
+  rejects("第 8 回合之后还开下一回合", R.beginRound({ ...match, phase: "round-end", round: R.MAX_ROUNDS }, R.createRng(43)), "round-limit");
 }
 
 // ────────────────────────────── 5. 商店：每回合 5 张 / 刷新 2 金 / 锁定免费 / 买卡（§2.3） ──────────────────────────────
@@ -513,7 +561,7 @@ const source = fs.readFileSync(modPath, "utf8");
   const lockedCards = locked.shops.p1.cards.map((c) => c.id);
   const round2 = must("锁着进下一回合", R.beginRound({ ...locked, phase: "round-end" }, a.rng)).state;
   eq("锁定商店不自动刷新（§2.3）", round2.shops.p1.cards.map((c) => c.id), lockedCards);
-  eq("锁定期间照样发收入", find(round2, "p1").gold, lockBefore + 5);
+  eq("锁定期间照样发收入（基础 5 + 利息）", find(round2, "p1").gold, lockBefore + R.incomeFor(find(locked, "p1")).total);
   const unlocked = must("解锁商店", R.toggleShopLock(round2, "p1")).state;
   const round3 = must("解锁后进下一回合", R.beginRound({ ...unlocked, phase: "round-end" }, a.rng)).state;
   eq("解锁后自动刷新", round3.shops.p1.cards.map((c) => c.id).join() === lockedCards.join(), false);
@@ -663,16 +711,41 @@ const source = fs.readFileSync(modPath, "utf8");
   ok("「付没付过钱」只问 account.payingNow（不在对局层另拼 plan.monthly / paid）", /payingNow\(\) !== false/.test(genTierSrc) && !/plan\s*\.\s*monthly/.test(genTierSrc));
 }
 
-// ────────────────────────────── 7. 事件：每 2 回合三选一 / 池子不重样 / 收益落账（§2.3b） ──────────────────────────────
+// ────────────────────────────── 7. 事件回合：第 1/2 回合独占一屏 / 池子不重样 / 收益落账（§2.3b） ──────────────────────────────
 
 {
-  // 1~6 回合整跑：第 2/4 回合结算后各出一次事件，三个人选免费项，事件不重样；第 6 回合打满收 over。
+  // ── 8 回合整跑（2026-11-28 主人拍板）：第 1/2 回合纯事件、第 3~8 回合出片 6 段 ──
   const rng = R.createRng(71);
   let state = R.createGame(IDS, rng);
   for (const id of IDS) state = must(`整跑选风格 ${id}`, R.pickStyleCard(state, id, find(state, id).styleChoices[0])).state;
-  state = must("整跑开商店", R.beginRound(state, rng)).state;
   const eventRounds = [];
-  for (let round = 1; round <= 6; round += 1) {
+  const settleRounds = [];
+  const segmentSeconds = new Map(IDS.map((id) => [id, 0]));
+  for (let round = 1; round <= R.MAX_ROUNDS; round += 1) {
+    state = must(`第 ${round} 回合开张`, R.beginRound(state, rng)).state;
+    if (state.phase === "event") {
+      // 事件回合：整回合只有事件屏 —— 没有作品、没有段分。
+      eq(`第 ${round} 回合是事件回合`, R.isEventRound(round), true);
+      eq(`第 ${round} 回合（事件回合）没有作品`, state.entries, []);
+      eq(`第 ${round} 回合（事件回合）不记段分`, state.phaseScores.length, settleRounds.length);
+      eq(`第 ${round} 回合抽到的事件在池子里`, R.GAME_EVENTS.some((e) => e.id === state.currentEventId), true);
+      eventRounds.push({ round, id: state.currentEventId });
+      // 全员各选一个免费项（AI 的最简行为），**选完还停在事件屏**（等回桌面）。
+      while (state.phase === "event") {
+        const picker = state.players.find((p) => !p.eliminated && state.eventPicks[p.id] === undefined);
+        if (!picker) break;
+        const options = must(`第 ${round} 回合 ${picker.id} 的事件选项`, R.eventOptionsFor(state, picker.id)).options;
+        const free = options.find((o) => o.cost === 0) ?? options[0];
+        state = must(`第 ${round} 回合 ${picker.id} 选事件`, R.applyEventChoice(state, picker.id, free.id, rng)).state;
+      }
+      eq(`第 ${round} 回合全员选完仍停在事件屏（closeEventRound 才收）`, state.phase, "event");
+      ok(`第 ${round} 回合每个活人都只表过一次态`, state.players.filter((p) => !p.eliminated).every((p) => typeof state.eventPicks[p.id] === "string"));
+      state = must(`第 ${round} 回合关闭事件屏回桌面`, R.closeEventRound(state)).state;
+      eq(`第 ${round} 回合回桌面（round-end）`, state.phase, "round-end");
+      continue;
+    }
+    // 出片回合：商店 → 创作 → 展映 → 投票 → 结算（6 段）
+    eq(`第 ${round} 回合是出片回合（商店）`, [R.isSegmentRound(round), state.phase], [true, "shop"]);
     state = must(`第 ${round} 回合创作`, R.enterCreation(state)).state;
     state = submitAll(state, `round ${round} fixture`);
     state = must(`第 ${round} 回合展映`, R.enterScreening(state)).state;
@@ -685,41 +758,35 @@ const source = fs.readFileSync(modPath, "utf8");
     }
     const settled = must(`第 ${round} 回合结算`, R.settleRoundFromVotes(state, rng));
     state = settled.state;
-    if (state.phase === "event") {
-      eventRounds.push({ round, id: state.currentEventId });
-      eq(`第 ${round} 回合的事件在池子里`, R.GAME_EVENTS.some((e) => e.id === state.currentEventId), true);
-      // 全员各选一个免费项（AI 的最简行为），选完进 round-end。
-      while (state.phase === "event") {
-        const picker = state.players.find((p) => !p.eliminated && state.eventPicks[p.id] === undefined);
-        const options = must(`第 ${round} 回合 ${picker.id} 的事件选项`, R.eventOptionsFor(state, picker.id)).options;
-        const free = options.find((o) => o.cost === 0) ?? options[0];
-        state = must(`第 ${round} 回合 ${picker.id} 选事件`, R.applyEventChoice(state, picker.id, free.id, rng)).state;
-      }
-    }
-    if (state.phase === "round-end" && round < 6) state = must(`第 ${round + 1} 回合开商店`, R.beginRound(state, rng)).state;
+    settleRounds.push(round);
+    eq(`第 ${round} 回合结算完直接 round-end（结算不再抽事件）`, state.phase, round === R.MAX_ROUNDS ? "over" : "round-end");
+    eq(`第 ${round} 回合 currentEventId 为空`, state.currentEventId, null);
+    eq(`第 ${round} 回合记下这一段的段分（第 ${settleRounds.length} 条）`, state.phaseScores.length, settleRounds.length);
+    const lastScore = state.phaseScores[state.phaseScores.length - 1];
+    eq(`第 ${round} 回合账本写的是回合号（段号 ${R.segmentNoOf(round)}）`, lastScore.round, round);
+    for (const entry of lastScore.entries) segmentSeconds.set(entry.playerId, (segmentSeconds.get(entry.playerId) ?? 0) + entry.seconds);
+    if (state.phase === "over") break;
   }
-  eq("事件只在第 2/4 回合之后（最后一期打满就 over）", eventRounds.map((e) => e.round), [2, 4]);
+  eq("事件回合 = 第 1、2 回合", eventRounds.map((e) => e.round), [1, 2]);
   eq("两次事件抽到的池子不重样（§2.3b）", new Set(eventRounds.map((e) => e.id)).size, 2);
   eq("事件池记下已抽过的 2 个", state.drawnEventIds.length, 2);
-  eq("整跑 6 回合后打满收 over（每人一局 60 秒）", state.phase, "over");
-  eq("6 期记满段分账本", state.phaseScores.length, 6);
+  eq("一局只有 6 个出片回合（第 3~8 回合）", settleRounds, [3, 4, 5, 6, 7, 8]);
+  eq("整跑 8 回合后打满收 over", [state.round, state.phase], [8, "over"]);
+  eq("6 段记满段分账本（事件回合一条都不记）", state.phaseScores.length, 6);
+  eq("账本回合号 = 3~8（段号由 segmentNoOf 现算）", state.phaseScores.map((p) => p.round), [3, 4, 5, 6, 7, 8]);
+  eq("6 段 × 10 秒 = 每人 60 秒（段分账本口径）", IDS.map((id) => segmentSeconds.get(id)), [60, 60, 60, 60]);
+  eq("总视频时长 = 4 人 × 60 秒 = 240 秒", [...segmentSeconds.values()].reduce((a, b) => a + b, 0), 240);
 
-  // 第 1 回合结算后没有事件（§2.3b 只在双数回合）。
+  // 反例 / 补测：结算**不抽事件**（第 2 回合曾经是"结算后抽事件"的那一格，现在也不可能）。
   const first = newMatch(72);
-  const firstSettle = must("第 1 回合结算", R.settleRound({ ...first.state, phase: "voting" }, IDS, first.rng));
-  eq("第 1 回合不出事件", firstSettle.state.phase, "round-end");
-  eq("第 1 回合 currentEventId 为空", firstSettle.state.currentEventId, null);
+  const firstSettle = must("出片回合结算", R.settleRound({ ...first.state, phase: "voting", round: 2 }, IDS, first.rng));
+  eq("结算不抽事件（第 2 回合也一样）", firstSettle.state.phase, "round-end");
+  eq("结算后 currentEventId 为空", firstSettle.state.currentEventId, null);
 
-  // 反例：池子抽空了还硬抽 = 连着来同一个事件（§2.3b 明文要避免）。
-  const exhausted = {
-    ...newMatch(73).state,
-    phase: "voting",
-    round: 4,
-    drawnEventIds: R.GAME_EVENTS.map((e) => e.id),
-  };
-  const exhaustedSettle = must("池子抽空后的结算", R.settleRound(exhausted, IDS, R.createRng(74)));
-  eq("池子空了就不再出事件（不重样）", exhaustedSettle.state.phase, "round-end");
-  eq("池子空了 currentEventId 为空", exhaustedSettle.state.currentEventId, null);
+  // 事件池抽空：事件回合整句拒（不静默开一个空事件回合）。
+  const exhausted = { ...newMatch(73).state, phase: "round-end", round: 0, drawnEventIds: R.GAME_EVENTS.map((e) => e.id) };
+  rejects("事件池抽空后开事件回合", R.beginRound(exhausted, R.createRng(74)), "event-not-drawn");
+  eq("抽空时 drawRoundEvent 原样返回", R.drawRoundEvent({ ...exhausted, currentEventId: null, phase: "event" }, R.createRng(74)).currentEventId, null);
 
   const eventState = (eventId, patch = {}, seed = 75) => {
     const match = newMatch(seed);
@@ -967,7 +1034,10 @@ const source = fs.readFileSync(modPath, "utf8");
   const oneMissing = R.createGame(IDS, R.createRng(103));
   let three = oneMissing;
   for (const id of IDS) three = must(`选风格 ${id}`, R.pickStyleCard(three, id, find(three, id).styleChoices[0])).state;
-  three = must("开第一回合", R.beginRound(three, R.createRng(103))).state;
+  three = must(
+    "开第一回合（夹具：跳过事件回合，事件回合本身在第 7 节整跑）",
+    R.beginRound(three, R.createRng(103), { skipEventRounds: true }),
+  ).state;
   three = must("进创作", R.enterCreation(three)).state;
   for (const id of ["p1", "p2", "p3"]) three = must(`交片 ${id}`, R.submitRoundEntry(three, id, { prompt: "only three" })).state;
   const almost = R.enterScreening(three);
@@ -1003,7 +1073,7 @@ const source = fs.readFileSync(modPath, "utf8");
   const { state: createA } = createPhase(111);
   const submitted = must("交片：桌面的卡 + 一句提示词", R.submitRoundEntry(createA, "p1", { prompt: "  雨夜回头  " })).state;
   const mine = R.entryOfPlayer(submitted, "p1");
-  eq("作品 id 是 r<回合>-<玩家>（稳定，不靠下标）", mine.id, R.roundEntryId(1, "p1"));
+  eq("作品 id 是 r<回合>-<玩家>（稳定，不靠下标）", mine.id, R.roundEntryId(submitted.round, "p1"));
   eq("提示词去掉首尾空白再存", mine.prompt, "雨夜回头");
   eq("占位视频时长 = rules 的 10 秒（没出片时）", mine.seconds, R.VIDEO_SECONDS);
   eq("作品记下风格卡（出片整局带这套）", mine.styleCardId, find(submitted, "p1").styleCardId);

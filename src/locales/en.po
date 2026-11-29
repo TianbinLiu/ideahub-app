@@ -6020,8 +6020,12 @@ msgid "三种走向的剧情推演好了，但首尾帧一张都没画出来：{
 msgstr "The stories for three directions are drafted, but none of the first or last frames could be drawn: {framesGone}. The stories are kept — open them to take a look."
 
 #: src/studio/game/ui/EventPanel.tsx
-msgid "三选一（拿不准可以跳过）"
-msgstr "Pick one of three (skip it if unsure)"
+#~ msgid "三选一（拿不准可以跳过）"
+#~ msgstr "Pick one of three (skip it if unsure)"
+
+#: src/studio/game/ui/EventPanel.tsx
+msgid "三选一（拿不准可以跳过）· 本回合不出片、不计段分"
+msgstr "Pick 1 of 3 (skip if unsure) · no segment or score this round"
 
 #. placeholder {0}: pv.lateSec.toFixed(1)
 #: src/pages/CutPage.tsx
@@ -7302,8 +7306,8 @@ msgid "买来的卡在<0>背包条</0>里：按住卡<1>拖到桌面空位</1>�
 msgstr "Bought cards land in the <0>bag bar</0>: press a card and <1>drag it onto an empty table slot</1>, and drag items from the right rail onto a character. When set, tap 「🎬 Start shooting」."
 
 #: src/studio/game/labels.ts
-msgid "事件"
-msgstr "Event"
+#~ msgid "事件"
+#~ msgstr "Event"
 
 #: src/studio/game/ui/EventPanel.tsx
 #: src/studio/game/ui/OnlineEventPanel.tsx
@@ -7313,6 +7317,26 @@ msgstr "Event · {title}"
 #: src/studio/game/ui/EventPanel.tsx
 msgid "事件只在本机生效（不会影响别人）"
 msgstr "This event only applies on this device (it doesn't affect anyone else)"
+
+#: src/studio/game/labels.ts
+msgid "事件回合"
+msgstr "Event round"
+
+#. placeholder {0}: eventNoOf(view.hud.round)
+#. placeholder {1}: EVENT_ROUNDS.length
+#: src/studio/game/ui/EventPanel.tsx
+msgid "事件回合 {0} / {1}"
+msgstr "Event round {0} / {1}"
+
+#. placeholder {0}: eventNoOf(state.round)
+#. placeholder {1}: EVENT_ROUNDS.length
+#: src/studio/game/ui/PhaseBar.tsx
+msgid "事件回合 {0} / {1}：三选一，全员选完回桌面（本回合不出片、不计段分）"
+msgstr "Event round {0} / {1}: pick 1 of 3; back to the table once everyone has chosen (no segment or score this round)"
+
+#: src/studio/game/ui/GameLayer.tsx
+msgid "事件选好了——全员选完按「回桌面」，这一回合不出片、不计段分"
+msgstr "Event chosen — press \"Back to table\" after everyone has picked; no segment or score this round"
 
 #: src/data/danmaku.ts
 msgid "二刷来了"
@@ -8155,6 +8179,14 @@ msgstr "You have been eliminated — waiting for the others to vote"
 #: src/studio/game/ui/OnlineVotingPanel.tsx
 msgid "你已被淘汰，这一票不收你的"
 msgstr "You have been eliminated; your vote does not count"
+
+#: src/studio/game/ui/EventPanel.tsx
+msgid "你已选好，等其他人"
+msgstr "You have chosen — waiting for others"
+
+#: src/studio/game/ui/EventPanel.tsx
+msgid "你已选好：{pickedLabel} · 等其他人"
+msgstr "You have chosen: {pickedLabel} · waiting for others"
 
 #: src/studio/game/ui/OnlineVotingPanel.tsx
 #: src/studio/game/ui/VotingPanel.tsx
@@ -9162,6 +9194,14 @@ msgstr "Select none"
 #: src/studio/game/ui/ScoringVoteStage.tsx
 msgid "全员表态完毕——可以看排行榜了。"
 msgstr "Everyone has voted — the leaderboard is ready."
+
+#: src/studio/game/ui/EventPanel.tsx
+msgid "全员选完了——按「回桌面」收这一回合"
+msgstr "Everyone has chosen — press \"Back to table\" to finish this round"
+
+#: src/studio/game/ui/EventPanel.tsx
+msgid "全员选完了：按「回桌面」收这一回合"
+msgstr "Everyone has chosen: press \"Back to table\" to finish this round"
 
 #: src/studio/game/ui/PhaseBar.tsx
 msgid "全员都交片了（{submittedCount}/{aliveCount}）"
@@ -13559,6 +13599,10 @@ msgstr "Cleanup timed out"
 msgid "回放服务回了没见过的错误：{0}"
 msgstr "The replay service returned an unknown error: {0}"
 
+#: src/studio/game/ui/EventPanel.tsx
+msgid "回桌面"
+msgstr "Back to table"
+
 #: src/pages/EditPage.tsx
 msgctxt "丢弃确认卡里「…再回来X」的那个动作（英文用小写动词短语）"
 msgid "回炉"
@@ -16025,6 +16069,10 @@ msgstr "Picked"
 #: src/studio/game/ui/GameLayer.tsx
 #~ msgid "已选中「{0}」——点一张角色卡装备；再点一下道具取消选中。"
 #~ msgstr "Selected “{0}” — tap a role card to equip it; tap the item again to deselect."
+
+#: src/studio/game/ui/OnlineEventPanel.tsx
+msgid "已选好 · 等其他人提交（房主可以先开下一回合）"
+msgstr "Chosen · waiting for others (the host may start the next round)"
 
 #: src/studio/ui/PlanBoard.tsx
 msgid "已选定 · 可换首尾帧、改剧情，改完点这一套的「重新生成」"
@@ -20732,12 +20780,20 @@ msgid "服务端出错"
 msgstr "server error"
 
 #: src/studio/game/ui/OnlineEventPanel.tsx
-msgid "服务端出题（同一道题）· 全员都选好了"
-msgstr "Server-picked event (same for everyone) · everyone has chosen"
+#~ msgid "服务端出题（同一道题）· 全员都选好了"
+#~ msgstr "Server-picked event (same for everyone) · everyone has chosen"
 
 #: src/studio/game/ui/OnlineEventPanel.tsx
-msgid "服务端出题（同一道题）· 还有人没选，不挡下一回合"
-msgstr "Server-picked event (same for everyone) · others haven't chosen yet — doesn't block the next round"
+msgid "服务端出题（同一道题）· 全员都选好了，回桌面"
+msgstr "Server-issued event (same question) · everyone has chosen, back to the table"
+
+#: src/studio/game/ui/OnlineEventPanel.tsx
+msgid "服务端出题（同一道题）· 还有人没选"
+msgstr "Server-issued event (same question) · others have not chosen yet"
+
+#: src/studio/game/ui/OnlineEventPanel.tsx
+#~ msgid "服务端出题（同一道题）· 还有人没选，不挡下一回合"
+#~ msgstr "Server-picked event (same for everyone) · others haven't chosen yet — doesn't block the next round"
 
 #: src/pages/NotificationsPage.tsx
 msgid "服务端升级后即可使用，App 不用重装"
@@ -27035,8 +27091,13 @@ msgstr "Step {0} / {1}"
 
 #. placeholder {0}: last?.round ?? state.round
 #: src/studio/game/ui/LeaderboardWindow.tsx
-msgid "第 {0} / {MATCH_PHASES} 期"
-msgstr "Phase {0} / {MATCH_PHASES}"
+#~ msgid "第 {0} / {MATCH_PHASES} 期"
+#~ msgstr "Phase {0} / {MATCH_PHASES}"
+
+#. placeholder {0}: segmentNoOf(round) || MATCH_PHASES
+#: src/studio/game/ui/ScoringVoteStage.tsx
+msgid "第 {0} / {MATCH_PHASES} 段"
+msgstr "Segment {0} / {MATCH_PHASES}"
 
 #. placeholder {0}: stepNow + 1
 #: src/studio/game/ui/DealingB.tsx
@@ -27092,6 +27153,11 @@ msgstr "Round {0} · ❤ {1} · 🗳 {2}"
 #: src/studio/game/ui/SpectateScreen.tsx
 msgid "第 {0} 回合 · 创作中"
 msgstr "Round {0} · creating"
+
+#. placeholder {0}: state.round
+#: src/studio/game/ui/PhaseBar.tsx
+msgid "第 {0} 回合（事件回合）结束——回桌面，进下一回合"
+msgstr "Round {0} (event round) over — back to the table, then the next round"
 
 #. placeholder {0}: bar.round
 #: src/studio/game/ui/MatchHistory.tsx
@@ -27530,8 +27596,8 @@ msgid "第 {rel} 秒"
 msgstr "{rel}s"
 
 #: src/studio/game/ui/ScoringVoteStage.tsx
-msgid "第 {round} / {MATCH_PHASES} 期"
-msgstr "Phase {round} / {MATCH_PHASES}"
+#~ msgid "第 {round} / {MATCH_PHASES} 期"
+#~ msgstr "Phase {round} / {MATCH_PHASES}"
 
 #: src/studio/game/ui/GenSheet.tsx
 msgid "第 {round} 回合 · 视频生成"
@@ -27801,6 +27867,10 @@ msgstr "Segment {seg}/{total}: the AI is identifying who's in the picture… (ta
 msgid "第 {segList} 段的真实时长没量到：字幕和配音是按申报的时长排的，时间可能对不上；闪黑与片尾淡出这一次没有做。回剪辑页把这几段各播一下（播过就量到了），再合一次。"
 msgstr "The real length of segment {segList} couldn't be measured: captions and voiceovers were timed by the declared length and may be off, and the fades were skipped this time. Go back to the editor, play those segments once (that measures them), and merge again."
 
+#: src/studio/game/ui/LeaderboardWindow.tsx
+msgid "第 {segmentNo} / {MATCH_PHASES} 段"
+msgstr "Segment {segmentNo} / {MATCH_PHASES}"
+
 #: src/pages/CutPage.tsx
 msgid "第 {segNo} 段 · {s}"
 msgstr "Segment {segNo} · {s}"
@@ -28045,6 +28115,10 @@ msgstr "Not a single byte arrived in 60 seconds, so it was treated as disconnect
 #: src/utils/nativeLoginError.ts
 msgid "等了很久也没等到{app}的回音。再点一次试试；{0}"
 msgstr "No response from {app} after a long wait. Tap again to retry. {0}"
+
+#: src/studio/game/ui/PhaseBar.tsx
+msgid "等其他人选完 / 等房主开下一回合"
+msgstr "Waiting for the others to choose / the host to start the next round"
 
 #: src/studio/cutAgent.ts
 msgid "等回话的这几秒里时间轴上的片段变了（增删过或换过序），这一句没有落地——再说一次。"
@@ -32035,8 +32109,8 @@ msgid "这一期点过赞"
 msgstr "Has liked this round"
 
 #: src/studio/game/ui/PhaseBar.tsx
-msgid "这一期的事件：三选一，拿不准可以跳过"
-msgstr "This round's event: pick one of three — skip it if unsure"
+#~ msgid "这一期的事件：三选一，拿不准可以跳过"
+#~ msgstr "This round's event: pick one of three — skip it if unsure"
 
 #: src/studio/game/ui/PhaseBar.tsx
 msgid "这一期的事件：三选一，拿不准可以跳过（事件只在本机生效）"
@@ -35026,7 +35100,6 @@ msgstr "Choose (or create) a lead, write a scene; the AI splits it into 2–4 sh
 #~ msgid "选好了：{0}"
 #~ msgstr "Chosen: {0}"
 
-#: src/studio/game/ui/EventPanel.tsx
 #: src/studio/game/ui/OnlineEventPanel.tsx
 msgid "选好了：{pickedLabel}"
 msgstr "Chosen: {pickedLabel}"

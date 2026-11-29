@@ -126,7 +126,9 @@ export default function OnlineEventPanel() {
     if (!chosen) return;
     const ok = await useRounds.getState().chooseEvent(chosen.id);
     if (!ok) return;
-    useGame.getState().chooseOnlineEvent(onlineChoiceOf(chosen));
+    // ★ 服务端回包里的 allChosen 决定收不收屏（2026-11-28 事件回合：联机等全员提交）
+    const allChosen = useRounds.getState().event?.allChosen ?? false;
+    useGame.getState().chooseOnlineEvent(onlineChoiceOf(chosen), allChosen);
     void useRounds.getState().refreshRoom();
   };
 
@@ -134,7 +136,8 @@ export default function OnlineEventPanel() {
   const skip = async () => {
     const ok = await useRounds.getState().chooseEvent(EVENT_SKIP_PICK);
     if (!ok) return;
-    useGame.getState().chooseOnlineEvent({ optionId: EVENT_SKIP_PICK, cost: 0, clientEffects: [] });
+    const allChosen = useRounds.getState().event?.allChosen ?? false;
+    useGame.getState().chooseOnlineEvent({ optionId: EVENT_SKIP_PICK, cost: 0, clientEffects: [] }, allChosen);
   };
 
   return (
@@ -152,9 +155,13 @@ export default function OnlineEventPanel() {
         </span>
         <span className="min-w-0 flex-1 truncate text-[clamp(0.55rem,1.35vw,0.66rem)] text-slate-400">
           {event.allChosen ? (
-            <Trans>服务端出题（同一道题）· 全员都选好了</Trans>
+            <Trans>服务端出题（同一道题）· 全员都选好了，回桌面</Trans>
+          ) : picked ? (
+            // ★ 2026-11-28（事件回合）：我先选完、别人还没选 —— 屏留着等人（服务端说全员选完才收）。
+            //   服务端不拿 allChosen 拦 next，所以房主还可以按「下一回合」先走（不卡整桌）。
+            <Trans>已选好 · 等其他人提交（房主可以先开下一回合）</Trans>
           ) : (
-            <Trans>服务端出题（同一道题）· 还有人没选，不挡下一回合</Trans>
+            <Trans>服务端出题（同一道题）· 还有人没选</Trans>
           )}
         </span>
         <span className="flex flex-none items-center gap-2 text-[clamp(0.62rem,1.55vw,0.76rem)] font-semibold">

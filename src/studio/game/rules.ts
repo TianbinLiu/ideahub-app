@@ -7,7 +7,8 @@
  *   · 唯一的外部输入是注入的 Rng —— 同一 seed 可以复盘一局，检查脚本也能写确定性用例；
  *   · 每个改法都**返回新对象**（不改入参）、失败一律回带 `reason` 的结果（铁律八：不静默失败）。
  * ★ 规则出处（设计稿 docs/workshop-game-design.md）逐条写在对应函数头上；§5 的待拍板项用默认值：
- *   4 人、6 回合（每段 10 秒；2026-11-28 主人规格）、第 2/4 回合后各一次事件、模型最高 L3（要 3 连胜才开放）。
+ *   4 人、8 回合（第 1/2 回合是纯事件回合，第 3~8 回合出片 —— 6 段 × 10 秒 = 每人 60 秒；
+ *   2026-11-28 主人拍板）、模型最高 L3（要 3 连胜才开放）。
  * ★ 为什么所有东西都堆在一个文件：Node 剥类型后直接 import 它（检查脚本）要求运行时零依赖；
  *   拆成多个 import 值的文件就要开 allowImportingTsExtensions，而且规则会散成两处实现。
  */
@@ -100,18 +101,67 @@ export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 8;
 
 /**
- * §5-2 默认值：打满几回合结束 —— **6 回合**（2026-11-28 主人规格：每阶段一段 10 秒、共 6 段，
- * 每人一局 60 秒）。★ 这个数只在 scoring.MATCH_PHASES 一处；规则层从它取，界面 / 检查脚本读同一份。
- * （G2/G3 那会儿是 8 回合、5 秒占位片：8×5=40 秒；主人这一轮把时长与段数一起钉死成 6×10=60。）
+ * 2026-11-28 主人拍板：**事件回合 = 第 1、2 回合**（整回合只有事件屏）。
+ *
+ * ★★ 为什么是"回合"而不是"结算之后的一屏"：原来事件挤在结算屏上面（第 2/4 期先弹排行、
+ *   关掉再选事件），一个回合里既结算又选事件，事件屏从来不是自己的一回合。主人这一轮把
+ *   前两回合改成纯事件回合：进事件回合 → 弹事件屏 → 全员选完 → 关闭回桌面 → 下一回合；
+ *   事件回合**不出片、不计段分、不弹排行榜**。事件屏因此不再和排行榜抢同一拍（旧的顺序逻辑删了）。
+ * ★ 出片回合 = 第 3~8 回合（`MATCH_PHASES` 段 × `SEGMENT_SECONDS` 秒 = 每人 60 秒），
+ *   所以 `MAX_ROUNDS = EVENT_ROUNDS.length + MATCH_PHASES = 8` 与"6 段"并不冲突：
+ *   **回合数 ≠ 段数**，段数永远只由 scoring.MATCH_PHASES 说了算。
+ * ★ 这张表是**单机回合循环**的那一份（`beginRound` 读它）；联机局由服务端回合引擎推进、
+ *   事件按服务端事件契约在结算后下发（见 ONLINE_EVENT_AFTER_ROUNDS），不走这张表。
  */
-export const MAX_ROUNDS = MATCH_PHASES;
+export const EVENT_ROUNDS: readonly number[] = [1, 2];
 
 /**
- * §2.3b / §5-7 默认值：事件在**第 2、4 回合**结算之后各出一次（一局 2 次）。
- * ★ 最后一期（第 6 回合）结算完直接 over（`isGameOver`），事件抽不到 —— 留着第 6 格只会是一条
- *   永远为假的配置，所以这里明写 [2, 4]（G2 的 8 回合版本是 [2,4,6]）。
+ * 一局打满几回合：事件回合 + 出片回合。★ 8 = 2 + 6（主人拍板），不是"6 段"那条规格的回退。
+ * ★ 段数仍然只在 scoring.MATCH_PHASES 一处；这里从它推，界面 / 检查脚本读同一份。
  */
-export const EVENT_AFTER_ROUNDS: readonly number[] = [2, 4];
+export const MAX_ROUNDS = EVENT_ROUNDS.length + MATCH_PHASES;
+
+/** 出片回合表（第 3~8 回合）：只有这些回合进商店 / 创作 / 展映 / 投票 / 结算。 */
+export const SEGMENT_ROUNDS: readonly number[] = Array.from(
+  { length: MATCH_PHASES },
+  (_, index) => EVENT_ROUNDS.length + 1 + index,
+);
+
+/** 这一回合是不是纯事件回合（第 1、2 回合）。坏值（NaN）按"不是"算，不让 NaN 进阶段判断。 */
+export function isEventRound(round: number): boolean {
+  return Number.isFinite(round) && EVENT_ROUNDS.includes(Math.floor(round));
+}
+
+/** 这一回合是不是出片回合（第 3~8 回合）。坏值按"不是"算。 */
+export function isSegmentRound(round: number): boolean {
+  return Number.isFinite(round) && SEGMENT_ROUNDS.includes(Math.floor(round));
+}
+
+/**
+ * 第几段（1~6）：出片回合 = round − 事件回合数；事件回合回 0（它没有段分，也不占段号）。
+ * ★ 账本里记的是**回合号**（3~8），界面上念的是**段号**（1~6）—— 这两个数不是一回事，
+ *   排行榜 / 投票页的"第 X / 6 段"读这里，别拿 round 直接印成 "/ 6 期"（会印出 8 / 6）。
+ */
+export function segmentNoOf(round: number): number {
+  if (!isSegmentRound(round)) return 0;
+  return Math.floor(round) - EVENT_ROUNDS.length;
+}
+
+/** 事件回合里的第几次事件（1~2）；不是事件回合回 0。 */
+export function eventNoOf(round: number): number {
+  if (!isEventRound(round)) return 0;
+  return EVENT_ROUNDS.indexOf(Math.floor(round)) + 1;
+}
+
+/**
+ * 联机局**退回本机事件**时用的服务端事件表（第 2/4/6 回合**结算之后**）。
+ * ★★ 这不是单机的事件回合表（`EVENT_ROUNDS`）：联机局的回合由服务端回合引擎推进，事件读
+ *   `GET rounds/events`（服务端 `config/gameEvent.js` 的 `EVENT_AFTER_ROUNDS = [2,4,6]`，
+ *   同一房间同一回合同一道题）。能力位为假 / 接口不可用时退回本机事件，仍要按服务端这张表
+ *   出屏 —— 拿单机那张 [1,2] 去判联机，会在两个出片回合里凭空多塞两次事件。
+ * ★ 服务端把事件改成"事件回合"之后，这张表与服务端一起删（那时联机也走 `EVENT_ROUNDS`）。
+ */
+export const ONLINE_EVENT_AFTER_ROUNDS: readonly number[] = [2, 4, 6];
 
 /** §2.3：每回合商店刷 5 张；手动刷新 2 金；锁定免费。 */
 export const SHOP_SIZE = 5;
@@ -358,6 +408,8 @@ export type RuleRejectReason =
   | "option-unavailable"
   | "event-not-drawn"
   | "event-already-picked"
+  /** 事件回合还有活人没表态就按「回桌面」（closeEventRound）——回合不能提前收。 */
+  | "event-pending"
   | "round-limit"
   | "no-cards-left"
   // ── G3 回合循环（§2.4 创作 / §2.5 展映投票）新增的原因码 ──
@@ -847,7 +899,13 @@ export function promptLimitBonusPct(player: GamePlayer): number {
 
 // ────────────────────────────── 商店（§2.3） ──────────────────────────────
 
-/** 回合 → 品质权重；回合超出 1~8 时夹到两端（G3 若把回合数改长，也不会读到 undefined）。 */
+/**
+ * 回合 → 品质权重；回合超出 1~8 时夹到两端（G3 若把回合数改长，也不会读到 undefined）。
+ * ★ 2026-11-28（事件回合）：行号就按**回合号**取，不按段号 —— 事件回合没有商店（不进 beginRound 的
+ *   商店那一支），所以单机的六间商店落在第 3~8 回合、取的是第 3~8 行（后期曲线）；联机的回合号
+ *   就是服务端回合号，第 N 回合照旧取第 N 行。按段号取会让联机第 3 回合拿到第 1 行的权重（早期卡池），
+ *   两套回合号共用一个函数时只有"按回合号"不会错。
+ */
 export function qualityWeightsForRound(round: number): readonly [number, number, number, number, number] {
   const r = Number.isFinite(round) ? Math.floor(round) : 1;
   const index = Math.min(SHOP_QUALITY_WEIGHTS.length, Math.max(1, r)) - 1;
@@ -898,16 +956,22 @@ function rollShopCards(round: number, rng: Rng, serial: number): { cards: (GameC
 
 /**
  * 开一回合：ready（第一回合，不发收入）或 round-end（下一回合，先发上回合收入）。
- * §2.3：每回合开始自动刷新 5 张；锁定的商店不自动刷（锁定免费），解锁后才刷。
+ * §2.3：出片回合开始自动刷新 5 张；锁定的商店不自动刷（锁定免费），解锁后才刷。
  * ★ 收入按**发钱前**的金币算利息：先算后加，别写反（写反等于按新金币给利息，多 1~2 金）。
- * ★ `allowPastLimit`（联机专用）：服务端的回合引擎**没有 6 回合上限**（它只按「剩到胜者名额」收局），
+ * ★★ 2026-11-28 主人拍板：**第 1、2 回合是纯事件回合**（`EVENT_ROUNDS`）—— 这两格不滚商店、
+ *   不进商店阶段，整回合只有事件屏（`drawRoundEvent`），出片 / 段分 / 排行榜都不在这两格发生。
+ *   第 3~8 回合才是原来的商店 → 创作 → 展映 → 投票（6 段 × 10 秒 = 60 秒）。
+ * ★ `allowPastLimit`（联机专用）：服务端的回合引擎**没有 8 回合上限**（它只按「剩到胜者名额」收局），
  *   而本机这份单机循环有。联机局打到第 9 回合时本机要能跟着开 —— 只放行这一格，单机那几条路
  *   一个都不许传（否则 MAX_ROUNDS 这条设计就只剩一句注释）。
+ * ★ `skipEventRounds`（联机专用）：联机局的回合号是**服务端的回合号**，服务端没有"事件回合"
+ *   这个概念（事件在结算后下发，见 ONLINE_EVENT_AFTER_ROUNDS）。所以联机推进回合时按纯出片回合开，
+ *   别拿单机的 [1,2] 去抢服务端第 1/2 回合 —— 那会让事件屏盖住服务端等着收片的商店 / 创作阶段。
  */
 export function beginRound(
   state: GameState,
   rng: Rng,
-  opts?: { allowPastLimit?: boolean },
+  opts?: { allowPastLimit?: boolean; skipEventRounds?: boolean },
 ): StateResult {
   if (state.phase !== "ready" && state.phase !== "round-end") return reject("wrong-phase");
   if (state.phase === "round-end" && state.round >= MAX_ROUNDS && opts?.allowPastLimit !== true) {
@@ -919,6 +983,25 @@ export function beginRound(
   if (state.phase === "round-end") {
     round += 1;
     players = players.map((p) => (p.eliminated ? p : { ...p, gold: p.gold + incomeFor(p).total }));
+  }
+
+  // ★ 事件回合：整回合只有事件屏 —— 不滚商店、不清 lastRanking（下一期展映顺序还要用它），
+  //   只把上一期的作品 / 弃权 / 事件表态清掉，然后抽这一回合的事件。
+  if (opts?.skipEventRounds !== true && isEventRound(round)) {
+    const base: GameState = {
+      ...state,
+      round,
+      players,
+      entries: [],
+      abstained: [],
+      currentEventId: null,
+      eventPicks: {},
+      phase: "event",
+    };
+    const drawn = drawRoundEvent(base, rng);
+    // 池子空了（GAME_EVENTS 只有 3 个、一局只抽 2 次，正常走不到）：整句拒，别静默开一个空事件回合。
+    if (drawn.currentEventId === null) return reject("event-not-drawn");
+    return { ok: true, state: drawn };
   }
 
   let serial = state.cardSerial;
@@ -1190,13 +1273,13 @@ export function applyEventChoice(
   if (!applied.ok) return applied;
 
   const eventPicks = { ...state.eventPicks, [playerId]: option.id };
-  const alive = state.players.filter((p) => !p.eliminated);
-  const allPicked = alive.every((p) => eventPicks[p.id] !== undefined);
   const nextState: GameState = {
     ...replacePlayerInState(state, applied.player),
     eventPicks,
     cardSerial: applied.serial,
-    phase: allPicked ? "round-end" : "event",
+    // ★ 2026-11-28（事件回合）：选完**不自动**进 round-end —— 事件屏要等人齐（联机等服务端全员提交），
+    //   全员选完之后由界面上的「回桌面」调 rules.closeEventRound 收这一回合。
+    phase: "event",
   };
   return { ok: true, state: nextState, option };
 }
@@ -1275,13 +1358,40 @@ export function skipEventChoice(state: GameState, playerId: string): StateResult
   if (found.player.eliminated) return reject("player-eliminated");
   if (state.eventPicks[playerId] !== undefined) return reject("event-already-picked");
   const eventPicks: Record<string, string> = { ...state.eventPicks, [playerId]: EVENT_SKIP_PICK };
-  const alive = state.players.filter((player) => !player.eliminated);
-  const allPicked = alive.every((player) => eventPicks[player.id] !== undefined);
-  return { ok: true, state: { ...state, eventPicks, phase: allPicked ? "round-end" : "event" } };
+  // ★ 与 applyEventChoice 同一条：选完只记表态，回合由 closeEventRound 收（见那条的 ★）。
+  return { ok: true, state: { ...state, eventPicks, phase: "event" } };
 }
 
 /** 跳过在 eventPicks 里记的 optionId（与事件数据里的选项 id 不可能撞：事件 id 里没有 "skip" 这种短词）。 */
 export const EVENT_SKIP_PICK = "skip";
+
+/**
+ * 事件回合里全员都表态了吗（投过 / 跳过都算）。
+ * ★ 「全员」= 还活着的人（被淘汰的人不再进事件，也不该把回合卡住）。
+ * ★ 判据只有这一处：事件屏的「回桌面」、联机的"等其他人"、检查脚本都问它，别各数各的人头。
+ */
+export function eventPicksComplete(state: GameState): boolean {
+  if (state.phase !== "event") return false;
+  const alive = alivePlayers(state);
+  return alive.length > 0 && alive.every((player) => state.eventPicks[player.id] !== undefined);
+}
+
+/**
+ * 关掉事件屏、回桌面：事件回合唯一的出口（2026-11-28 主人给的那条流程：
+ * 进事件回合 → 弹事件屏 → 全员选完 → **关闭事件屏 → 回桌面** → 进入下一回合）。
+ *
+ * ★ 为什么单独一格而不是"选完自动 round-end"：联机局要等服务端全员提交（`allChosen`），
+ *   单机局也要让玩家看见"我把这一回合走完了"这一拍 —— 自动关屏的话，事件屏一闪就没，
+ *   玩家不知道自己刚才那一下把回合结束了。收回合与选事件分开，两边读同一份 `eventPicksComplete`。
+ * ★ 没选完就关 = event-pending（带还差几个人），界面据此说人话；不静默放行。
+ */
+export function closeEventRound(state: GameState): StateResult {
+  if (state.phase !== "event") return reject("wrong-phase");
+  if (state.currentEventId === null) return reject("event-not-drawn");
+  const pending = alivePlayers(state).filter((player) => state.eventPicks[player.id] === undefined);
+  if (pending.length > 0) return reject("event-pending", { count: pending.length, cap: alivePlayers(state).length });
+  return { ok: true, state: { ...state, phase: "round-end" } };
+}
 
 /**
  * 联机版的事件选择落地（2026-11-23 服务端出题）：**只落 `effects.client` 那一半**。
@@ -1336,8 +1446,8 @@ export function applyOnlineEventChoice(
   );
   const eventPicks = { ...state.eventPicks, [playerId]: choice.optionId };
   if (!applied.ok) {
-    // 选已经记下（服务端那一份也记了）、阶段照常前进；只是这一条效果没落上，原因原样带出去
-    return { ok: true, state: { ...state, eventPicks, phase: "round-end" }, effectFailure: applied };
+    // 选已经记下（服务端那一份也记了）、阶段照常留在事件屏；只是这一条效果没落上，原因原样带出去
+    return { ok: true, state: { ...state, eventPicks, phase: "event" }, effectFailure: applied };
   }
   return {
     ok: true,
@@ -1345,7 +1455,9 @@ export function applyOnlineEventChoice(
       ...replacePlayerInState(state, applied.player),
       cardSerial: applied.serial,
       eventPicks,
-      phase: "round-end",
+      // ★ 2026-11-28（事件回合）：选完**不自动**收屏 —— 联机要等服务端说全员选完（allChosen），
+      //   由调用方（store.chooseOnlineEvent / markOnlineEventChosen）据此把阶段收到 round-end。
+      phase: "event",
     },
   };
 }
@@ -1413,9 +1525,9 @@ export function winnerTargetOf(playerCount: number): number {
 /**
  * §2.5 胜者：存活人数缩到 `winnerTargetOf(座位数)` 时给出（血多的排前面；同血看金币，
  * 再同按 id 定序 —— 回放要稳定）。
- * ★ 打满 MAX_ROUNDS（§5-2 的 6 回合）还没打完时，取存活者里血最多的那几名（设计稿只说「两名胜者」，
- *   没说打满怎么挑；这是规则层拍的，报告里单列）。0 人存活 = 平局，回空数组。
- * ★ 2 人局的名额是 1（见 winnerTargetOf）：打满 6 回合时按血量取第一名，不再"两个人都是赢家"。
+ * ★ 打满 MAX_ROUNDS（8 回合：2 个事件回合 + 6 个出片回合）还没打完时，取存活者里血最多的那几名
+ *   （设计稿只说「两名胜者」，没说打满怎么挑；这是规则层拍的，报告里单列）。
+ * ★ 2 人局的名额是 1（见 winnerTargetOf）：打满 8 回合时按血量取第一名，不再"两个人都是赢家"。
  */
 export function winnersOf(state: GameState): string[] {
   const alive = [...alivePlayers(state)].sort((a, b) => b.hp - a.hp || b.gold - a.gold || (a.id < b.id ? -1 : 1));
@@ -1436,14 +1548,16 @@ export function isGameOver(state: GameState): boolean {
 
 /**
  * §2.5 回合结算：传本期名次（从好到差）→ 扣血、淘汰、更新连胜/连败 →
- * 存活人数缩到胜者名额（winnersOf / winnerTargetOf：4/8 人局 2 名、2 人局 1 名）或打满 6 回合就 over；
- * 否则第 2/4 回合抽一个不重样的事件进 event，其余进 round-end。
+ * 存活人数缩到胜者名额（winnersOf / winnerTargetOf：4/8 人局 2 名、2 人局 1 名）或打满 8 回合就 over；
+ * 否则进 round-end 等界面开下一回合。
+ * ★★ 2026-11-28（事件回合）：**结算不再抽事件**。事件已经整回合独立（`EVENT_ROUNDS`：第 1、2 回合），
+ *   结算只属于出片回合（第 3~8 回合）的收尾；原来"第 2/4 期先弹排行、关掉再选事件"那条顺序逻辑
+ *   随这一轮删掉 —— 一个回合要么是事件回合（只有事件屏），要么是出片回合（结算 + 排行榜），不混。
  * ★ ranking 必须**恰好**是当前存活玩家、不重不漏：少一个人会让某个人的名次错位、扣错血（零报错），
  *   所以整份排名称拒并回 ranking-mismatch。
- * ★ 时效增益在**结算这一回合时清掉**（它们是在上一个事件里发的、本来只保这一个回合）；
- *   事件是结算之后才发，所以本期事件给的新增益不会被这里误清（顺序写反就白送一回合）。
+ * ★ 时效增益在**结算这一回合时清掉**（它们是在事件回合里发的、本来只保这一个回合）。
  */
-export function settleRound(state: GameState, ranking: readonly string[], rng: Rng): SettleResult {
+export function settleRound(state: GameState, ranking: readonly string[], _rng?: Rng): SettleResult {
   if (state.phase !== "voting") return reject("wrong-phase");
   const alive = alivePlayers(state);
   const aliveIds = alive.map((p) => p.id);
@@ -1502,13 +1616,10 @@ export function settleRound(state: GameState, ranking: readonly string[], rng: R
   const settled: GameState = {
     ...candidate,
     phase: over ? "over" : "round-end",
-    // 上一期的事件已经被 applyEventChoice 消费掉（currentEventId 那时就是 null）；这里清一次是兜底，
-    // 免得某条路把事件带进下一期。
+    // 事件回合与出片回合是两件事：这一拍不抽事件（见函数头 ★★）。
     currentEventId: null,
     eventPicks: {},
   };
-  // 事件（§2.3b）：第 2/4 回合结算之后抽一个不重样的 —— 抽哪张与联机版共用一处（见 drawEventAfterRound）
-  const evented = over ? settled : drawEventAfterRound(settled, rng);
 
   const summary: RoundSettlement = {
     round: state.round,
@@ -1522,21 +1633,21 @@ export function settleRound(state: GameState, ranking: readonly string[], rng: R
   return {
     ok: true,
     // lastRanking = 本期名次：下一期展映按它**倒序**播（§2.5「落后先放」），排序在 screeningOrderOf 一处。
-    state: { ...evented, lastRanking: rankingIds },
+    state: { ...settled, lastRanking: rankingIds },
     summary,
   };
 }
 
 /**
- * 结算之后按回合数抽一个事件（§2.3b：第 2/4 回合、一局里不重样）。
+ * 按当前回合抽一个事件（**事件回合的唯一抽法**，单机与联机退回本机事件共用）。
  *
- * ★ 单机（settleRound）与联机（服务端只算 hp / 名次，事件仍在本机跑）**共用这一份**：
- *   两处各写一遍「哪几回合出事件 / 从池子里不重样地抽」，改一处另一处就会悄悄漂。
- * ★ 已经抽过（`currentEventId` 非空）/ 不是事件回合 / 池子空了 → 原样返回 state（调用方不用先判）。
+ * ★ 调用方负责"该不该抽"：单机在 beginRound 认出事件回合之后调（`EVENT_ROUNDS`）；
+ *   联机退回本机事件在服务端事件表命中的回合调（`ONLINE_EVENT_AFTER_ROUNDS`）。
+ *   这一函数自己只做三件事：已经有事件 / 池子抽空 → 原样返回；否则从没抽过的事件里抽一个，
+ *   记进 `drawnEventIds`（一局不重样）并切到事件阶段。
  */
-export function drawEventAfterRound(state: GameState, rng: Rng): GameState {
+export function drawRoundEvent(state: GameState, rng: Rng): GameState {
   if (state.currentEventId !== null) return state;
-  if (!EVENT_AFTER_ROUNDS.includes(state.round)) return state;
   const pool = GAME_EVENTS.filter((event) => !state.drawnEventIds.includes(event.id));
   if (pool.length === 0) return state;
   const event = pickOne(pool, rng);
@@ -1866,7 +1977,9 @@ export function settleRoundFromVotes(state: GameState, rng: Rng): RoundResult {
    * ★ 为什么在结算里记而不是界面算：votesPending 清零那一刻才是"这一期的赞 / 票都定了"；
    *   界面随便重渲一次不该重算，而清算之后 entries 会在下一期 beginRound 被清掉 —— 只有这一拍拿得到。
    * ★ 公式只在 scoring.segmentScoreOf / phaseScoreOf；这一段只负责把作品折成它的入参。
-   * ★ 6 期各记一条，最终排行 = 6 条相加（scoring.matchLeaderboardOf），不另存总分。
+   * ★ 6 个出片回合各记一条（账本里的 round 是**回合号** 3~8，段号由 rules.segmentNoOf 现算），
+   *   最终排行 = 6 条相加（scoring.matchLeaderboardOf），不另存总分。
+   * ★ 事件回合（第 1/2 回合）从不进这里 —— 它们没有作品、没有投票，也就不会往账本里写一条 0 分。
    */
   const phaseScore = phaseScoreOf(
     state.round,
