@@ -180,17 +180,20 @@ AI 那边：`bots.aiLikes` 先滤掉自己那条（否则 `toScreening` 会撞 `
 `data-guide="game-like"` / `"game-vote"` 实测 `top 88.3 / bottom 124.3`（两个按钮同一排），
 已回填 `check-game-ingame` 的 `MEASURED`；该检查 301 条断言通过。
 
-### 6.5 联机（构造数据）验收（2026-11-28，没有后端的那条路）
+### 6.5 联机（构造数据）验收 + 单机回归（2026-11-28，没有后端的那条路）
 
 > 服务端 PR #164 未合并 / 本机没有联机后端，所以**手工构造 settlement JSON** 直接喂
 > `store.applyOnlineSettlement`（与 `useOnlineRounds` 收到结算时调的是**同一个函数**），
-> 用调试口 `window.__game` 造一局联机态 + 读回 store 断言。截图在 `.tmp-online-scores/shots/`（不进仓库）。
+> 用调试口 `window.__game` 造一局联机态 + 读回 store 断言。单机那一行是同一套调试口真跑一整个回合
+> （选风格 → 创作 → 交片 → 展映 → 投票 → 结算），确认闸门改成"一本账"之后单机没有回归。
+> 截图在 `.tmp-online-scores/shots/`（不进仓库）。
 
 | # | 文件 | 截的是什么 | 读到的关键状态 |
 |---|---|---|---|
 | 1 | `01-online-leaderboard.png` | 联机（构造）结算后**实时排行榜弹出** | 抬头「第 2 / 6 期」；联机行按服务端 userId 取名（阿岩 / 小满 / 阿澈 / 折枝）；累计 458 / 394 / 374 / 256（= 服务端下发账本 2 段相加）；关闭键是「关闭」（联机不写"回桌面发利息"） |
 | 2 | `02-online-duplicate-idempotent.png` | **重复收到同一份结算**（先关掉排行榜再喂一次） | 账本仍 2 段、累计不变（**未翻倍**）；`leaderboardOpen=false`（**未重弹**）；关闭走 `dismissLeaderboard` 后本机回合仍 = 2（联机不自己 `nextRound`） |
 | 3 | `03-old-server-no-phase-scores.png` | **老服务端回包**（没有 `phaseScores`） | 排行榜不弹（`leaderboardOpen=false`），下面原样是旧的联机结算屏；同一局先收到过带账本的新结算时，账本 2 段**原样保留**（不清空） |
+| 4 | `04-single-player-leaderboard.png` | **单机回归**：整一回合（选风格 → 创作 → 交片 → 展映 → 投票 → 结算）跑完 | 排行榜照常弹：座位名（对手 A / 我 / 对手 C / 对手 B）、段分 168 / 124 / 120 / 108（1 段账本）；关闭键「关闭 · 回桌面（发利息）」 |
 
 - 断言（截图那一局读完就记）：`applyOnlineSettlement` 后 `state.phaseScores` 长度 2、累计分 458/394/374/256；
   再喂同一份 → 长度仍 2、累计不变、`leaderboardOpen` 不变（幂等）；喂不带 `phaseScores` 的 → 账本不清空、不弹。
