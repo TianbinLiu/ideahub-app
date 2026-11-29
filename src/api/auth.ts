@@ -198,18 +198,19 @@ export interface AuthCapabilities {
   guestEnabled: boolean;
   /** 游客可以绑定成正式账号的方式（`guestUpgrade: ["email","phone"]`）。空 = 绑定接口还没上线 */
   guestUpgrade: Array<"email" | "phone">;
-  // ── 游客能力位（2026-11-29 主人收紧游客权限；服务端另一仓在加，见下面契约段）──────
-  // ★★ 这四位是**「游客能不能做这件事」的在线权威值**，缺一位 = 不知道（**不是** false）：
-  //   判定与兜底只在 data/guest.guestAllows 一处（没问到 → 本机规则，那边同样是 false）。
-  //   这里写成 `boolean | undefined` 就是为了别把"不知道"压成"服务端说不行"——
-  //   以后服务端真开一个"游客可试玩"的口子时，App 这一半不用改。
-  /** 游客能不能游玩（开局 / 匹配 / 房间 / 对局） */
+  // ── 游客能力位（2026-11-29 主人收紧游客权限；**线上已部署**，形状见下）──────
+  // ★★ 线上回包（2026-11-29 实测 https://api.ideahubs.org/api/auth/capabilities）：
+  //   { guestEnabled: true, guestUpgrade: ["email","phone"],
+  //     guests: { browse: true, play: false, write: false,
+  //               aiGenerate: false, aiCredits: 0, tickets: 0 } }
+  //   ★ 键名以 `guests` 对象为准：`write` 一位管发布 + 社交写，`tickets` / `aiCredits` 是**数字**
+  //     （张数 / 额度，0 = 没有）。语义解析只在 data/guest.parseGuestCaps 一处（零依赖、构建里实跑）。
+  //   ★ 这里**原样保留** `guests` 对象（不在这里压成布尔）：形状与语义的知识只在那个解析器里。
+  guests?: Record<string, unknown>;
+  // ★ 兼容别名（线上没有；只给"曾经按这四个名字接过"的老包/老文档留一条路，别照着写新代码）
   guestPlay?: boolean;
-  /** 游客能不能生成内容（出片 / 铸卡 / AI 对话） */
   guestAi?: boolean;
-  /** 游客有没有游戏券 */
   guestTickets?: boolean;
-  /** 游客有没有 token 额度 / 钱包（充值 / 商店） */
   guestWallet?: boolean;
 }
 
@@ -234,7 +235,9 @@ export async function fetchCapabilities(): Promise<AuthCapabilities | null> {
       guestUpgrade: Array.isArray(r.guestUpgrade)
         ? (r.guestUpgrade.filter((m): m is "email" | "phone" => m === "email" || m === "phone"))
         : [],
-      // ★ 游客能力位：老服务端没有这四位 → 全是 undefined（= 不知道），由 data/guest 的本机规则兜底
+      // ★ 游客能力位：形状与语义的知识在 data/guest.parseGuestCaps（这里只原样搬 guests 对象）
+      ...(r.guests && typeof r.guests === "object" ? { guests: r.guests as Record<string, unknown> } : {}),
+      // ★ 兼容别名（线上没有这四位 → 全是 undefined，由本机规则兜底）
       ...(capBool(r.guestPlay) !== undefined ? { guestPlay: capBool(r.guestPlay) } : {}),
       ...(capBool(r.guestAi) !== undefined ? { guestAi: capBool(r.guestAi) } : {}),
       ...(capBool(r.guestTickets) !== undefined ? { guestTickets: capBool(r.guestTickets) } : {}),
@@ -338,9 +341,9 @@ export async function wechatNativeLogin(code: string): Promise<{ token: string }
 //                                     → { ok, created, token, user }；user.guest=true、user.guestExpiresAt=ISO
 //                                     created=true = 这一次**新建**了匿名账号（第一次进，或旧游客过期后重建）
 //   GET  /api/auth/capabilities       → guestEnabled / guestUpgrade:["email","phone"]
-//                                     + guestPlay / guestAi / guestTickets / guestWallet（2026-11-29 收紧）
-//   ★ 新加的这四位是**服务端的权威口径**：在线游客按它判，缺一位 = 不知道（App 按本机规则兜底，
-//     见 data/guest.guestAllows）。服务端最终字段名若与这里不同，只改本文件的解析那一处。
+//                                     + guests:{ browse, play, write, aiGenerate, aiCredits, tickets }（2026-11-29 收紧，线上已部署）
+//   ★ `guests` 是服务端的权威口径：在线游客按它判（语义在 data/guest.parseGuestCaps）；
+//     整位缺失 = 不知道 → App 按本机规则兜底。服务端字段名若再变，只改 parseGuestCaps 一处。
 //   POST /api/auth/guest/upgrade/start  body { mode, email?|phone? } → { ok, mode, cooldown }；409 ACCOUNT_TAKEN
 //   POST /api/auth/guest/upgrade/verify body { mode, email?|phone?, code, username, password, displayName? }
 //                                     → { ok, token, user }（**同一个 _id**、guest:false；tokenVersion++ 后旧 token 立即 401）

@@ -325,20 +325,25 @@
 
 | 来源 | 判据 | 落点 |
 |---|---|---|
-| 在线游客（服务端权威） | `GET /api/auth/capabilities` 的 `guestPlay` / `guestAi` / `guestTickets` / `guestWallet` | `src/api/auth.ts` 解析（缺一位 = `undefined`，**不是 false**）→ `data/guestCaps.guestCapsOf` 映射 → `data/guest.setGuestServerCaps` |
-| 离线游客 / 老服务端 / 还没问到 | 本机规则 `GUEST_ALLOWED`（只有 `browse` + `localSave`，四位全 false） | `src/data/guest.ts` |
+| 在线游客（服务端权威） | `GET /api/auth/capabilities` 的 **`guests` 对象**（2026-11-29 线上实测：`{ browse:true, play:false, write:false, aiGenerate:false, aiCredits:0, tickets:0 }`） | `src/api/auth.ts` 原样保留 `guests` → `src/data/guest.parseGuestCaps()`（**唯一的形状 / 语义解析**）→ `setGuestServerCaps` |
+| 离线游客 / 老服务端 / 还没问到 | 本机规则 `GUEST_ALLOWED`（只有 `browse` + `localSave`） | `src/data/guest.ts` |
 
-- **判据只有一处**：`data/guest.guestAllows(feature)`。服务端有能力位的那四项先问服务端，
-  其余（创意工坊 / 发布 / 社交 / 购买 / 跨设备）恒按本机规则。页面里**不许**再写
-  `user.guest && …` 之类的条件（铁律六）。
+字段语义（`parseGuestCaps` 一处读，别在别处再认一遍）：`browse` = 浏览；`play` = 游玩；`write` = 发布 + 社交写（关注 / 评论 / 点赞 / 收藏 / 弹幕）；`aiGenerate` + `aiCredits`（额度数，0 = 没有）= 生成；`tickets`（**张数**，0 = 没有）= 游戏券；`aiCredits > 0` 同时算「有额度 / 钱包」。`tickets` / `aiCredits` 是**数字**，不是布尔。
+
+★ **曾按顶层 `guestPlay / guestAi / guestTickets / guestWallet` 接过一版（线上没有这四位）——这是"名字对不上"的静默错**：在线游客会一律落进"不知道 ⇒ 本机规则"（从严、方向安全，但服务端放行 `browse` 时也会被按最严处理）。现已改成读 `guests`，那四个旧名字降级成**兼容别名**；`check-guest.mjs` 的 ③c 拿线上真实 payload 当 fixture（见下）。
+
+- **判据只有一处**：`data/guest.guestAllows(feature)`。服务端有位的那几项（browse / play / ai /
+  tickets / wallet / publish+social）先问服务端，其余（创意工坊 / 购买 / 跨设备 / 存本机）恒按本机规则。
+  页面里**不许**再写 `user.guest && …` 之类的条件（铁律六）。
 - **不落盘、换号作废**：`data/guestCaps` 只活这一场会话（同 `data/videoZone` 的理由：
   这一位决定"能不能玩 / 能不能花钱"，拿上一次会话的结论会把刚收紧的服务器当成还开着）。
 - **不知道 ≠ 允许**（与 `data/serverCaps` 那几位乐观口径相反）：猜"能玩"的代价是摆着开局键、
   点下去吃 403；猜"不能玩"的代价只是多一次升级提示。
 - **谁去问**：App 根上的 `GuestCapsProbe`（已登录 + 是游客时问一次，单飞 + 60 s 节流）；
   启动页本来就要问能力位（游客入口），那一发顺手落地，不多发第二次。
-- 构建门禁：`scripts/check-guest.mjs` 从 51 条扩到 **71 条**，新增"服务端说 true / 说 false /
-  只放行券 / 作废回本机规则"四个方向的正反例。
+- 构建门禁：`scripts/check-guest.mjs` 从 51 条扩到 **101 条**（能力矩阵 ③、两个来源 ③b、
+  **线上 payload fixture ③c 三十余条**：guests 六位读出 / 数字键 / aiGenerate+aiCredits 合取 /
+  兼容别名不覆盖真值 / 空对象回 null / 作废回本机规则）。
 
 ### 12.4 前端硬闸：请求层也不许发
 
@@ -393,8 +398,8 @@
 
 - **设备**：`emulator-5554`（本轮 5554 归我用；5556 是并行的 navbar 那位，两边互不覆盖）。
 - **包**：本分支 `assembleSideloadDebug`（`com.ideahub.branchvideo.debug`，`versionName=2.86-debug`）。
-  验收时用 `.env.production.local` 把 `VITE_API_BASE` 置空 = **离线包**（生产服务端还没部署
-  `guestPlay` 等四位，在线游客没有端到端证据；见 §12.8）。
+  验收时用 `.env.production.local` 把 `VITE_API_BASE` 置空 = **离线包**（走本机游客，验的是
+  "离线按本机规则"那一支；线上 `guests` 能力位已部署，但**在线游客仍没有端到端证据**；见 §12.8）。
   `dumpsys package com.ideahub.branchvideo.debug | grep lastUpdateTime` 实测：
   **装前 `2026-11-29 02:58:04` → 装后 `2026-11-29 03:31:45`**（首版）→ **`03:37:02`**（改两句旧文案后重出）
   → **`03:51:10`**（合完 #585 底栏收窄后的最终版）。**六张截图都取自 `03:51:10` 这一版**（即 main `f874fd44` 的代码）；
@@ -418,15 +423,18 @@
 ### 12.7 构建 / CI / PR
 
 - `npm run build`：绿（tsc + lingui extract + 47 道 check + vite build）。
-- `npm run check:all`：绿（含 `check-guest.mjs` 71 条、`check-i18n` en 缺译 0）。
+- `npm run check:all`：绿（含 `check-guest.mjs` **101 条**、`check-i18n` en 缺译 0）。
 - 新增英文文案 37 条已随 `src/locales/en.po` 提交（CI 的 `git diff --exit-code src/locales` 无差异）。
 - 分支 / PR / CI / main commit：见 §12.9「落地记录」。
 
 ### 12.8 剩余风险（尤其"前后端已经不一致"时怎么降级）
 
-1. **服务端的 `guestPlay` 等四位还没部署**：生产服务端的 capabilities 不带这四位 ⇒ App 读到
-   "不知道" ⇒ 按本机规则（不能玩 / 不能生成 / 没券没额度）。也就是说**今天收紧是靠 App 自己这一份规则**，
-   而服务端合同一上线（`guestPlay:false` 等），App 会读到并照它判 —— 两边结论一致，不需要改 App。
+1. **服务端已经部署（2026-11-29 线上实测）**：`GET https://api.ideahubs.org/api/auth/capabilities`
+   带着 `guests:{ browse:true, play:false, write:false, aiGenerate:false, aiCredits:0, tickets:0 }`。
+   App 读的是这个 `guests` 对象（`parseGuestCaps` 一处解析，构建里拿这份真实 payload 当 fixture），
+   两边结论一致；**曾经照顶层 `guestPlay` 名字接的那一版已修**（那种情况下四位都读不到 ⇒ 一律从严，
+   属于安全的错，但会让"服务端放行 browse"读不出来）。
+   ⚠ 线上若再改字段名 / 改成布尔，只改 `parseGuestCaps` 一处 + ③c 的 fixture。
 2. **降级方向永远是严的那一边**：缺位、超时、断网、老服务端 → 本机规则；只有服务端**明确说 true**
    才放开。风险因此只在"服务端想放开、App 还是老包"这一种：老包没有这道闸，界面上会出现
    "点了才被拒"（服务端 403 `GUEST_FORBIDDEN` 兜底）。**不能**反过来说成"服务端已拦，App 可以不拦"。
@@ -437,8 +445,13 @@
 4. **在线游客没有端到端证据**：本轮验收是离线包（服务端未部署），`guestPlay:true` 那一支只有
    `check-guest.mjs` 的正反例。等 server#166 + 本轮 server 四位上线后要补一次真机：游客登录 → 大厅
    → 看 🎟 格子是否按服务端口径显示。
-5. **大厅的 3D 代价**：游客也要加载大厅那一套窗景（模拟器冷启动 ~6 s）。要砍的话下一轮做
-   "游客版大厅"（不挂 3D），但那就不是主人说的"点击手机入口"那个画面了。
+5. **游客进大厅却只能看，还要等 3D（体验上说不过去）**：大厅那一套窗景 / 月亮在模拟器冷启动
+   要 ~6 s（真机更快），而游客进去只做一件事 —— 点底部手机入口去看视频。样板间是"看得见、点不动、
+   随时升级"，但**为一个不能玩的房间付 6 秒**确实不划算。两个候选方案（**本轮按主人要求不改，等定**）：
+   ① 游客态**直接落竖屏首页**（大厅入口对游客隐藏或改成"升级后可进"），首页 1~2 s 就能刷；
+   ② 游客进大厅时用**轻量背景**（纯色 / 静态窗景图，不挂 3D 场景、不加载 splat），点住"手机入口"
+   那一块仍是真实入口。倾向 ①：游客的合法动作只有浏览视频，落地即所见，升级入口在首页右上角本来就有；
+   ② 保留"看到产品形态"的价值，但要多维护一套背景。
 6. **点赞 / 收藏 / 弹幕**：App 已拦。服务端 `GUEST_FORBIDDEN` 是否覆盖这三样由服务端那一仓定，
    App 不依赖它（App 自己先拦）；服务端若没盖住，最坏情况是"界面拦了、绕过界面仍能写"，属安全余量不足、
    不是功能错误。
@@ -456,7 +469,7 @@
   `scripts/check-guest.mjs`、`src/locales/{zh,en}.po`、本文件。
   ★ 在**独立 worktree** 里提交（`app-guest-browse`），并行的 navbar 那位的
   `TabBar.tsx` / `index.css` / `Workshop*` / `CreatePerch` 改动**一个都没进这一次提交**。
-- `npm run build` / `npm run check:all`：绿（`check-guest.mjs` 71 条；`check-i18n` en 缺译 0）。
+- `npm run build` / `npm run check:all`：绿（`check-guest.mjs` **101 条**；`check-i18n` en 缺译 0）。
 - PR：[#587](https://github.com/TianbinLiu/ideahub-app/pull/587)（head `land/feat/guest-browse-only`，base main `d86a897a`）
 - CI：`build` ✅ 1m23s / `android` ✅ 1m50s（run 46258889865）
 - merge：`f874fd44`（2026-11-29 11:48:42Z，`gh pr merge --merge`）—— 合并时与 #585（底栏收窄）冲突两处，
