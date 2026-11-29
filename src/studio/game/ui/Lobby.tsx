@@ -33,7 +33,7 @@
 // ★ 历史 / 回放入口、券 / token、公开房、公开这间房开关全部保留（只是换了摆位）：
 //   公开房入口挪到右列票根下方（左列三张厚卡 + 主键已经占满高度，第四张卡在 348px 上会顶到标题）；
 //   公开这间房开关同理，是"建房那一下的一个选项"，放在右列底部仍然与「开一间房」挨着。
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useNavigate } from "react-router";
 import { type MatchSize } from "../lobby";
@@ -43,7 +43,9 @@ import { useGame } from "../store";
 import { ruleFailureText } from "../reasons";
 import { useGameTickets } from "../../../hooks/useGameTickets";
 import { useAccountVersion } from "../../../hooks/useAccount";
-import { currentUser, walletOf } from "../../../data/account";
+import { currentUser, isGuest, walletOf } from "../../../data/account";
+import { blockedForGuest } from "../../../data/guestGate";
+import { guestCapsVersion, subscribeGuestCaps } from "../../../data/guestCaps";
 import { fmtTokens } from "../../../data/economy";
 import { resetDayOf } from "../../../data/gameTicketRules";
 import { serverGameHistory } from "../../../data/serverCaps";
@@ -69,6 +71,7 @@ import RoomScreen from "./RoomScreen";
 import PublicRooms from "./PublicRooms";
 import MatchLobbyB, { type LobbyPick } from "./MatchLobbyB";
 import LobbyPortals from "./LobbyPortals";
+import { LOBBY_HOME } from "./lobbyEntryReturn";
 import SearchingC from "./SearchingC";
 import DealingB from "./DealingB";
 import { moonScreenRect } from "./moonAlign";
@@ -116,6 +119,14 @@ export default function Lobby() {
   const publicRoomsCap = usePublicRoomsCap();
   // 对局开着的时候大厅不出现（结束对局那一下会重新开它，见 StudioPage 的顶栏）
   const inGame = useGame((s) => s.state !== null);
+  /**
+   * 游客（2026-11-29，主人收紧权限）：大厅这一屏对游客是**只读的样板间** ——
+   * 玩法入口全部拦住并给升级入口，只有底部那颗「视频流」（手机入口）放行。
+   * ★ 判据只有 data/account.isGuest()；挡不挡只问 data/guest.guestAllows（在线以服务端四位为准）。
+   * ★ 订阅 guestCaps 的版本：服务端那四位到手的那一拍，券 / 额度格子与"是不是能玩"要跟着翻。
+   */
+  useSyncExternalStore(subscribeGuestCaps, guestCapsVersion, () => 0);
+  const guest = isGuest();
   // 开局失败时的原因由对局 store 记着（rules 的失败原因，说人话在 reasons 一处）
   const gameRejection = useGame((s) => s.rejection);
   const [startFailed, setStartFailed] = useState(false);
@@ -129,7 +140,7 @@ export default function Lobby() {
    * ★ 与 `if (!open || inGame) return null` 那条早退的关系：hook 排在它前面（check-hook-order），
    *   关着大厅时靠 enabled 为假兜住。
    */
-  useAutoGuide("lobby", open && !inGame && screen === "home");
+  useAutoGuide("lobby", open && !inGame && screen === "home" && !guest);
 
   /**
    * 首屏选中的模式（默认 4 人）。
@@ -326,7 +337,15 @@ export default function Lobby() {
   const [, setHistoryTick] = useState(0);
   useEffect(() => subscribeHistoryCache(() => setHistoryTick((n) => n + 1)), []);
 
-  /** 顶栏货币条：券（能力位 + 余额都到位才摆）与 token 余额（钱包快照有才摆）。 */
+  /**
+   * 顶栏货币条：券（能力位 + 余额都到位才摆）与 token 余额（钱包快照有才摆）。
+   *
+   * ★★ 2026-11-29（主人收紧游客权限：「游客不可游玩、不给券和 AI 额度」）：
+   *   游客这两种读数**一格数字都不画**，改成上锁的格（🔒）：
+   *   · 不给数字 —— 游客没有券、没有 token 额度（服务端也不发），画出 0 或旧数都是在许诺不存在的东西；
+   *   · 但**仍然摆着格**，点它弹那张统一的升级卡（主人要的是"点它们给出升级后可用提示"）。
+   *   判据只有 data/guest.guestAllows("tickets" / "wallet") 一处（在线游客以服务端为准，见 data/guestCaps）。
+   */
   const ticket = useGameTickets();
   useAccountVersion(); // 钱包镜像变化时重渲（钱包不是 zustand，靠账号版本号订阅）
   const wallet = walletOf();
@@ -338,6 +357,9 @@ export default function Lobby() {
   const ticketResetDay = resetDayOf(ticket.tickets?.nextResetAt ?? "");
   /** 钱包页是全仓唯一一处（components/UpgradeLink 的 UPGRADE_HREF）；别在这儿手拼 /me?wallet=1 */
   const openWallet = () => navigate(UPGRADE_HREF);
+  /** 游客的升级入口（大厅顶栏那颗实心键） */
+  const goGuestUpgrade = () =>
+    navigate(`/start?upgrade=1&next=${encodeURIComponent(LOBBY_HOME)}`);
 
   /**
    * 「最近一局回放」入口（2026-11-24）：联机那一路的房号来自本机记录，本机单机局读 localHistory。
@@ -387,7 +409,11 @@ export default function Lobby() {
     beginDealingRef.current(size);
   };
 
-  const join = () => useLobby.getState().joinByCode();
+  /** 凭码加入：游客同样先拦（房间是"游玩"的一部分，见文件头的游客段） */
+  const join = () => {
+    if (blockedForGuest("play")) return;
+    useLobby.getState().joinByCode();
+  };
 
   /** 黄铜主键的文案跟着选中卡变（B 案：读作「落座 · …」）。 */
   const primaryLabel =
@@ -417,6 +443,9 @@ export default function Lobby() {
    */
   const startPicked = () => {
     if (busy || flying || dealingRef.current) return;
+    // ★ 游客（2026-11-29 收紧）：开局 / 匹配 / 建房一律先拦 —— 弹升级卡，一局不发出去
+    //   （穿窗转场、队列、服务端建房全在这一句之后）
+    if (blockedForGuest("play")) return;
     if (pick === "room") {
       useLobby.getState().chooseRoom();
       return;
@@ -595,6 +624,13 @@ export default function Lobby() {
               >
                 <Trans>对局大厅</Trans>
               </h1>
+              {/* 游客（2026-11-29 收紧）：这一句是这一屏的"为什么点不动"——主人原话的落点
+                  （游客只能点手机入口去浏览视频），写字不如说清那一句。 */}
+              {bChrome && guest && (
+                <p data-guest-lobby-note className="mt-1 text-[10px] leading-snug text-[#cdbf9f]/85">
+                  <Trans>游客只能浏览视频：开局、商店、券与 AI 都要正式账号。</Trans>
+                </p>
+              )}
               {!bChrome && (
                 <p className="text-[10px] leading-snug text-slate-400">
                   <Trans>先选一种开局方式，再点下面那颗键开始；点卡片只选中，不会直接开局。</Trans>
@@ -602,43 +638,78 @@ export default function Lobby() {
               )}
             </div>
             <div className="flex flex-none items-center gap-1">
-              {/* 联机状态（B 案：右上角一颗绿点 + 一句；房间 / 公开房不在这里，底栏有完整句子） */}
-              {bChrome && (
+              {/* 联机状态（B 案：右上角一颗绿点 + 一句；房间 / 公开房不在这里，底栏有完整句子）
+                  ★ 游客不摆：这一格说的是"匹配等真人"，而游客连匹配都进不去 */}
+              {bChrome && !guest && (
                 <span className="lobby-online mr-1 hidden sm:inline-flex" title={onlineLabel}>
                   <i aria-hidden className={serverOnline === true ? "is-ok" : serverOnline === false ? "is-off" : ""} />
                   <span className="truncate">{onlineLabel}</span>
                 </span>
               )}
-              {/* 🎟 券：这台服务器没有游戏券时一格都不摆（与对局内 BagBar 同一条口径）。 */}
-              {showTickets && (
+              {/* 🎟 券：这台服务器没有游戏券时一格都不摆（与对局内 BagBar 同一条口径）。
+                  ★★ 游客（2026-11-29 主人："不给券和 AI 额度"）：**不画数字**，画一把锁 ——
+                    点它弹升级卡（"升级后可用"）。判据 guestAllows("tickets") 一处。 */}
+              {guest ? (
                 <button
                   type="button"
-                  onClick={openWallet}
-                  title={t`游戏券：每月 ${ticketLimit} 张，出片扣 ${ticketPerGen} 张、不扣 token（${ticketResetDay} 号刷新）；点开钱包`}
-                  className="lobby-chip-hit flex h-11 items-center px-0.5"
+                  data-guest-locked="tickets"
+                  onClick={() => blockedForGuest("tickets")}
+                  title={t`游戏券要正式账号：游客不发放游戏券（点一下看怎么升级）`}
+                  className="lobby-chip-hit flex h-11 items-center px-0.5 opacity-70"
                 >
                   <span className="lobby-chip">
-                    <span aria-hidden>🎟</span>
-                    <span className="tabular-nums">{ticketLeft}</span>
+                    <span aria-hidden>🔒</span>
+                    <Trans>券</Trans>
                   </span>
                 </button>
+              ) : (
+                showTickets && (
+                  <button
+                    type="button"
+                    onClick={openWallet}
+                    title={t`游戏券：每月 ${ticketLimit} 张，出片扣 ${ticketPerGen} 张、不扣 token（${ticketResetDay} 号刷新）；点开钱包`}
+                    className="lobby-chip-hit flex h-11 items-center px-0.5"
+                  >
+                    <span className="lobby-chip">
+                      <span aria-hidden>🎟</span>
+                      <span className="tabular-nums">{ticketLeft}</span>
+                    </span>
+                  </button>
+                )
               )}
-              {/* ⚡ token 余额：钱包镜像还没到（未登录 / 远端请求没回来）时不摆一个空数 */}
-              {tokens !== null && (
+              {/* ⚡ token 余额：钱包镜像还没到（未登录 / 远端请求没回来）时不摆一个空数。
+                  ★★ 游客同券那一条：没有额度，画锁不画数（点它弹升级卡）。 */}
+              {guest ? (
                 <button
                   type="button"
-                  onClick={openWallet}
-                  title={t`token 余额：出片 / 对话要花它；点开钱包`}
-                  className="lobby-chip-hit flex h-11 items-center px-0.5"
+                  data-guest-locked="wallet"
+                  onClick={() => blockedForGuest("wallet")}
+                  title={t`token 额度与钱包要正式账号：游客没有余额，也充不了值（点一下看怎么升级）`}
+                  className="lobby-chip-hit flex h-11 items-center px-0.5 opacity-70"
                 >
                   <span className="lobby-chip">
-                    <span aria-hidden>⚡</span>
-                    <span className="tabular-nums">{fmtTokens(tokens)}</span>
+                    <span aria-hidden>🔒</span>
+                    <Trans>额度</Trans>
                   </span>
                 </button>
+              ) : (
+                tokens !== null && (
+                  <button
+                    type="button"
+                    onClick={openWallet}
+                    title={t`token 余额：出片 / 对话要花它；点开钱包`}
+                    className="lobby-chip-hit flex h-11 items-center px-0.5"
+                  >
+                    <span className="lobby-chip">
+                      <span aria-hidden>⚡</span>
+                      <span className="tabular-nums">{fmtTokens(tokens)}</span>
+                    </span>
+                  </button>
+                )
               )}
-              {/* 📼 最近一局回放：联机局看服务端那间房（有历史端点才摆）、本机局看本机存下来的那一份 */}
-              {showReplay && (
+              {/* 📼 最近一局回放：联机局看服务端那间房（有历史端点才摆）、本机局看本机存下来的那一份
+                  ★ 游客没有"最近一局"（玩不了），格子不摆 */}
+              {showReplay && !guest && (
                 <button
                   type="button"
                   onClick={() => useHistory.getState().openFor({ code: replayCode, myUserId: accountId, latest: replayCode === null })}
@@ -651,11 +722,29 @@ export default function Lobby() {
                   </span>
                 </button>
               )}
-              {/* ? 玩法说明：把这一屏的引导再放一遍。★ 与局内那份 `ingame` 各一颗。 */}
-              <HelpButton tour="lobby" className="flex-none" circleClassName="border-white/25" />
+              {/* 游客的升级入口（主人：大厅和首页都要有明显的「升级为正式账号」）。
+                  ★ 放在顶栏这一排：与"点不动的东西"同一行，一眼看出出路在哪。 */}
+              {guest && (
+                <button
+                  type="button"
+                  data-guest-upgrade="lobby"
+                  onClick={goGuestUpgrade}
+                  className="flex h-11 flex-none items-center rounded-full bg-[#d8b26a] px-3 text-[11px] font-bold text-[#1a1206] shadow-[0_4px_14px_rgba(216,178,106,0.25)] active:opacity-70"
+                >
+                  <Trans>升级为正式账号</Trans>
+                </button>
+              )}
+              {/* ? 玩法说明：把这一屏的引导再放一遍。★ 与局内那份 `ingame` 各一颗。
+                  ★ 游客不看这份（它讲的是"选模式→主键→凭码加入"，游客一个都点不动） */}
+              {!guest && <HelpButton tour="lobby" className="flex-none" circleClassName="border-white/25" />}
               <button
                 type="button"
-                onClick={() => useLobby.getState().closeLobby()}
+                onClick={() => {
+                  // ★ 游客（2026-11-29 收紧）：返回工坊 = 进 3D 桌面（铸卡 / 出片的地方面对面），
+                  //   游客一律先拦 —— 大厅就是游客在 /studio 里唯一能看的房间（手机入口在大厅底部）。
+                  if (blockedForGuest("workshop")) return;
+                  useLobby.getState().closeLobby();
+                }}
                 // ★ 命中区 44×44 CSS px：`h-11` 撑高，左右留 12px 内边距 ⇒ 真实热区 ≥44。
                 className="h-11 flex-none rounded-full bg-panel/85 px-3 text-[11px] font-semibold text-slate-200 backdrop-blur"
               >
@@ -675,14 +764,22 @@ export default function Lobby() {
                 busy={busy}
                 flying={flying}
                 publicRoomsCap={publicRoomsCap}
-                onOpenPublicRooms={() => useLobby.getState().openPublicRooms()}
+                onOpenPublicRooms={() => {
+                  // 游客：公开房 = 房间列表 → 加入 / 观战，都是"游玩"，先拦
+                  if (blockedForGuest("play")) return;
+                  useLobby.getState().openPublicRooms();
+                }}
                 showPublicToggle={pick === "room" && publicRoomsCap}
                 publicRoomOn={publicRoomOn}
-                onTogglePublic={() => useLobby.getState().togglePublicRoom()}
+                onTogglePublic={() => {
+                  if (blockedForGuest("play")) return;
+                  useLobby.getState().togglePublicRoom();
+                }}
                 joinCode={joinCode}
                 onJoinCode={(code) => useLobby.getState().setJoinCode(code)}
                 onJoin={join}
                 windowVisible={windowVisible}
+                guest={guest}
               />
             )}
 

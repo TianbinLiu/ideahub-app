@@ -228,7 +228,7 @@ export default function PublishPage() {
           <div className="text-4xl" aria-hidden>🔒</div>
           <h2 className="text-base font-bold text-slate-100"><Trans>发布作品要正式账号</Trans></h2>
           <p className="text-xs leading-relaxed text-slate-400">
-            <Trans>游客能玩大厅与对局、把草稿和卡片存本机。绑定邮箱或手机号之后，就能把作品发出去、让别人看到。</Trans>
+            <Trans>游客只能浏览视频、把草稿存本机。绑定邮箱或手机号之后，就能把作品发出去、让别人看到。</Trans>
           </p>
           <button
             onClick={() => navigate(`/start?upgrade=1&next=${encodeURIComponent("/studio")}`)}
@@ -236,8 +236,8 @@ export default function PublishPage() {
           >
             <Trans>升级为正式账号</Trans>
           </button>
-          <button onClick={() => navigate("/studio?lobby=1")} className="py-1 text-xs text-slate-400">
-            <Trans>先回大厅玩</Trans>
+          <button onClick={() => navigate("/")} className="py-1 text-xs text-slate-400">
+            <Trans>先去看视频</Trans>
           </button>
         </main>
       </div>

@@ -64,6 +64,7 @@ import {
   subscribeDanmaku,
 } from "../data/danmaku";
 import { markNotificationRead } from "../data/notifications";
+import { blockedForGuest } from "../data/guestGate";
 import { showToast } from "../data/toast";
 import { downloadSupport, planDownload } from "../data/videoDownload";
 import { useAccountVersion, useAuthState, useCurrentUser } from "../hooks/useAccount";
@@ -343,6 +344,8 @@ export default function VideoPage() {
 
   function toggleLike() {
     if (!video) return;
+    // 游客（2026-11-29 收紧）：点赞是写操作，按下之前就拦（与服务端 403 同一件事，只是先说）
+    if (blockedForGuest("social", "like")) return;
     const on = !liked;
     setLiked(on);
     setLikes(setLike(video.id, on));
@@ -355,6 +358,7 @@ export default function VideoPage() {
       navigate(`/login?next=/video/${video.id}`);
       return;
     }
+    if (blockedForGuest("social", "follow")) return;
     setFollowErr("");
     setFollowBusy(true);
     const on = !isFollowing(video.author);
@@ -373,6 +377,8 @@ export default function VideoPage() {
       navigate(`/login?next=/video/${video.id}`);
       return;
     }
+    // 游客（2026-11-29 收紧）：收藏是写操作
+    if (blockedForGuest("social", "collect")) return;
     setSaveErr("");
     const on = !saved;
     setSaved(on);
@@ -391,6 +397,8 @@ export default function VideoPage() {
       navigate(`/login?next=/video/${video.id}`);
       return;
     }
+    // 游客（2026-11-29 收紧）：发弹幕是写操作
+    if (blockedForGuest("social", "danmaku")) return;
     setDmOpen(true);
   }
 

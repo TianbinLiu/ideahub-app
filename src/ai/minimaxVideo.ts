@@ -18,6 +18,7 @@ import { t } from "@lingui/core/macro";
 import { API_BASE } from "../api/client";
 import { getToken, withAppVersion } from "../api/client";
 import { gameTicketHeaders } from "../data/gameTicketRules";
+import { guestBlocksAi } from "../data/guestGate";
 import {
   ArkBadReply,
   ArkHttpError,
@@ -351,6 +352,9 @@ export async function minimaxV2Video(o: {
    */
   payWithTicket?: boolean;
 }): Promise<string> {
+  // 游客硬闸（2026-11-29，主人收紧权限）：与 arkClient.guestStop 同一件事 ——
+  // 出片请求一个都不许发出去（判据只有 data/guest.guestAllows("ai")，服务端还有第三道）
+  if (guestBlocksAi()) throw new Error(t`游客不能生成内容：升级为正式账号后才能出片。`);
   const prog = (ev: ArkProgress) => o.onProgress?.(ev);
   const url = `${BASE}/v2/video`;
   const body = {
@@ -464,6 +468,8 @@ export async function minimaxVideo(o: {
    */
   payWithTicket?: boolean;
 }): Promise<string> {
+  // 游客硬闸（同 minimaxV2Video 那一发）
+  if (guestBlocksAi()) throw new Error(t`游客不能生成内容：升级为正式账号后才能出片。`);
   // 「任务创建中」那一步由 real.composeSegments 在调用之前就报了，这里不再重复报一遍
   //（改之前这里多报的那条在日志里显示成「真人档 · 真人档任务创建中…」）
   const prog = (ev: ArkProgress) => o.onProgress?.(ev);

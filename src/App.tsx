@@ -80,6 +80,8 @@ import { initOauthDeepLink, onOauthResult } from "./utils/oauth";
 import { loginFailPath, loginNextOf, oauthReturnOnStart } from "./data/oauthState";
 import BootScreen from "./components/BootScreen";
 import GuestGateHost from "./components/auth/GuestGateHost";
+import RequireFullAccount from "./components/auth/RequireFullAccount";
+import { refreshGuestCaps, resetGuestCaps } from "./data/guestCaps";
 import { isGameBoot } from "./data/bootEntry";
 
 /**
@@ -279,6 +281,46 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+/**
+ * 游客能力位探针（2026-11-29，主人收紧游客权限）。
+ *
+ * ★★ 为什么挂在 App 根而不是启动页：冷启动可能直接落在任何一页（深链、分享链接、底栏 Tab、
+ *   启动入口关掉时的 `/`），`/start` 不一定被走到；而"游客能不能玩 / 能不能生成"必须在
+ *   第一屏就有结论。这里在"已登录 + 是游客"时问一次 GET /api/auth/capabilities
+ *   （data/guestCaps 单飞 + 节流），把 guestPlay / guestAi / guestTickets / guestWallet
+ *   落进规则层（data/guest.guestAllows 一处判）。
+ * ★ 退出登录 / 换账号当场作废：不拿上一个人的服务器结论决定这个人能做什么。
+ * ★ 正式账号不占这次请求：它们的能力不看游客那四位（isGuest 为假时一次都不发）。
+ */
+function GuestCapsProbe() {
+  const auth = useAuthState();
+  const user = useCurrentUser();
+  const guest = user?.guest === true;
+  useEffect(() => {
+    if (auth !== "in") {
+      resetGuestCaps();
+      return;
+    }
+    if (guest) void refreshGuestCaps();
+  }, [auth, guest]);
+  return null;
+}
+
+/**
+ * 「正式账号才成立」的页面（生成 / 售卖 / 编辑 / AI 服务）：没登录先登录 → 游客整页说明 → 真页。
+ * ★ 2026-11-29 主人收紧游客权限后新加：这些页面游客能直达（底栏 ➕ / 深链 / 分享链接），
+ *   而它们的第一个动作必然 403（服务端 GUEST_FORBIDDEN），所以在**路由这一层**就换成说明页。
+ * ★ 创意工坊与它的「我的仓库」不套 RequireAuth（不登录也能逛），但游客同样被拦：
+ *   那一页今天是"造内容 / 买东西"的地方（主人点名"游客不能进商店"）。
+ */
+function fullOnly(el: React.ReactNode) {
+  return (
+    <RequireAuth>
+      <RequireFullAccount>{el}</RequireFullAccount>
+    </RequireAuth>
+  );
+}
+
 export default function App() {
   // ★ 多语言：根组件订阅当前语言。切换语言时它重渲、并在渲染里重建整棵子树的元素 —— 整棵树自顶向下重渲
   //   （不重挂：状态与在途 Promise 都保留）。不订阅的话，只有自己调了 useLingui / <Trans> 的组件跟着换，
@@ -322,6 +364,9 @@ export default function App() {
       <OrientationGuard />
       <UpdateGate />
       <PlayPurchaseSweep />
+      {/* 游客能力位（guestPlay / guestAi / guestTickets / guestWallet）：已登录且是游客时问一次服务端，
+          结论落进 data/guest 的规则层。2026-11-29 主人收紧游客权限（见 data/guest 头部的 ★★） */}
+      <GuestCapsProbe />
       <TermsGate />
       {/* 本机数据库被系统判为损坏、清空重建过：开机如实说一次（data/db 的 noteDataLoss ★★） */}
       <DataLossNotice />
@@ -356,9 +401,11 @@ export default function App() {
           创作者主页（/user/:id、/u/:author，以下两条与 /me 同一个 ProfilePage）也跟着撤：
           它本质是「翻别人的我的页」，底栏留两格只会让人以为还能切回工坊/我的。
           ★ 这几页仍然**不做硬登录墙**：未登录时页面自己显示软提示（与底栏还在时一致），
-            硬弹到登录页会让大厅的一个入口变成「点进去就出不来」。 */}
-      <Route path="/workshop" element={<WorkshopPage />} />
-      <Route path="/workshop/mine" element={<WorkshopMinePage />} />
+            硬弹到登录页会让大厅的一个入口变成「点进去就出不来」。
+          ★ 2026-11-29（收紧游客权限）：创意工坊今天是「造内容 / 逛市场」的地方，
+            游客整页换成说明（主人点名"游客不能进商店"）；未登录的访问照旧能逛。 */}
+      <Route path="/workshop" element={<RequireFullAccount><WorkshopPage /></RequireFullAccount>} />
+      <Route path="/workshop/mine" element={<RequireFullAccount><WorkshopMinePage /></RequireFullAccount>} />
       <Route path="/me" element={<ProfilePage />} />
       {/* 创作者主页（首页点头像进的就是它）。与 /me 同一个组件——是不是我自己由组件判断。
           ★★ 两条路由指向同一个组件，**身份以 id 那条为准**：
@@ -426,25 +473,23 @@ export default function App() {
             不拦的话直接输 hash 进来会走到最后一步才发现"卡没了"。 */}
       <Route
         path="/custom-card"
-        element={
-          <RequireAuth>
-            <CustomCardPage />
-          </RequireAuth>
-        }
+        element={fullOnly(<CustomCardPage />)}
       />
       {/* 草稿箱整页（2026-08-29）。不设登录墙：草稿是这台设备的 IndexedDB，与账号无关 */}
       <Route path="/drafts" element={<DraftsPage />} />
       <Route path="/deck/:id" element={<DeckDetailPage />} />
       <Route path="/template/:id" element={<TemplateDetailPage />} />
       <Route path="/templates" element={<TemplateMarketPage />} />
+      {/* ★ 2026-11-29（收紧游客权限）：/create 这一屏三扇门全都是"生成内容"，
+          游客进来整页换成说明（判据 data/guest.guestAllows，页面见 components/auth/GuestDenied）。 */}
       <Route
         path="/create"
-        element={
-          <RequireAuth>
-            <CreatePage />
-          </RequireAuth>
-        }
+        element={fullOnly(<CreatePage />)}
       />
+      {/* ★ 大厅（/studio）**不**套 RequireFullAccount：游客的落点就是这一屏
+          （主人原话「游客只能点击手机入口去浏览视频」里那个手机入口就在大厅底部）。
+          玩法入口全部禁用 + 升级入口由大厅自己画（studio/game/ui/Lobby），
+          3D 工坊那一层对游客进不去（「✕ 返回工坊」被闸住）。 */}
       <Route
         path="/studio"
         element={
@@ -456,36 +501,20 @@ export default function App() {
       {/* 简约模式：一步一屏的向导（2026-08-23 从 /flow 独立出来） */}
       <Route
         path="/simple"
-        element={
-          <RequireAuth>
-            <SimpleModePage />
-          </RequireAuth>
-        }
+        element={fullOnly(<SimpleModePage />)}
       />
       {/* 快速模式：从一句想法到成片的流水线向导（2026-11-16，docs/quick-mode-design.md） */}
       <Route
         path="/quick"
-        element={
-          <RequireAuth>
-            <QuickModePage />
-          </RequireAuth>
-        }
+        element={fullOnly(<QuickModePage />)}
       />
       <Route
         path="/flow"
-        element={
-          <RequireAuth>
-            <FlowPage />
-          </RequireAuth>
-        }
+        element={fullOnly(<FlowPage />)}
       />
       <Route
         path="/cut"
-        element={
-          <RequireAuth>
-            <CutPage />
-          </RequireAuth>
-        }
+        element={fullOnly(<CutPage />)}
       />
       {/* 视频编辑页（白模 V2）：一个页面两种模式——作者的「选段 + 裁掉水印」与
           套用者的「给人偶挂卡」。全屏推入页，不进 TabLayout（与 /cut 同形态）。
@@ -496,11 +525,7 @@ export default function App() {
             不拦的话直接输 hash 进来会看到一个"我的卡都没了"的空列表）。 */}
       <Route
         path="/video-editor"
-        element={
-          <RequireAuth>
-            <VideoEditorPage />
-          </RequireAuth>
-        }
+        element={fullOnly(<VideoEditorPage />)}
       />
       <Route
         path="/publish"
@@ -512,72 +537,45 @@ export default function App() {
       />
       <Route
         path="/edit/:id"
-        element={
-          <RequireAuth>
-            <EditPage />
-          </RequireAuth>
-        }
+        element={fullOnly(<EditPage />)}
       />
       {/* AI 客服（看板娘数字人 + 转人工工单）：全屏推入页，入口在个人页顶栏耳机图标与设置页。
           服务端 /api/support/chat 本身就要求登录，这里套 RequireAuth 让未登录的人先去登录再回来。 */}
       <Route
         path="/support"
-        element={
-          <RequireAuth>
-            <SupportPage />
-          </RequireAuth>
-        }
+        element={fullOnly(<SupportPage />)}
       />
       {/* 数字人的形象 / 人格市场：入口在客服页顶栏那一列小键（与设置页）。设置接口 /api/companion/settings 要登录 */}
       <Route
         path="/support/models"
-        element={
-          <RequireAuth>
-            <SupportModelsPage />
-          </RequireAuth>
-        }
+        element={fullOnly(<SupportModelsPage />)}
       />
       <Route
         path="/support/personas"
-        element={
-          <RequireAuth>
-            <SupportPersonasPage />
-          </RequireAuth>
-        }
+        element={fullOnly(<SupportPersonasPage />)}
       />
       {/* 创作中心（2026-09-07）：三扇门 + 两个向导。入口在客服页顶栏那一列小键的第四颗与设置页。
           三条都要登录 —— 建模型 / 建人格 / 列「我的作品」在服务端全是 requireAuth，
           不套 RequireAuth 的话未登录的人会走到向导最后一步才吃 401，前面填的全白填。 */}
       <Route
         path="/support/create"
-        element={
-          <RequireAuth>
-            <SupportCreatePage />
-          </RequireAuth>
-        }
+        element={fullOnly(<SupportCreatePage />)}
       />
       <Route
         path="/support/models/new"
-        element={
-          <RequireAuth>
-            <SupportModelNewPage />
-          </RequireAuth>
-        }
+        element={fullOnly(<SupportModelNewPage />)}
       />
       <Route
         path="/support/personas/new"
-        element={
-          <RequireAuth>
-            <SupportPersonaNewPage />
-          </RequireAuth>
-        }
+        element={fullOnly(<SupportPersonaNewPage />)}
       />
       {/* 启梦老师（2026-09-29 M4，tutor 仓 docs/06 §6）：课程列表 / 在 App 里上课 / 用 md·txt 建课。三条都套 RequireAuth
           （服务端 /api/tutor 全线 requireAuth；判据是 RequireAuth 里的 authState 三态，不是 !user —— CLAUDE.md 坑表）。
           离线模式（API_BASE 为空）里页面进门就整句说「需要联网」，教学记录是服务端真相、不进 IndexedDB */}
-      <Route path="/tutor" element={<RequireAuth><TutorHomePage /></RequireAuth>} />
-      <Route path="/tutor/new" element={<RequireAuth><TutorNewPage /></RequireAuth>} />
-      <Route path="/tutor/run/:id" element={<RequireAuth><TutorRunPage /></RequireAuth>} />
+      {/* ★ 2026-11-29：上课要花 token、建课是生成内容 —— 游客整页换成说明，一次请求都不发。 */}
+      <Route path="/tutor" element={fullOnly(<TutorHomePage />)} />
+      <Route path="/tutor/new" element={fullOnly(<TutorNewPage />)} />
+      <Route path="/tutor/run/:id" element={fullOnly(<TutorRunPage />)} />
       <Route path="*" element={<Navigate to={isGameBoot() ? "/start" : "/"} replace />} />
       </Routes>
       </ErrorBoundary>

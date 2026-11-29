@@ -45,6 +45,12 @@ export interface MatchLobbyBProps {
   onJoin: () => void;
   /** 3D 的窗与月亮在不在屏上（不在 = 老场景 / 取消过穿窗）：只在屏上才画「明 月 窗」铜牌 */
   windowVisible: boolean;
+  /**
+   * 游客（2026-11-29，主人收紧权限）：这一屏对游客是「只读的样板间」——
+   * 模式卡仍然能点（只改选中态，不发任何请求），但黄铜主键与「加入房间」都带上锁，
+   * 点下去由 Lobby 那一层弹升级卡。判据只有 Lobby 传进来的这一个布尔。
+   */
+  guest: boolean;
 }
 
 export default function MatchLobbyB({
@@ -63,6 +69,7 @@ export default function MatchLobbyB({
   onJoinCode,
   onJoin,
   windowVisible,
+  guest,
 }: MatchLobbyBProps) {
   const { t } = useLingui();
   const { ref: moonRef, rect: moon } = useMoonRect<HTMLDivElement>();
@@ -133,23 +140,35 @@ export default function MatchLobbyB({
           })}
         </div>
 
-        {/* 主机：黄铜厚牌。★ 点它仍然 await beginFlyThrough()（接线在 Lobby.startPicked，没动） */}
+        {/* 主机：黄铜厚牌。★ 点它仍然 await beginFlyThrough()（接线在 Lobby.startPicked，没动）
+            ★ 游客（2026-11-29 收紧）：**不 disabled** —— 要让它点得动，弹出那张升级卡
+              （disabled 的键点不出任何解释，看起来像坏了）。视觉上降一档 + 前置一把锁。 */}
         <div className="mt-1.5">
           <button
             type="button"
             data-guide="lobby-start"
+            data-guest-locked={guest ? "play" : undefined}
             onClick={onStart}
             disabled={busy || flying}
             aria-keyshortcuts="Enter"
-            className="lobby-brass-cta flex h-12 w-full items-center justify-between px-3 disabled:opacity-50"
+            className={`lobby-brass-cta flex h-12 w-full items-center justify-between px-3 disabled:opacity-50 ${
+              guest ? "opacity-70" : ""
+            }`}
           >
-            <span className="truncate">{busy ? <Trans>正在连接房间服务…</Trans> : primaryLabel}</span>
+            <span className="truncate">
+              {guest && <span aria-hidden className="mr-1">🔒</span>}
+              {busy ? <Trans>正在连接房间服务…</Trans> : primaryLabel}
+            </span>
             <span aria-hidden className="lobby-brass-go">
               →
             </span>
           </button>
           <p className="lobby-note mt-1">
-            <Trans>点卡片只选中；这一下才真的发牌（键盘 Enter 也行）。</Trans>
+            {guest ? (
+              <Trans>游客不能开局：这一下要正式账号（点它看怎么升级）。</Trans>
+            ) : (
+              <Trans>点卡片只选中；这一下才真的发牌（键盘 Enter 也行）。</Trans>
+            )}
           </p>
         </div>
       </div>
@@ -199,26 +218,36 @@ export default function MatchLobbyB({
           </label>
           <button
             type="submit"
+            data-guest-locked={guest ? "play" : undefined}
             disabled={busy || joinCode.length !== 6}
-            className="lobby-ticket-join mt-2 flex h-11 w-full items-center justify-center gap-1.5 disabled:opacity-40"
+            className={`lobby-ticket-join mt-2 flex h-11 w-full items-center justify-center gap-1.5 disabled:opacity-40 ${
+              guest ? "opacity-70" : ""
+            }`}
           >
+            {guest && <span aria-hidden>🔒</span>}
             <Trans>加入房间</Trans>
             <span aria-hidden>→</span>
           </button>
           <p className="lobby-note mt-1.5 text-center">
-            <Trans>房间码念给朋友 · 6 位字母数字</Trans>
+            {guest ? (
+              <Trans>游客不能进房间：凭码加入要正式账号。</Trans>
+            ) : (
+              <Trans>房间码念给朋友 · 6 位字母数字</Trans>
+            )}
           </p>
         </form>
 
-        {/* 公开房入口：有公开房列表才摆（与原来第四张卡同一判据，只是换到右列票根下方） */}
+        {/* 公开房入口：有公开房列表才摆（与原来第四张卡同一判据，只是换到右列票根下方）
+            ★ 游客照样摆着、点它弹升级卡（与主键同一条：要能点出一个解释，而不是消失） */}
         {publicRoomsCap && (
           <button
             type="button"
+            data-guest-locked={guest ? "play" : undefined}
             onClick={onOpenPublicRooms}
-            className="lobby-ghost-btn flex h-11 w-full items-center gap-2 px-2.5 text-left"
+            className={`lobby-ghost-btn flex h-11 w-full items-center gap-2 px-2.5 text-left ${guest ? "opacity-70" : ""}`}
           >
             <span aria-hidden className="lobby-seal is-small">
-              🏠
+              {guest ? "🔒" : "🏠"}
             </span>
             <span className="min-w-0 flex-1">
               <b className="block truncate">

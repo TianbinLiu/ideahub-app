@@ -141,28 +141,102 @@ export function clearGuestKey(): void {
 
 // ── 游客能力矩阵（★ 唯一判据）────────────────────────────────────────
 /**
- * 游客能做的事只有两件：**玩**（大厅 / 对局 / 浏览 / AI）与**存本机**（草稿、卡片、剪辑稿）。
- * 发作品、社交写操作（关注 / 评论 / 私信）、购买 / 充值、跨设备同步 —— 都要正式账号。
- * ★ 产品口径（2026-11-29 主人拍板）：游客不是"临时试用"，是"先玩起来"。
+ * 游客能做的事只有两件（2026-11-29 主人收紧后的口径，**本轮改的就是这一条**）：
+ *   · **浏览视频**（`browse`：视频流 / 分区 / 作品详情 / 评论只读 / 搜索）；
+ *   · **存本机**（`localSave`：草稿、卡片、剪辑稿）。
+ * 游玩（开局 / 匹配 / 房间 / 对局内商店）、生成内容、游戏券、token 额度与钱包、
+ * 创意工坊、发布、社交写（关注 / 评论 / 私信 / 点赞 / 收藏 / 弹幕）、购买充值、跨设备 —— 全要正式账号。
+ * ★ 主人原话：「游客不可游玩、不给券和 AI 额度，游客只能点击手机入口去浏览视频。」
  *   所以这里挡掉的每一项都必须在界面上给出**明确的升级入口**（components/auth/GuestGateHost），
- *   不许出现"点了必 401 / 必 403"的按钮。
- * ★ 服务的门在服务端（requireFullAccount，另一仓并行开发）；这里只决定**看不看得见 / 点不点得动**。
+ *   不许出现"点了必 401 / 必 403"的按钮；而视频流 / 分区 / 详情 / 评论只读 / 搜索必须照常能用。
+ * ★★ **两个来源，一处判据（本轮新增，铁律六）**：
+ *   ① 在线游客以服务端为准 —— `GET /api/auth/capabilities` 的
+ *      `guestPlay / guestAi / guestTickets / guestWallet`（服务端另一仓在加，缺省都是 false）；
+ *      读到哪一位就按哪位，读到的值经 setGuestServerCaps() 落到本模块（data/guestCaps 负责去问）。
+ *   ② 离线游客 / 老服务端 / 还没问到 —— 按本机规则 `GUEST_ALLOWED`（四项全 false）。
+ *   ★ **不知道 ≠ 允许**：猜"能玩"的代价是界面上摆着开局键、点下去吃 403；猜"不能玩"的代价
+ *     只是多一次升级提示。与 data/serverCaps 那几位「不知道 = 放行」的乐观口径**相反**。
+ *   ★ 服务端那份结论**只活在这一场会话里**（data/guestCaps 不落盘、换账号作废）：跨会话拿旧结论，
+ *     等于把一台刚刚收紧的服务器当成还开着（或反过来），而这一条决定的是"能不能玩 / 能不能花钱"。
+ * ★ 服务的门在服务端（GUEST_FORBIDDEN 403，另一仓并行开发）；这里只决定**看不看得见 / 点不点得动**。
  */
-export type GuestFeature = "play" | "localSave" | "publish" | "social" | "purchase" | "crossDevice";
+export type GuestFeature =
+  | "browse" // 浏览视频（游客唯一允许的那件事）
+  | "localSave" // 存本机
+  | "play" // 游玩：开局 / 匹配 / 进房间 / 对局内商店
+  | "ai" // 生成内容：出片 / 铸卡 / AI 对话（任何 /api/ark 请求都归它）
+  | "tickets" // 游戏券（领 / 看 / 用）
+  | "wallet" // token 额度 / 钱包 / 充值 / 商店
+  | "workshop" // 创意工坊（造内容的桌面与市场）
+  | "publish"
+  | "social"
+  | "purchase"
+  | "crossDevice";
 
 /** 游客被允许的能力（这个白名单之外的 GuestFeature 一律 false —— 新增能力时必须显式加到这儿） */
-export const GUEST_ALLOWED: readonly GuestFeature[] = ["play", "localSave"];
+export const GUEST_ALLOWED: readonly GuestFeature[] = ["browse", "localSave"];
 
-/** 游客能不能用某一项能力。`formalOnly` 的那几项恒为 false */
+/**
+ * 服务端有能力位的那几项（`GET /api/auth/capabilities`）。
+ * ★ 只放"服务端确实会按开关下发"的；其余（发布 / 社交 / 购买 / 跨设备）服务端一律 403，
+ *   没有可放的余地，就恒按本机规则。
+ * ★ 新增一位时三处一起动：这里、api/auth.AuthCapabilities 的解析、data/guestCaps 的映射。
+ */
+export const SERVER_GUEST_FEATURES = ["play", "ai", "tickets", "wallet"] as const;
+export type ServerGuestFeature = (typeof SERVER_GUEST_FEATURES)[number];
+
+/** 服务端下发的游客能力位（**缺一位 = 不知道**，按本机规则走，不是 false） */
+export type GuestServerCaps = Partial<Record<ServerGuestFeature, boolean>>;
+
+/**
+ * 这一场会话读到的服务端能力位（null = 离线 / 老服务端 / 还没问到）。
+ * ★ 只由 data/guestCaps 写；读只有 guestAllows 一处 —— 别在页面里直接读这份镜像。
+ */
+let serverCaps: GuestServerCaps | null = null;
+
+/** 写服务端能力位（data/guestCaps 专用；null = 作废，回到本机规则） */
+export function setGuestServerCaps(next: GuestServerCaps | null): void {
+  serverCaps = next;
+}
+
+/** 此刻手上那一份服务端能力位（排查 / 界面说"按服务器口径"时用；判据仍走 guestAllows） */
+export function guestServerCaps(): GuestServerCaps | null {
+  return serverCaps;
+}
+
+/**
+ * 游客能不能用某一项能力 —— **全 app 唯一的判断处**。
+ * 顺序：服务端有能力位的那几项先问服务端（在线游客以服务端为准），
+ * 没问到 / 不归服务端管的（browse / localSave / publish / social / purchase / crossDevice /
+ * workshop）按本机白名单 GUEST_ALLOWED。
+ */
 export function guestAllows(feature: GuestFeature): boolean {
+  if ((SERVER_GUEST_FEATURES as readonly string[]).includes(feature)) {
+    const bit = serverCaps?.[feature as ServerGuestFeature];
+    // ★ `!== undefined` 而不是 `if (bit)`：服务端明确说 false 与"没这一位"是两件事，
+    //   后者要继续往下走本机规则（今天两者结论相同，但一边是服务端的话、一边是本机兜底）
+    if (bit !== undefined) return bit;
+  }
   return GUEST_ALLOWED.includes(feature);
 }
 
 /** 需要正式账号的那几项（提示卡里按这个顺序列出来，别在组件里另抄一份） */
-export const GUEST_FORMAL_ONLY: readonly GuestFeature[] = ["publish", "social", "purchase", "crossDevice"];
+export const GUEST_FORMAL_ONLY: readonly GuestFeature[] = [
+  "play",
+  "ai",
+  "tickets",
+  "wallet",
+  "workshop",
+  "publish",
+  "social",
+  "purchase",
+  "crossDevice",
+];
 
 /**
- * 社交写操作里**具体是哪种**（提示文案要说得准：关注 / 评论 / 私信可做的事不一样）。
- * ★ 只决定提示卡上多一行解释；挡不挡仍然只问 guestAllows("social")。
+ * 社交写操作里**具体是哪种**（提示文案要说得准：关注 / 评论 / 私信 / 点赞 / 收藏 / 弹幕可做的事不一样）。
+ * ★ 只决定提示卡上那一句话怎么措辞；挡不挡仍然只问 guestAllows("social")。
+ * ★ 2026-11-29 收紧后新增 like / collect / danmaku 三种：点赞、收藏、发弹幕都是写操作，
+ *   服务端同样 403，所以前端必须在按下之前拦住（原来是漏的）。
  */
-export type GuestSocialKind = "follow" | "comment" | "message";
+export type GuestSocialKind = "follow" | "comment" | "message" | "like" | "collect" | "danmaku";

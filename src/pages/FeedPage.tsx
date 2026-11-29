@@ -37,7 +37,7 @@ import {
 import { showToast } from "../data/toast";
 import { serverSupports } from "../data/serverCaps";
 import { danmakuNeedsLogin, danmakuOn, danmakuSessionPending, subscribeDanmaku } from "../data/danmaku";
-import { hasPurchased, isCollected, isFollowing, toggleCollect, toggleFollow } from "../data/account";
+import { hasPurchased, isCollected, isFollowing, isGuest, toggleCollect, toggleFollow } from "../data/account";
 import { blockedForGuest } from "../data/guestGate";
 import { fmtTokens } from "../data/economy";
 import { useAuthState, useCurrentUser } from "../hooks/useAccount";
@@ -526,12 +526,15 @@ function FeedItem({
 
   function likeOn() {
     if (liked) return; // 双击只加不减：连点两下绝不该变成取消
+    // 游客（2026-11-29 收紧）：点赞是写操作（服务端 403），按下之前就拦，别让它先亮起来再回滚
+    if (blockedForGuest("social", "like")) return;
     setLiked(true);
     setLikes(setLike(video.id, true));
     navigator.vibrate?.(10);
   }
 
   function toggleLike() {
+    if (blockedForGuest("social", "like")) return;
     const on = !liked;
     setLiked(on);
     setLikes(setLike(video.id, on));
@@ -1005,6 +1008,8 @@ function FeedItem({
                 navigate("/login?next=/");
                 return;
               }
+              // 游客（2026-11-29 收紧）：发弹幕是写操作，先拦（服务端同样 403）
+              if (blockedForGuest("social", "danmaku")) return;
               setDmOpen(true);
             }}
           />
@@ -1036,6 +1041,8 @@ function FeedItem({
                 navigate("/login?next=/");
                 return;
               }
+              // 游客（2026-11-29 收紧）：收藏是写操作（跟账号走），先拦再提示
+              if (blockedForGuest("social", "collect")) return;
               const on = toggleCollect(video.id); // 账号库为准
               setSaved(on);
               setSave(video.id, on); // 维护本机库那个字段（界面上不再拿它当计数显示）
@@ -1227,6 +1234,12 @@ const FEED_STALE_MS = 60_000;
 export default function FeedPage() {
   const user = useCurrentUser();
   const auth = useAuthState(); // 三态：只有 "out" 才能把人送去登录页（下面关注流那颗键）
+  /**
+   * 游客（2026-11-29，主人收紧权限：「游客只能点击手机入口去浏览视频」）：
+   * 首页就是那扇门之后的那一屏，也是游客唯一能用的功能 —— 升级入口必须摆在**这一屏上**
+   * （主人点名"大厅和首页都要有明显的升级入口"）。判据只有 data/account.isGuest()。
+   */
+  const guest = isGuest();
   const version = useVideosVersion();
   const { t } = useLingui();
   const navigate = useNavigate();
@@ -1437,6 +1450,23 @@ export default function FeedPage() {
     // 同时绕开 100vh 在 WebView 地址栏伸缩时导致 snap 错位的老问题
     <div ref={rootRef} className="fixed inset-0 z-0 bg-black">
       {tabs}
+
+      {/* 游客的升级入口（2026-11-29 收紧游客权限）。
+          ★ 位置：顶栏之下、右上角 —— 首页的几何是量过的（底缘 100px 里叠着进度条 / 时长 /
+            右栏 / 底栏），唯一还能摆东西的空档就是这一块；absolute 定位不动任何既有元素。
+          ★ 沉浸（全屏播放）时收起来，与 tabs 同一个口径。
+          ★ 文案说两件事：你是游客、点它能升级（不给券 / 额度 / 开局这些细节在提示卡里说）。 */}
+      {guest && !immersive && (
+        <button
+          data-guest-upgrade="feed"
+          onClick={() => navigate(`/start?upgrade=1&next=${encodeURIComponent("/")}`)}
+          style={{ top: "calc(env(safe-area-inset-top, 0px) + 44px)" }}
+          className="absolute right-3 z-20 flex h-8 items-center gap-1 rounded-full border border-[#d8b26a]/60 bg-black/45 px-2.5 text-[11px] font-semibold text-[#f0dfb8] backdrop-blur active:scale-95"
+        >
+          <span aria-hidden>🔒</span>
+          <Trans>游客 · 升级为正式账号</Trans>
+        </button>
+      )}
 
       {/* 退出键：沉浸态下唯一留在画面上的控件，必须常驻——真全屏没申请成功时
           既没有 Esc 也没有系统返回可用，没有它用户就困在这一屏里了。

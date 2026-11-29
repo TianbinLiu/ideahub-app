@@ -60,6 +60,8 @@ import { useGsPhase } from "./scene/gsStep0";
 import { effectiveSceneKind } from "./scene/sceneSplit";
 import { autoQualityOnFirstVisit, qualityLabel, type Quality } from "./quality";
 import Icon from "../components/Icon";
+import { isGuest } from "../data/account";
+import GuestDenied from "../components/auth/GuestDenied";
 
 // 入场加载过渡：盖住模型/贴图流式加载过程（不然首页跳转进来会看到模型逐个蹦出+卡顿）。
 // 进度来自 THREE.DefaultLoadingManager；资源全命中内存缓存时无事件——1.5s 静默兜底收起。
@@ -390,6 +392,20 @@ export default function StudioPage() {
     next.delete("lobby");
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams]);
+  /**
+   * 游客（2026-11-29，主人收紧权限：「游客只能点击手机入口去浏览视频」）：
+   * `/studio` 对游客**只有一个面孔** —— 大厅（手机入口就在大厅底部那一排）。
+   *
+   * ★ 不带 `?lobby=1` 直接进来（深链、退出后重进）也一样铺开大厅：3D 桌面是铸卡 / 出片 /
+   *   买卡的地方，游客进去只会点出一串升级提示，不如直接落在那个"能点得动一样东西"的房间。
+   * ★ 不跟 closeLobby 抢：大厅的「✕ 返回工坊」对游客已经被闸住（ui/Lobby），这里只是兜底。
+   * ★ 判据只有 data/account.isGuest()；能做什么仍由 data/guest.guestAllows 判。
+   */
+  const guest = isGuest();
+  useEffect(() => {
+    if (!isGuest()) return;
+    if (!useGame.getState().state && !useLobby.getState().open) useLobby.getState().openLobby();
+  }, []);
   /**
    * 画布浮层 / 大厅盖着没有：与下面挂 FlowCanvas、挂 Lobby 的判据是同一个值。
    * ★ G4 第 1 步起桌面上的节点卡撤了（换成对局卡位），**画布就是新建流水线的入口** ——
@@ -723,6 +739,17 @@ export default function StudioPage() {
           <div className="rounded-xl bg-panel/95 px-4 py-3 text-center text-xs leading-relaxed text-slate-200 ring-1 ring-white/10">
             <Trans>对局大厅是横屏的：把手机横过来就能开局。</Trans>
           </div>
+        </div>
+      )}
+      {/* 游客 + 竖屏（浏览器 / 平板窗口 / 没转过来的手机）：大厅只在横屏挂，
+          这一屏不能把 3D 桌面露出来（那是铸卡 / 出片的地方）。整页换成说明 + 两颗键。
+          ★ 真机装上之后 /studio 被方向钩子钉成横屏，走不到这一支；这里是"万一"的兜底。 */}
+      {!isLand && guest && (
+        <div className="fixed inset-0 z-[70] overflow-y-auto bg-ink">
+          <GuestDenied
+            title={<Trans>游客只能浏览视频</Trans>}
+            why={<Trans>工坊桌面、开局与对局都要正式账号。把手机横过来回大厅，或者现在就去视频流。</Trans>}
+          />
         </div>
       )}
       <StudioLoader />

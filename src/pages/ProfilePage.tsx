@@ -744,9 +744,9 @@ export default function ProfilePage() {
               </div>
               <p className={`leading-relaxed text-slate-300 ${land ? "mt-0.5 text-[10px]" : "mt-1 text-[11px]"}`}>
                 {land ? (
-                  <Trans>能玩、能存本机；发布 / 社交 / 充值要正式账号。</Trans>
+                  <Trans>只能浏览视频、存本机；开局 / 商店 / 券与 AI / 发布要正式账号。</Trans>
                 ) : (
-                  <Trans>能玩大厅与对局、把草稿和卡片存本机；发布作品、关注评论、充值购买要正式账号。</Trans>
+                  <Trans>只能浏览视频、把草稿和卡片存本机；开局游玩、生成内容、券与额度、发布作品、关注评论、充值购买都要正式账号。</Trans>
                 )}
               </p>
             </div>
@@ -887,12 +887,29 @@ export default function ProfilePage() {
         {self && (
           <button
             data-guide="profile-wallet"
-            onClick={() => setWalletOpen(true)}
+            onClick={() => {
+              // 游客（2026-11-29 主人：「不给券和 AI 额度」）：钱包里没有可看的东西 ——
+              // 不给数字、也不开一个只有 0 的抽屉，点它给那张统一的升级卡（"升级后可用"）。
+              // ★ 判据仍只有 blockedForGuest / guestAllows 一处。
+              if (blockedForGuest("wallet")) return;
+              setWalletOpen(true);
+            }}
             className="mt-4 flex w-full items-center gap-3 rounded-xl border border-slate-700/70 bg-panel px-3.5 py-2.5 text-left"
           >
-            <span className="text-xl">⚡</span>
+            <span className="text-xl">{guest ? "🔒" : "⚡"}</span>
             <div className="min-w-0 flex-1">
-              {billingExempt() ? (
+              {guest ? (
+                /* 游客（2026-11-29 收紧）：没有额度、没有钱包 —— 摆一个 0 或"读取中"都是在许诺
+                   不存在的东西。只说两句：你没有它、升级之后才有。 */
+                <>
+                  <div className="text-sm font-bold text-slate-100">
+                    <Trans>游客没有 token 额度</Trans>
+                  </div>
+                  <div className="text-[11px] leading-relaxed text-slate-500">
+                    <Trans>升级为正式账号后才有额度、充值与商店</Trans>
+                  </div>
+                </>
+              ) : billingExempt() ? (
                 /* ★★ 管理员不摆余额数字：服务端对 admin 不扣费（wallet.debit 放行），
                      镜像里的数字不会因为他用 AI 而动，摆出来等于暗示"这是一份会消耗的
                      真额度"。∞ 也不许是另一个方向的谎 —— 下面那行小字必须把
@@ -1830,10 +1847,12 @@ function WalletSheet({ onClose }: { onClose: () => void }) {
 
   const wallet = walletOf();
   /**
-   * 游客钱包（2026-11-29，阶段 2）：游客能领免费额度、能玩游戏，但**不能充值 / 买套餐**
-   * （服务端 /api/me/wallet 充值与 /api/pay 下单对游客 403 GUEST_FORBIDDEN）。
-   * 所以这里不摆那一整排会失败的价签，只把余额照实画出来 + 一个升级入口。
-   * ★ 判据 isGuest() 一处；与首页/发布/社交的受限提示共用 data/guestGate 的同一张卡（这里直接给按钮，少一步）。
+   * 游客钱包（2026-11-29，主人收紧权限：**不给券和 AI 额度**）。
+   * ★ 游客没有 token 额度 —— 摆数字（哪怕是 0）就是在许诺一个不存在的东西，
+   *   所以这一支**一个数都不画**：只说"升级之后才有"，并给升级入口。
+   * ★ 充值 / 购买套餐本来也对游客 403 GUEST_FORBIDDEN（服务端那一半）。
+   * ★ 判据 isGuest() 一处；与首页/大厅/发布的受限提示共用 data/guestGate 的同一张卡（这里直接给按钮，少一步）。
+   * ★ 这一支正常情况下进不来（钱包卡点一下就弹统一升级卡），留着是给 `/me?wallet=1` 直达兜底。
    */
   if (isGuest()) {
     return (
@@ -1843,20 +1862,8 @@ function WalletSheet({ onClose }: { onClose: () => void }) {
           <CloseButton chip="sm" size={13} align="end" onClick={onClose} />
         </div>
         <div className="rounded-xl border border-brand/40 bg-brand/10 px-3 py-2.5 text-[11px] leading-relaxed text-slate-300">
-          <Trans>游客可以领免费的 token、玩游戏；充值 / 购买套餐要正式账号。绑定之后余额与订单都会接到这个账号上。</Trans>
+          <Trans>游客没有 token 额度，也没有充值与商店。升级为正式账号后额度、充值与套餐才会开通；绑定沿用这个账号，进度不用搬。</Trans>
         </div>
-        {wallet && (
-          <div className="mt-3 grid grid-cols-2 gap-3">
-            <div className="rounded-xl border border-slate-700/70 bg-panel p-3">
-              <div className="text-lg font-bold tabular-nums text-slate-100">{fmtTokens(wallet.plan)}</div>
-              <div className="text-[11px] text-slate-500"><Trans>套餐 token · 优先扣减</Trans></div>
-            </div>
-            <div className="rounded-xl border border-slate-700/70 bg-panel p-3">
-              <div className="text-lg font-bold tabular-nums text-gold">{fmtTokens(wallet.addon)}</div>
-              <div className="text-[11px] text-slate-500"><Trans>加购 token · 充值后才有</Trans></div>
-            </div>
-          </div>
-        )}
         <button
           onClick={() => {
             onClose();

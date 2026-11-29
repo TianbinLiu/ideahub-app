@@ -287,3 +287,174 @@
 - CI：PR 的 `build` job（`npm run build` + `git diff --exit-code src/locales`；另有一条不 required 的 `android` job）—— 以 PR 上最后一次绿灯为准
 - merge 后 main：以 PR #585 的 merge commit 为准（不为一行 sha 再开一次 PR）
 - 截图证据：`C:\Users\tliu7\ideahub\_agent90_evidence\`（7 张 + 4 份 JSON 读数）
+
+---
+
+## 12. 阶段 2.1（2026-11-29 同日）：游客权限收紧 —— 只能浏览视频
+
+> 分支 `feat/guest-browse-only` · 基线 main `cb34d748`（阶段 2 已 merge）。
+> **主人原话：「游客不可游玩、不给券和 AI 额度，游客只能点击手机入口去浏览视频。」**
+> 本轮只动"游客能做什么"这一条线：游客身份、登录链路、对局规则 / 计分 / 匹配 / 3D 场景**一个字节都没改**。
+
+### 12.1 结论
+
+- **落点仍是大厅**（见 §12.2 为什么不是竖屏首页）。大厅对游客变成「只读样板间」：
+  模式卡能点（只改选中态、不发任何请求），**黄铜主键「落座 · 匹配 N 人」/ 凭码加入 / 公开房 /
+  「✕ 返回工坊」/ 🎟 券格 / ⚡ 额度格** 全都点得动、但点下去弹升级卡；
+  整屏唯一能走的是底栏正中那颗**手机入口（视频流）**。
+- **能做什么**：视频流、分区、作品详情、评论只读、搜索、把草稿 / 卡片存本机；
+  自己的「我的」页（只读，钱包卡换成「游客没有 token 额度」）；设置 / 通知 / 草稿箱。
+- **不能做什么**：开局 / 匹配 / 房间 / 对局内商店、生成内容（出片 / 铸卡 / AI 对话 / 老师）、
+  游戏券、token 额度与钱包、创意工坊与市场、发布、社交写（关注 / 评论 / 点赞 / 收藏 / 发弹幕）、
+  充值购买、跨设备。App 内**没有私信入口**（`rg 私信` 只命中文案与文档），所以"私信"这一条无接口可拦。
+- **升级入口**（主人要求"大厅和首页都要有"）：大厅顶栏实心键「升级为正式账号」、
+  首页右上角胶囊「游客 · 升级为正式账号」、任意受限入口的提示卡 → `/start?upgrade=1&next=当前页`。
+
+### 12.2 落点为什么选「大厅」，不选竖屏首页
+
+1. **主人原话里的"手机入口"只在大厅**：那是 `studio/game/ui/LobbyPortals` 底部一排中间那颗
+   （手机机身 + 看板娘）。游客落在大厅，才叫"点击手机入口去浏览视频"；落在首页就没有这个动作了。
+2. **首页落点会让大厅对游客彻底消失**：`← 大厅` 那颗键只在"从大厅进来"时出现
+   （`lobbyEntryReturn.isFromLobby`），游客若直接从首页开始，大厅与它的升级入口再也进不去，
+   等于把产品最想卖的那一屏从游客世界里删掉。
+3. **验收也要它**："游客点『落座·匹配』被拦"这条要求，前提是游客看得见那颗键。
+4. 代价如实记：游客要多看一屏（大厅的 3D 窗与月亮要加载，模拟器冷启动 ~6 s）。这是有意的——
+   样板间的意思是"看得见、点不动、随时升级"，不是"藏起来"。
+
+### 12.3 能力位：两个来源，**一处判据**
+
+| 来源 | 判据 | 落点 |
+|---|---|---|
+| 在线游客（服务端权威） | `GET /api/auth/capabilities` 的 `guestPlay` / `guestAi` / `guestTickets` / `guestWallet` | `src/api/auth.ts` 解析（缺一位 = `undefined`，**不是 false**）→ `data/guestCaps.guestCapsOf` 映射 → `data/guest.setGuestServerCaps` |
+| 离线游客 / 老服务端 / 还没问到 | 本机规则 `GUEST_ALLOWED`（只有 `browse` + `localSave`，四位全 false） | `src/data/guest.ts` |
+
+- **判据只有一处**：`data/guest.guestAllows(feature)`。服务端有能力位的那四项先问服务端，
+  其余（创意工坊 / 发布 / 社交 / 购买 / 跨设备）恒按本机规则。页面里**不许**再写
+  `user.guest && …` 之类的条件（铁律六）。
+- **不落盘、换号作废**：`data/guestCaps` 只活这一场会话（同 `data/videoZone` 的理由：
+  这一位决定"能不能玩 / 能不能花钱"，拿上一次会话的结论会把刚收紧的服务器当成还开着）。
+- **不知道 ≠ 允许**（与 `data/serverCaps` 那几位乐观口径相反）：猜"能玩"的代价是摆着开局键、
+  点下去吃 403；猜"不能玩"的代价只是多一次升级提示。
+- **谁去问**：App 根上的 `GuestCapsProbe`（已登录 + 是游客时问一次，单飞 + 60 s 节流）；
+  启动页本来就要问能力位（游客入口），那一发顺手落地，不多发第二次。
+- 构建门禁：`scripts/check-guest.mjs` 从 51 条扩到 **71 条**，新增"服务端说 true / 说 false /
+  只放行券 / 作废回本机规则"四个方向的正反例。
+
+### 12.4 前端硬闸：请求层也不许发
+
+界面入口都接 `blockedForGuest(feature)` 了，但生成请求不只"人点按钮"一条路（回执重试、深链、
+以后漏接的入口）。所以 `ai/arkClient` 与 `ai/minimaxVideo` 在**花钱的那一发之前**各有一道死闸：
+
+- `data/guestGate.guestBlocksAi()`（判据仍是 `guestAllows("ai")`），
+- `ai/arkClient.guestStop()`：`generateImage` / `startImageGroup` / `generateVideo` /
+  `generate3dModel` / `chatVision` / `chatTurns` / `chatBounded` 七处；
+- `ai/minimaxVideo`：`minimaxVideo` / `minimaxV2Video` 两处（真人档）。
+
+服务端还有第三道（对游客 403 `GUEST_FORBIDDEN`，另一仓）——前后端双闸，前端这一半是这里。
+
+### 12.5 改了哪些入口（逐个）
+
+**能走通（游客）**
+
+| 入口 | 说明 |
+|---|---|
+| `/studio?lobby=1` 大厅 | 落点；模式卡可点（只改选中态） |
+| 大厅底部「视频流」（手机入口） | 唯一能走的那颗 → `/`（自动切竖屏） |
+| `/` 视频流 | 上下滑、播放、长按菜单（清屏 / 倍速）、分享 |
+| `← 大厅`（首页左上） | 回大厅 |
+| `/discover` 分区 + 搜索 | 首页右上角搜索键 / 分区搜索框 |
+| `/video/:id`、`/video/:id/recipe` | 详情 / 制作过程，只读 |
+| 评论抽屉 | 只读（发送与评论点赞被拦） |
+| `/card/:id`、`/deck/:id`、`/template/:id`、`/templates` | 只读；「做同款 / 用它出片」跳 `/flow` 时被整页说明拦住 |
+| `/drafts`、`/me`、`/settings*`、`/notifications` | 本机草稿 / 自己的资料 / 设置 / 通知 |
+| 升级入口 | 大厅顶栏、首页胶囊、提示卡 → `/start?upgrade=1` |
+
+**被拦（统一升级卡 / 整页说明）**
+
+| 入口 | 拦法 |
+|---|---|
+| 大厅「落座 · 匹配 N 人」（4 / 8 人、自定义房） | 提示卡 `play` |
+| 大厅「凭码加入」、公开房列表、「公开这间房」开关 | 提示卡 `play` |
+| 大厅 🎟 券格 / ⚡ 额度格 | **不画数字**（画 🔒），点它 → 提示卡 `tickets` / `wallet` |
+| 大厅「✕ 返回工坊」 | 提示卡 `workshop`（3D 桌面是铸卡 / 出片的地方） |
+| 大厅底部「创意工坊」 | 提示卡 `workshop`（「我的」放行） |
+| 首页 / 详情：点赞（含双击）、收藏、关注、发弹幕、评论点赞 | 提示卡 `social`（分别按 kind 措辞） |
+| 评论发送 | 提示卡 `social/comment`（阶段 2 已有） |
+| 首页碟片 + 底部芯片 + 详情吸底「做同款」/「做你自己的版本」 | 提示卡 `ai`（`hooks/useRemake` 一处拦两个页面） |
+| `/workshop`、`/workshop/mine` | 整页说明（商店 / 市场） |
+| `/create`、`/simple`、`/quick`、`/flow`、`/cut`、`/video-editor`、`/custom-card`、`/edit/:id` | 整页说明（生成内容） |
+| `/publish` | 整页说明（"发布"这一件事自己的文案） |
+| `/support`、`/support/models`、`/support/personas`、`/support/create`、`/support/models/new`、`/support/personas/new` | 整页说明（AI 对话 / 数字人创作） |
+| `/tutor`、`/tutor/new`、`/tutor/run/:id` | 整页说明（上课花 token / 建课是生成） |
+| `/me` 钱包卡 | 换成「游客没有 token 额度」，点它 → 提示卡 `wallet`；`/me?wallet=1` 直达的抽屉里也只有一个数都不画的说明 |
+| 任何 `/api/ark` 生成请求 | 请求层死闸（§12.4），界面到不了也发不出去 |
+
+### 12.6 验收（模拟器）
+
+- **设备**：`emulator-5554`（本轮 5554 归我用；5556 是并行的 navbar 那位，两边互不覆盖）。
+- **包**：本分支 `assembleSideloadDebug`（`com.ideahub.branchvideo.debug`，`versionName=2.86-debug`）。
+  验收时用 `.env.production.local` 把 `VITE_API_BASE` 置空 = **离线包**（生产服务端还没部署
+  `guestPlay` 等四位，在线游客没有端到端证据；见 §12.8）。
+  `dumpsys package com.ideahub.branchvideo.debug | grep lastUpdateTime` 实测：
+  **装前 `2026-11-29 02:58:04` → 装后 `2026-11-29 03:31:45`**（首版）→ **`2026-11-29 03:37:02`**（只改两句旧文案后重出的一版；
+  六张截图除 06 外都取自 03:31:45 那一版，06 取自 03:37:02 那一版 —— 两版之间只差绑定面板的两句文案）。
+- **真机 `3C15CJ00C8V00000`**：本轮**没有用**（上面是 release 2.86，debug 包会覆盖它）⇒ 真机未验，如实记。
+- **语言**：中文。
+- **交互方式**：WebView CDP（`adb forward tcp:9340 localabstract:webview_devtools_remote_<pid>`）
+  按选择器 / 可见文字点击，`adb shell screencap` 取屏。
+
+**截图**（`C:\Users\tliu7\ideahub\_agent92_evidence\`）
+
+| 文件 | 内容 |
+|---|---|
+| `01-guest-landing-lobby.png` | 游客登录后落点：大厅（顶部游客行 + 升级键，模式卡与主键带 🔒，券 / 额度是锁格） |
+| `02-guest-play-blocked.png` | 游客点「落座 · 匹配 4 人」→ 升级卡「开局、匹配、房间和对局里的商店都要正式账号…」 |
+| `03-guest-tickets-wallet-blocked.png` | 游客点 🎟 券格 → 升级卡「游戏券要正式账号…」（⚡ 额度格同一张卡，措辞换成钱包） |
+| `04-guest-video-feed.png` | 游客点手机入口 → 竖屏视频流可正常刷（右上角「游客 · 升级为正式账号」胶囊） |
+| `05-guest-write-blocked.png` | 游客点关注 / 点赞 → 升级卡「关注要正式账号…」 |
+| `06-guest-upgrade-panel.png` | 点升级 → `/start?upgrade=1`（绑定正式账号窗口） |
+
+### 12.7 构建 / CI / PR
+
+- `npm run build`：绿（tsc + lingui extract + 47 道 check + vite build）。
+- `npm run check:all`：绿（含 `check-guest.mjs` 71 条、`check-i18n` en 缺译 0）。
+- 新增英文文案 37 条已随 `src/locales/en.po` 提交（CI 的 `git diff --exit-code src/locales` 无差异）。
+- 分支 / PR / CI / main commit：见 §12.9「落地记录」。
+
+### 12.8 剩余风险（尤其"前后端已经不一致"时怎么降级）
+
+1. **服务端的 `guestPlay` 等四位还没部署**：生产服务端的 capabilities 不带这四位 ⇒ App 读到
+   "不知道" ⇒ 按本机规则（不能玩 / 不能生成 / 没券没额度）。也就是说**今天收紧是靠 App 自己这一份规则**，
+   而服务端合同一上线（`guestPlay:false` 等），App 会读到并照它判 —— 两边结论一致，不需要改 App。
+2. **降级方向永远是严的那一边**：缺位、超时、断网、老服务端 → 本机规则；只有服务端**明确说 true**
+   才放开。风险因此只在"服务端想放开、App 还是老包"这一种：老包没有这道闸，界面上会出现
+   "点了才被拒"（服务端 403 `GUEST_FORBIDDEN` 兜底）。**不能**反过来说成"服务端已拦，App 可以不拦"。
+3. **老包（2.86 及以前）**：没有 §12.4 的请求层死闸，也没有大厅的禁用态；它们靠服务端的 403。
+   这是可接受的（发布顺序：App 先收紧，服务端随后），但**服务端上线后不要回滚这份 App 规则**，
+   否则会出现"新服务器放行、新 App 仍然拦"的反向不一致 —— 那时以服务端为准的只有那四位，
+   而本机白名单里的 `browse` / `localSave` 之外全是 false。
+4. **在线游客没有端到端证据**：本轮验收是离线包（服务端未部署），`guestPlay:true` 那一支只有
+   `check-guest.mjs` 的正反例。等 server#166 + 本轮 server 四位上线后要补一次真机：游客登录 → 大厅
+   → 看 🎟 格子是否按服务端口径显示。
+5. **大厅的 3D 代价**：游客也要加载大厅那一套窗景（模拟器冷启动 ~6 s）。要砍的话下一轮做
+   "游客版大厅"（不挂 3D），但那就不是主人说的"点击手机入口"那个画面了。
+6. **点赞 / 收藏 / 弹幕**：App 已拦。服务端 `GUEST_FORBIDDEN` 是否覆盖这三样由服务端那一仓定，
+   App 不依赖它（App 自己先拦）；服务端若没盖住，最坏情况是"界面拦了、绕过界面仍能写"，属安全余量不足、
+   不是功能错误。
+7. **`/workshop` 整页说明**：游客点底栏「创意工坊」看到的是一张说明页而不是市场。这是按主人
+   "不能进商店"收紧的；如果之后想放开"市场只读"，只改 App.tsx 那一条路由的 `RequireFullAccount`。
+
+### 12.9 落地记录
+
+- 分支：`feat/guest-browse-only`（基线 main `cb34d748`）
+- 改动文件（**只动这些**）：`src/data/guest.ts` / `guestGate.ts` / `guestCaps.ts`（新）、
+  `src/api/auth.ts`、`src/components/auth/{GuestGateHost,GuestDenied,RequireFullAccount,GuestUpgradePanel}.tsx`、
+  `src/App.tsx`（路由闸 + GuestCapsProbe）、`src/pages/{StartPage,FeedPage,VideoPage,PublishPage,ProfilePage}.tsx`、
+  `src/components/CommentSheet.tsx`、`src/hooks/useRemake.tsx`、`src/studio/StudioPage.tsx`、
+  `src/studio/game/ui/{Lobby,MatchLobbyB,LobbyPortals}.tsx`、`src/ai/{arkClient,minimaxVideo}.ts`、
+  `scripts/check-guest.mjs`、`src/locales/{zh,en}.po`、本文件。
+  ★ 在**独立 worktree** 里提交（`app-guest-browse`），并行的 navbar 那位的
+  `TabBar.tsx` / `index.css` / `Workshop*` / `CreatePerch` 改动**一个都没进这一次提交**。
+- `npm run build` / `npm run check:all`：绿（`check-guest.mjs` 71 条；`check-i18n` en 缺译 0）。
+- PR / CI / merge：`npm run land` 自动开 PR（远端 main 受保护，走 `land/feat/guest-browse-only`），
+  CI 绿后 `gh pr merge --merge`；merge 后的 main commit 以 PR 页面为准。
