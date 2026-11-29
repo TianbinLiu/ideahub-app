@@ -134,21 +134,45 @@ export default function GameLayer() {
    * ★ 商店阶段 HUD 与底带整条不挂（那一格是 NPC 正前，不用这条带）→ 退回兜底值；
    *   离开商店回到桌面时阶段又变，这个 effect 会再跑一遍，量到的就是真实位置。
    * ★ 量的是**相对画布**的像素（画布在窗口里有 p-1.5 的边距，别拿 innerHeight 算）。
+   * ★★ 第一次模拟器验收踩到的坑（852×348 实测）：底带入场有一个向上的位移动画，**第一帧量到的
+   *   带比落定位置高 45 px**（bottom 61 → 106），相机于是白拉远一档、桌面只占有效带的 63%。
+   *   所以这里不是"量一次就完"：2.5 秒内每 120 ms 重量一遍，**顶栏取最大、底带取最小**
+   *   （入场之后这两条只会往回收），落定值才是真值。
    */
   useEffect(() => {
+    let bestTop = 0;
+    let bestBottom = Number.POSITIVE_INFINITY;
+    /** 入场窗口（0~1.8 s）内取"顶栏最低 / 底带最低"，之后按**当前真实值**跟（手牌增减会改底带高度） */
+    let settling = true;
     const measure = () => {
       const cv = document.querySelector("canvas");
       if (!cv) return;
       const cr = cv.getBoundingClientRect();
       const hud = document.querySelector("[data-game-hud]");
       const band = document.querySelector("[data-game-band]");
+      const topM = hud ? hud.getBoundingClientRect().bottom - cr.top : null;
+      const bottomM = band ? cr.bottom - band.getBoundingClientRect().top : null;
+      if (settling) {
+        if (topM != null && topM > bestTop) bestTop = topM;
+        if (bottomM != null && bottomM < bestBottom) bestBottom = bottomM;
+      } else {
+        bestTop = topM ?? bestTop;
+        bestBottom = bottomM ?? bestBottom;
+      }
       // 没挂（商店阶段整条收起）就用兜底值：那一格是 NPC 正前，本来就不看这条带
-      const top = hud ? hud.getBoundingClientRect().bottom - cr.top : TABLE_TOP_CAM.safeTop;
-      const bottom = band ? cr.bottom - band.getBoundingClientRect().top : TABLE_TOP_CAM.safeBottom;
+      const top = bestTop || TABLE_TOP_CAM.safeTop;
+      const bottom = bestBottom === Number.POSITIVE_INFINITY ? TABLE_TOP_CAM.safeBottom : bestBottom;
       setGameCamSafeBand(top, bottom);
     };
     measure();
     const raf = requestAnimationFrame(measure);
+    const timer = setInterval(measure, 120);
+    /** 入场动画（底带上滑）走完 → 之后就是真实布局，手牌变多/变少要跟着改有效带 */
+    const stop = setTimeout(() => {
+      settling = false;
+      clearInterval(timer);
+      measure();
+    }, 1800);
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
     for (const sel of ["[data-game-hud]", "[data-game-band]", "canvas"]) {
       const el = document.querySelector(sel);
@@ -157,6 +181,8 @@ export default function GameLayer() {
     window.addEventListener("resize", measure);
     return () => {
       cancelAnimationFrame(raf);
+      clearInterval(timer);
+      clearTimeout(stop);
       ro?.disconnect();
       window.removeEventListener("resize", measure);
     };

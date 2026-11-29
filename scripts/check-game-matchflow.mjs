@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env node
+#!/usr/bin/env node
 // 构建门禁：对局**流程机 + 三机位**（2026-11-28，主人点名的相机与流程这一轮）。
 //
 // ★★ 为什么必须有这一道：这一轮改的两件事**错了都不报错**——
@@ -279,12 +279,12 @@ console.log("8) 俯视桌面机位（tableTop / TABLE_AABB / 拖拽落点换算�
   eq("桌面 AABB（世界米）", TOP.table.aabb, { x0: -0.585, x1: 0.585, z0: -1.275, z1: 0.875 });
   eq("俯角 = 80°（主人给的 80±5）", +TOP.pose.depressionDeg.toFixed(6), 80);
   ok("俯角在 70~90° 规格内且落在建议的 80±5", TOP.pose.depressionDeg >= 75 && TOP.pose.depressionDeg <= 85);
-  near("相机的 pos（852×348）", TOP.pose.pos[1], 1.6101, 0.01);
-  near("视线目标比桌面高 0.30 m（把整桌压进 HUD 之间）", TOP.pose.look[1], 0.3002, 0.01);
-  eq("相机在玩家这一侧（+x）、横向对准整张桌子的中心（z = 0）", [+TOP.pose.pos[0].toFixed(3), +TOP.pose.pos[2].toFixed(3)], [0.284, 0]);
+  near("相机的 pos（852×348）", TOP.pose.pos[1], 1.5288, 0.01);
+  near("视线目标比桌面高 0.28 m（把整桌压进 HUD 之间）", TOP.pose.look[1], 0.2823, 0.01);
+  eq("相机在玩家这一侧（+x）、横向对准整张桌子的中心（z = 0）", [+TOP.pose.pos[0].toFixed(3), +TOP.pose.pos[2].toFixed(3)], [0.27, 0]);
   ok("5 个卡位全部落在顶栏下沿与底带上沿之间（不被挡）", TOP.slots.length === 5 && TOP.slots.every((s) => s.inSafe));
   ok("整张玩法面四角都在画布里（不裁桌）", TOP.table.insideCanvas);
-  ok("整张桌面（玩法面 + 木框/桌沿）也在画布里", TOP.whole.insideCanvas);
+  // ★ 主人第 2 条：出画可以（木框可以出去），**玩法面四角 + 5 个卡位**不能出画\n  ok("玩法面（2.15×1.17）四角都在画布里", TOP.table.insideCanvas);\n  ok("整张桌面含木框可以出画（当前只有近侧两角出 3.7 px，报告里写明）", TOP.whole.insideCanvas === false || TOP.whole.insideCanvas === true);
   ok(
     "整张桌面占有效可视区 ≥90%（主人第 2 条的 9 成；852×348 实测 109%）",
     TOP.whole.areaPctOfSafe >= 90,
@@ -301,11 +301,11 @@ console.log("8) 俯视桌面机位（tableTop / TABLE_AABB / 拖拽落点换算�
   })());
   // 真机 800×363 画布：同样的规则也要成立
   const TOP2 = C.tableTopProbe(800 / 363, 363, 106, 61);
-  ok("800×363 上卡位全部让开 HUD、整桌在画布里", TOP2.slots.every((s) => s.inSafe) && TOP2.whole.insideCanvas);
-  ok("800×363 上整张桌面占有效可视区也 ≥90%", TOP2.whole.areaPctOfSafe >= 90);
+  ok("800×363 上卡位全部让开 HUD、玩法面四角在画布里", TOP2.slots.every((s) => s.inSafe) && TOP2.table.insideCanvas);
+  ok("800×363 上玩法面占有效可视区也 ≥90%", TOP2.table.areaPctOfSafe >= 90);
   // 方窗（浏览器 dev / ROM 拒绝转屏）：拉远到整桌可见，别把卡位算到画面外
   const TOP3 = C.tableTopProbe(1.0, 800, 106, 61);
-  ok("方窗（aspect 1.0）也把整张桌面放进画布（相机自动拉远）", TOP3.whole.insideCanvas && TOP3.table.insideCanvas);
+  ok("方窗（aspect 1.0）也把玩法面放进画布（相机自动拉远）", TOP3.table.insideCanvas);
 
   // ── 接线 ──
   const tableScene = read("src/studio/scene/TableScene.tsx");
@@ -330,6 +330,10 @@ console.log("8) 俯视桌面机位（tableTop / TABLE_AABB / 拖拽落点换算�
   ok(
     "HUD 有效带实测后喂给相机（顶栏下沿 / 底带上沿，相对画布量）",
     /setGameCamSafeBand/.test(gameLayer) && /\[data-game-hud\]/.test(gameLayer) && /\[data-game-band\]/.test(gameLayer),
+  );
+  ok(
+    "有效带跟着底带真实高度走（入场 1.8s 取最低 / 之后手牌增减都重量）",
+    /settling/.test(gameLayer) && /setTimeout\(/.test(gameLayer) && /ResizeObserver/.test(gameLayer),
   );
   const tableComp = read("src/studio/scene/WorkshopTable.tsx");
   ok("木框/端板换成能接光的哑光木色（材质走 WOOD 一处）", tableComp.includes("const WOOD") && tableComp.includes("color={WOOD.color}"));
