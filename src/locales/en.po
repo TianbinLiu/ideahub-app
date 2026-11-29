@@ -278,6 +278,10 @@ msgstr "; the process could not be made public either ({0})"
 msgid "：（没挂道具）"
 msgstr ": (no items)"
 
+#: src/studio/game/ui/DuelPanel.tsx
+msgid "：（道具位空着）"
+msgstr ": (prop slot empty)"
+
 #. placeholder {0}: quote !== o.text ? "…" : ""
 #: src/studio/canvasAgent.ts
 msgid "：「{quote}{0}」"
@@ -308,6 +312,12 @@ msgstr ". Attach a character card with images (the material button at the bottom
 #: src/pages/AdminPage.tsx
 msgid "· {0} 举报"
 msgstr "· reported by {0}"
+
+#. placeholder {0}: tableRoles.length
+#. placeholder {1}: view.table.scene ? 1 : 0
+#: src/studio/game/ui/DuelPanel.tsx
+msgid "· {0} 角色 / {1} 场景 / {itemCount} 道具"
+msgstr "· {0} characters / {1} scene / {itemCount} props"
 
 #: src/components/GenTrace.tsx
 msgid "· {doneCount}/{total} 步"
@@ -774,8 +784,8 @@ msgstr "{0} · {1, plural, one {# character} other {# characters}}"
 #. placeholder {1}: snapshot.cardIds.length
 #. placeholder {2}: snapshot.size
 #: src/studio/game/ui/DuelMatchReady.tsx
-msgid "{0} · {1} 张 · {2} 人局"
-msgstr "{0} · {1} cards · {2}-player match"
+#~ msgid "{0} · {1} 张 · {2} 人局"
+#~ msgstr "{0} · {1} cards · {2}-player match"
 
 #. placeholder {0}: sp.name
 #. placeholder {1}: sp.lines
@@ -4234,6 +4244,10 @@ msgstr "❤ HP"
 msgid "➡ 下一回合"
 msgstr "➡ Next round"
 
+#: src/studio/game/ui/PhaseBar.tsx
+msgid "➡ 下一段"
+msgstr "➡ Next segment"
+
 #: src/components/flow/FlowCanvas.tsx
 msgid "⟳ 转横屏"
 msgstr "⟳ Rotate to landscape"
@@ -4446,6 +4460,10 @@ msgstr "🎬 Start shooting"
 #: src/components/flow/FlowCanvas.tsx
 #~ msgid "🎬 挑一套方案（{0} 套已推演好）"
 #~ msgstr "🎬 Pick a plan ({0, plural, one {# plan ready} other {# plans ready}})"
+
+#: src/studio/game/ui/DuelPanel.tsx
+msgid "🎬 生成这一段"
+msgstr "🎬 Generate this segment"
 
 #. placeholder {0}: editor.refVideo.durationSec.toFixed(1)
 #: src/studio/ui/projection.tsx
@@ -5220,6 +5238,10 @@ msgstr "4K textures · 150K faces · sharpest but heavy on GPU memory (she 3.9MB
 msgid "6 位验证码"
 msgstr "6-digit code"
 
+#: src/studio/game/ui/PhaseBar.tsx
+msgid "6 段打完了：累计段分排名看排行榜"
+msgstr "All 6 segments are done — cumulative ranks are on the leaderboard"
+
 #: src/data/economy.ts
 msgid "768p · 可直接用素材卡的形象参考图出片（一段最多 {max} 张图）· 出片一定带 AI 生成的环境音，不参考卡上的声音样本"
 msgstr "768p · can render straight from the cards' reference images (up to {max} images per segment) · videos always come with AI-generated ambient sound; voice samples on cards aren't used"
@@ -5568,8 +5590,8 @@ msgid "QQ 这次没有给回授权码，请再点一次，或者用手机号、�
 msgstr "QQ didn't send back an authorization code this time. Tap again, or sign in with your phone number or e-mail."
 
 #: src/studio/game/ui/DuelMatchReady.tsx
-msgid "QUEUE · 创意对对碰"
-msgstr "QUEUE · CREATIVE DUEL"
+#~ msgid "QUEUE · 创意对对碰"
+#~ msgstr "QUEUE · CREATIVE DUEL"
 
 #: src/ai/arkClient.ts
 #~ msgid "Seedance 任务{status}"
@@ -5595,6 +5617,10 @@ msgstr "Seedream returned no image"
 #: src/components/CoverPicker.tsx
 #~ msgid "Seedream 真实生成，约 20-30 秒"
 #~ msgstr "Real Seedream generation, about 20–30 seconds"
+
+#: src/studio/game/ui/DuelMatchReady.tsx
+msgid "START · 创意对对碰"
+msgstr "START · Creative Duel"
 
 #: src/pages/SupportPersonaNewPage.tsx
 msgid "TA 回"
@@ -5776,6 +5802,7 @@ msgstr "One sentence: who, what, and the tone. If filled, after laying out you c
 #~ msgstr "One line: what is this round's shot? (e.g. a girl turns back in the rain at night)"
 
 #: src/studio/game/ui/CreatePanel.tsx
+#: src/studio/game/ui/DuelPanel.tsx
 msgid "一句话：这一段拍什么？（例如：雨夜里一个女孩回头）"
 msgstr "One line: what is this shot about? (e.g. a girl turns around in the rain at night)"
 
@@ -6864,6 +6891,10 @@ msgstr "Not valid"
 msgid "不同意，退出登录"
 msgstr "Disagree and log out"
 
+#: src/studio/game/ui/GameHud.tsx
+msgid "不回手牌"
+msgstr "not returned to hand"
+
 #: src/pages/CutPage.tsx
 msgid "不在时间轴上的段，点一下加回来："
 msgstr "Segments not on the timeline — tap to add back:"
@@ -7037,6 +7068,10 @@ msgstr "Can't like your own"
 #: src/studio/game/ui/CreatePanel.tsx
 msgid "不花 token：用占位片交这一期"
 msgstr "No tokens: submit a placeholder clip"
+
+#: src/studio/game/ui/DuelPanel.tsx
+msgid "不花 token：用占位片交这一段"
+msgstr "No tokens: submit a placeholder clip for this segment"
 
 #: src/pages/ProfilePage.tsx
 msgid "不要了"
@@ -8716,6 +8751,7 @@ msgid "保存这把混音"
 msgstr "Save this mix"
 
 #: src/studio/game/ui/DuelDeckPreselect.tsx
+#: src/studio/game/ui/DuelHandRail.tsx
 msgid "保底"
 msgstr "Fallback"
 
@@ -9666,6 +9702,10 @@ msgid "关闭"
 msgstr "Close"
 
 #: src/studio/game/ui/LeaderboardWindow.tsx
+msgid "关闭 · 下一段"
+msgstr "Close · Next segment"
+
+#: src/studio/game/ui/LeaderboardWindow.tsx
 msgid "关闭 · 回桌面（发利息）"
 msgstr "Close · back to table (pay interest)"
 
@@ -9833,6 +9873,7 @@ msgstr "Crop out logos and watermarks"
 #: src/pages/EditPage.tsx
 #: src/pages/PublishPage.tsx
 #: src/pages/tutor/TutorNewPage.tsx
+#: src/studio/game/ui/DuelMatchReady.tsx
 #: src/studio/game/ui/WrapupPanel.tsx
 msgid "再试一次"
 msgstr "Try again"
@@ -10808,6 +10849,7 @@ msgstr "Create your own video template"
 #~ msgid "创建房间"
 #~ msgstr "Create room"
 
+#: src/studio/game/ui/GameHud.tsx
 #: src/studio/game/ui/Lobby.tsx
 #: src/studio/game/ui/LobbyModeSelect.tsx
 msgid "创意对对碰"
@@ -11185,8 +11227,12 @@ msgid "券：要正式账号"
 msgstr "Tickets: full account only"
 
 #: src/studio/game/ui/DuelMatchReady.tsx
-msgid "券与经典对局同一套；队列本轮只到这一步，下一轮接入。"
-msgstr "Tickets are the same as Classic; the queue stops at this step this round and lands next round."
+#~ msgid "券与经典对局同一套；队列本轮只到这一步，下一轮接入。"
+#~ msgstr "Tickets are the same as Classic; the queue stops at this step this round and lands next round."
+
+#: src/studio/game/ui/DuelMatchReady.tsx
+msgid "券与经典对局同一套。这一轮在机上直接与 AI 对手开局（服务端队列下一轮接入）。"
+msgstr "Tickets work exactly like Classic. This round starts on-device against AI opponents (the server queue comes next round)."
 
 #: src/ai/failCharge.ts
 msgctxt "失败提示括号里说钱的短语（会被当占位符 moneyBrief 嵌进括号：英文小写开头、不带句号）"
@@ -11543,8 +11589,8 @@ msgid "匹配模式"
 msgstr "Match size"
 
 #: src/studio/game/ui/DuelMatchReady.tsx
-msgid "匹配队列与 6 段对局下一轮接入：这一下没有发出匹配请求，也不会开成一局经典对局。"
-msgstr "The matchmaking queue and the 6-segment match land next round: nothing was sent just now and no Classic match was started."
+#~ msgid "匹配队列与 6 段对局下一轮接入：这一下没有发出匹配请求，也不会开成一局经典对局。"
+#~ msgstr "The matchmaking queue and the 6-segment match land next round: nothing was sent just now and no Classic match was started."
 
 #: src/studio/game/labels.ts
 msgid "医疗补给"
@@ -11812,6 +11858,13 @@ msgstr "Decks"
 msgid "卡组 {0}"
 msgstr "Deck {0}"
 
+#. placeholder {0}: duel.deckName
+#. placeholder {1}: duel.hand
+#. placeholder {2}: duel.trash
+#: src/studio/game/ui/DuelPanel.tsx
+msgid "卡组「{0}」· 手牌 {1} · 废纸篓 {2}"
+msgstr "Deck \"{0}\" · Hand {1} · Trash {2}"
+
 #: src/data/account.ts
 msgid "卡组不存在"
 msgstr "This deck doesn't exist"
@@ -11821,8 +11874,8 @@ msgid "卡组不存在或不属于你"
 msgstr "This deck doesn't exist or isn't yours"
 
 #: src/studio/game/ui/DuelMatchReady.tsx
-msgid "卡组与人数按你按下键的那一刻记下；匹配期间改卡组不影响这一局。"
-msgstr "The deck and player count are snapshotted the moment you press; editing the deck during matchmaking won't affect this game."
+#~ msgid "卡组与人数按你按下键的那一刻记下；匹配期间改卡组不影响这一局。"
+#~ msgstr "The deck and player count are snapshotted the moment you press; editing the deck during matchmaking won't affect this game."
 
 #: src/studio/game/ui/DuelDeckPreselect.tsx
 msgid "卡组内容"
@@ -12021,6 +12074,10 @@ msgstr "Reason: {0}. <0>It only exists in this session right now</0> — you can
 #: src/studio/gridDraftStore.ts
 msgid "原因不明"
 msgstr "Unknown reason"
+
+#: src/studio/game/ui/DuelMatchReady.tsx
+msgid "原因在下面那条红字里（卡组 / 卡片库 / 人数）。改好再按一次「开始匹配」。"
+msgstr "The reason is in the red line below (deck / card library / seats). Fix it and press Start Match again."
 
 #: src/data/cardViews.ts
 msgid "原图长宽比超过 3:1，已居中裁切——Seedream 不收超出这个比例的参考图"
@@ -12809,7 +12866,6 @@ msgstr "Uses the whole frame"
 #: src/pages/RecipePage.tsx
 #: src/pages/SupportModelNewPage.tsx
 #: src/pages/SupportPage.tsx
-#: src/studio/game/ui/DuelMatchReady.tsx
 #: src/studio/game/ui/SearchingC.tsx
 #: src/studio/stage/StageOverlay.tsx
 #: src/studio/ui/NpcDialog.tsx
@@ -13546,6 +13602,10 @@ msgstr "One sticker per person every 2 seconds"
 msgid "同一人 2 秒最多 1 条 · 还差 {0} 秒"
 msgstr "One per person every 2s · {0}s to go"
 
+#: src/studio/game/ui/DuelHandRail.tsx
+msgid "同一张卡整局只出现一次"
+msgstr "Each card appears only once per match"
+
 #: src/components/guide/tours.tsx
 msgid "同一条片的另一面"
 msgstr "The other side of the video"
@@ -14239,11 +14299,13 @@ msgid "场景{0}"
 msgstr "Scene {0}"
 
 #: src/studio/game/ui/CreatePanel.tsx
+#: src/studio/game/ui/DuelPanel.tsx
 msgid "场景位"
 msgstr "Scene slot"
 
 #. placeholder {0}: gameCardName(view.table.scene)
 #: src/studio/game/ui/CreatePanel.tsx
+#: src/studio/game/ui/DuelPanel.tsx
 msgid "场景位：{0}"
 msgstr "Scene slot: {0}"
 
@@ -14361,6 +14423,7 @@ msgid "处理举报（下架 / 驳回 / 删除）· 平台数据"
 msgstr "Handle reports (take down / dismiss / delete) · platform data"
 
 #: src/studio/game/duel/duelReasons.ts
+#: src/studio/game/labels.ts
 msgid "备用道具"
 msgstr "Spare prop"
 
@@ -15412,6 +15475,10 @@ msgstr "Show segments ▾"
 msgid "展开手牌"
 msgstr "Show hand"
 
+#: src/studio/game/ui/DuelHandRail.tsx
+msgid "展开手牌详情"
+msgstr "Expand hand details"
+
 #: src/components/support/SafetyCard.tsx
 msgid "展开求助卡"
 msgstr "Expand help card"
@@ -16417,8 +16484,8 @@ msgid "已计费"
 msgstr "charged"
 
 #: src/studio/game/ui/DuelMatchReady.tsx
-msgid "已记下这一局"
-msgstr "This game is saved"
+#~ msgid "已记下这一局"
+#~ msgstr "This game is saved"
 
 #: src/pages/SupportPersonasPage.tsx
 msgid "已购"
@@ -16650,6 +16717,16 @@ msgstr "Turning around in a ruined city as a giant monster emerges from the clou
 #: src/studio/game/labels.ts
 msgid "废弃剧院"
 msgstr "Abandoned Theater"
+
+#: src/studio/game/ui/DuelHandRail.tsx
+#: src/studio/game/ui/GameHud.tsx
+msgid "废纸篓"
+msgstr "Trash"
+
+#. placeholder {0}: duel.trash
+#: src/studio/game/ui/DuelHandRail.tsx
+msgid "废纸篓 {0} 张：点开看清单"
+msgstr "Trash {0}: tap to see the list"
 
 #: src/studio/flowStore.ts
 msgid "延长 · 接着第 {n} 段往后拍"
@@ -17357,6 +17434,10 @@ msgstr "To change the video's content, use “🛠 Remake” below to bring its 
 msgid "想法"
 msgstr "Idea"
 
+#: src/studio/game/ui/DuelPanel.tsx
+msgid "想法 {length}/{limit} 字"
+msgstr "Idea {length}/{limit} chars"
+
 #: src/components/blockout/BoxFramePicker.tsx
 msgid "慢放 0.25 倍"
 msgstr "Slow motion 0.25×"
@@ -17817,6 +17898,8 @@ msgid "手机空间不够，这一段没写完。腾点空间再点一次。"
 msgstr "Your phone is out of storage, so this segment wasn't fully written. Free up some space and tap again."
 
 #: src/studio/game/ui/BagBar.tsx
+#: src/studio/game/ui/DuelHandRail.tsx
+#: src/studio/game/ui/GameHud.tsx
 msgid "手牌"
 msgstr "Hand"
 
@@ -17998,12 +18081,17 @@ msgstr "A skill is the sentence you send to the canvas — write that sentence f
 msgid "把 1～3 种音色按比例调成自己的嗓子，可以发布成声音模板。"
 msgstr "Blend 1–3 voices into your own and publish it as a voice template."
 
+#: src/studio/game/ui/PhaseBar.tsx
+msgid "把 5 张手牌拖进桌面虚框（角色位 / 场景位），道具拖到人身上；写一句想法就能出片"
+msgstr "Drag the 5 hand cards onto the table frames (role / scene), drop props onto a character, then write an idea to generate"
+
 #. placeholder {0}: gameCardName(card)
 #: src/studio/game/ui/CreatePanel.tsx
 #~ msgid "把「{0}」从{typeName}槽里拿回来"
 #~ msgstr "Take “{0}” back out of the {typeName} slot"
 
 #. placeholder {0}: gameCardName(card)
+#: src/studio/game/ui/DuelHandRail.tsx
 #: src/studio/game/ui/ItemRail.tsx
 msgid "把「{0}」拖到一张角色卡上装备"
 msgstr "Drag {0} onto a character card to equip it"
@@ -18012,6 +18100,11 @@ msgstr "Drag {0} onto a character card to equip it"
 #: src/studio/game/ui/BagBar.tsx
 msgid "把「{0}」拖到桌面空位上"
 msgstr "Drag {0} onto an empty table slot"
+
+#. placeholder {0}: gameCardName(card)
+#: src/studio/game/ui/DuelHandRail.tsx
+msgid "把「{0}」拖到桌面虚框里"
+msgstr "Drag \"{0}\" onto a table frame"
 
 #. placeholder {0}: gameCardName(card)
 #. placeholder {1}: cardTypeName(card.type)
@@ -18173,6 +18266,10 @@ msgstr "Voting"
 #: src/studio/game/ui/ScoringVoteStage.tsx
 msgid "投票 / 点赞"
 msgstr "Voting / likes"
+
+#: src/studio/game/ui/PhaseBar.tsx
+msgid "投票 / 点赞页：给别人的段点赞、投一票"
+msgstr "Vote / like page: like other people's segments and cast your vote"
 
 #: src/studio/game/ui/SpectateScreen.tsx
 msgid "投票中"
@@ -18400,6 +18497,10 @@ msgstr "Drag to move; pinch or use the slider to zoom"
 #: src/studio/game/ui/BagBar.tsx
 msgid "拖卡到桌面空位"
 msgstr "Drag a card onto an empty table slot"
+
+#: src/studio/game/ui/DuelHandRail.tsx
+msgid "拖卡到桌面虚框"
+msgstr "Drag cards onto the table frames"
 
 #: src/studio/StudioPage.tsx
 #~ msgid "拖卡片到虚线卡位做一段 · 单点看详情"
@@ -18928,6 +19029,18 @@ msgstr "Switch speaking styles. The support page and the website's home page sha
 #: src/components/flow/ModePicker.tsx
 msgid "换上你的主角就出"
 msgstr "Drop in your lead"
+
+#: src/studio/game/ui/DuelHandRail.tsx
+msgid "换下 / 清台的卡，不会回来"
+msgstr "Cards swapped out or cleared never come back"
+
+#: src/studio/game/ui/DuelHandRail.tsx
+msgid "换下 / 清台的卡进废纸篓，不回手牌、不回卡组"
+msgstr "Swapped or cleared cards go to the trash — never back to hand or deck"
+
+#: src/studio/game/ui/GameLayer.tsx
+msgid "换下来的卡进了废纸篓（不回手牌）"
+msgstr "The swapped card went to the trash (not back to hand)"
 
 #: src/pages/WorkshopPage.tsx
 msgid "换个卡种，或者搜一个词"
@@ -19791,6 +19904,10 @@ msgstr "Hide gestures"
 #: src/studio/game/ui/BagBar.tsx
 msgid "收起手牌"
 msgstr "Hide hand"
+
+#: src/studio/game/ui/DuelHandRail.tsx
+msgid "收起手牌详情"
+msgstr "Collapse hand details"
 
 #: src/components/FeedActionSheet.tsx
 msgid "收起按钮和文字"
@@ -22064,6 +22181,10 @@ msgstr "Table"
 msgid "桌面上摆好卡、写一句提示词，点「🎬 视频生成」真出片（或交占位片）"
 msgstr "Place your cards on the table, write a prompt, and hit 「🎬 Generate video」 for a real clip (or submit a placeholder)"
 
+#: src/studio/game/ui/DuelPanel.tsx
+msgid "桌面上还没有角色卡——从下面的手牌条把人物卡拖进角色位。"
+msgstr "No character on the table yet — drag a character card from the hand bar below into a role slot."
+
 #: src/studio/game/ui/CreatePanel.tsx
 msgid "桌面上还没有角色卡——从下面的背包条把角色卡拖进空位。"
 msgstr "No character cards on the table yet — drag one from the bag bar below into an empty slot."
@@ -23215,6 +23336,10 @@ msgstr "Steps"
 msgid "武侠山水"
 msgstr "Wuxia mountains"
 
+#: src/studio/game/ui/GameHud.tsx
+msgid "段"
+msgstr "Segment"
+
 #. placeholder {0}: a.segIndex + 1
 #: src/pages/CutPage.tsx
 msgid "段{0}"
@@ -23374,6 +23499,10 @@ msgstr "Each segment gets one picked plan; the shot fields go into the plan boar
 #: src/pages/CreatePage.tsx
 #~ msgid "每段三选一，可回头改"
 #~ msgstr "Pick one of three for each segment; change it later if you like"
+
+#: src/studio/game/ui/GameHud.tsx
+msgid "每段抽 5 张"
+msgstr "5 cards drawn per segment"
 
 #: src/components/flow/GridShotsWizard.tsx
 msgid "每段时长"
@@ -24422,8 +24551,8 @@ msgid "游客 · 升级为正式账号"
 msgstr "Guest · Upgrade to a full account"
 
 #: src/studio/game/ui/DuelMatchReady.tsx
-msgid "游客不能开局：真正接上队列后，这一下仍然要正式账号。"
-msgstr "Guests can't start a game: even once the queue lands, this step still needs a full account."
+#~ msgid "游客不能开局：真正接上队列后，这一下仍然要正式账号。"
+#~ msgstr "Guests can't start a game: even once the queue lands, this step still needs a full account."
 
 #: src/studio/game/ui/DuelMatchReady.tsx
 msgid "游客不能开局：这一下要正式账号（点它看怎么升级）"
@@ -25823,6 +25952,7 @@ msgid "用化名，别写真实教授的名字 —— 发布到市场时服务�
 msgstr "Use a pseudonym, not a real professor’s name — the server blocks it at publish time."
 
 #: src/studio/game/ui/CreatePanel.tsx
+#: src/studio/game/ui/DuelPanel.tsx
 msgid "用占位片交片"
 msgstr "Submit placeholder clip"
 
@@ -27656,6 +27786,7 @@ msgstr "An empty deck can't be shared. Add some cards first."
 #~ msgstr "Empty slot"
 
 #: src/studio/game/duel/duelReasons.ts
+#: src/studio/game/labels.ts
 msgid "空白地图"
 msgstr "Blank Map"
 
@@ -27790,8 +27921,8 @@ msgstr "Step {0} / {1}"
 
 #. placeholder {0}: segmentNoOf(round) || MATCH_PHASES
 #: src/studio/game/ui/ScoringVoteStage.tsx
-msgid "第 {0} / {MATCH_PHASES} 段"
-msgstr "Segment {0} / {MATCH_PHASES}"
+#~ msgid "第 {0} / {MATCH_PHASES} 段"
+#~ msgstr "Segment {0} / {MATCH_PHASES}"
 
 #. placeholder {0}: stepNow + 1
 #: src/studio/game/ui/DealingB.tsx
@@ -27916,6 +28047,11 @@ msgstr "Segment {0} · Video"
 #: src/components/flow/FlowCanvas.tsx
 msgid "第 {0} 段 · 挑一套方案"
 msgstr "Segment {0} · pick a plan"
+
+#. placeholder {0}: view.hud.segment
+#: src/studio/game/ui/GenSheet.tsx
+msgid "第 {0} 段 · 生成这一段"
+msgstr "Segment {0} · Generate this segment"
 
 #. placeholder {0}: i + 1
 #: src/studio/flowStore.ts
@@ -28155,6 +28291,12 @@ msgstr "Segment {0}/{1} · direction chosen"
 #: src/studio/ui/projection.tsx
 msgid "第 {0}/{1} 段 · 选择走向"
 msgstr "Segment {0}/{1} · choose a direction"
+
+#. placeholder {0}: duel?.segment ?? 1
+#. placeholder {1}: duel?.segments ?? 6
+#: src/studio/game/ui/DuelPanel.tsx
+msgid "第 {0}/{1} 段：把 5 张手牌拖进虚框（角色位 / 场景位），道具拖到人身上，写一句想法就能出片。"
+msgstr "Segment {0}/{1}: drag the 5 hand cards into the frames (role / scene), drop props onto a character, then write an idea to generate."
 
 #. placeholder {0}: (p.group?.index ?? 0) + 1
 #. placeholder {0}: (part.group?.index ?? 0) + 1
@@ -28562,7 +28704,12 @@ msgstr "Segment {seg}/{total}: the AI is identifying who's in the picture… (ta
 msgid "第 {segList} 段的真实时长没量到：字幕和配音是按申报的时长排的，时间可能对不上；闪黑与片尾淡出这一次没有做。回剪辑页把这几段各播一下（播过就量到了），再合一次。"
 msgstr "The real length of segment {segList} couldn't be measured: captions and voiceovers were timed by the declared length and may be off, and the fades were skipped this time. Go back to the editor, play those segments once (that measures them), and merge again."
 
+#: src/studio/game/ui/PhaseBar.tsx
+msgid "第 {segment} 段结算完了——累计段分在排行榜上"
+msgstr "Segment {segment} settled — cumulative segment scores are on the leaderboard"
+
 #: src/studio/game/ui/LeaderboardWindow.tsx
+#: src/studio/game/ui/ScoringVoteStage.tsx
 msgid "第 {segmentNo} / {MATCH_PHASES} 段"
 msgstr "Segment {segmentNo} / {MATCH_PHASES}"
 
@@ -30461,9 +30608,14 @@ msgstr "Cast"
 #~ msgid "角色 / 场景卡拖到桌面空位；道具在右侧栏"
 #~ msgstr "Drag character / scene cards onto table slots; items are in the right rail"
 
+#: src/studio/game/ui/DuelPanel.tsx
+msgid "角色位"
+msgstr "Role slot"
+
 #. placeholder {0}: index + 1
 #. placeholder {1}: gameCardName(card)
 #: src/studio/game/ui/CreatePanel.tsx
+#: src/studio/game/ui/DuelPanel.tsx
 msgid "角色位 {0}：{1}"
 msgstr "Character slot {0}: {1}"
 
@@ -31504,6 +31656,7 @@ msgid "跨设备同步要正式账号：游客身份只在这台设备上。"
 msgstr "Cross-device sync needs a full account: a guest account lives only on this device."
 
 #: src/studio/game/duel/duelReasons.ts
+#: src/studio/game/labels.ts
 msgid "路人甲"
 msgstr "Passerby"
 
@@ -31882,6 +32035,10 @@ msgstr "Still couldn't sync to the server"
 #: src/studio/gridDraftStore.ts
 msgid "还是没问到服务端收没收到上一组（网络不稳）——网好了再点「接着等上一组」"
 msgstr "Still couldn’t find out whether the server got the previous set (unstable network) — once the network is back, tap “Pick up the previous set” again"
+
+#: src/studio/game/ui/DuelHandRail.tsx
+msgid "还是空的——换下来的卡会进这里"
+msgstr "Empty so far — swapped cards will land here"
 
 #. placeholder {0}: failure.count ?? 0
 #: src/studio/game/reasons.ts
@@ -32719,6 +32876,10 @@ msgstr "This game runs with {0} real players: the server's rounds count real pla
 msgid "这一局有 {0} 段成片，会存成 {1} 个文件（每回合一个）。"
 msgstr "This match has {0} finished clips; they'll be saved as {1} files (one per round)."
 
+#: src/studio/game/ui/DuelMatchReady.tsx
+msgid "这一局没开起来"
+msgstr "This match did not start"
+
 #: src/studio/game/historyReasons.ts
 msgid "这一局没有回放（房间已结束或本机对局）"
 msgstr "No replay for this match (the room has ended, or this was a local match)"
@@ -32839,6 +33000,14 @@ msgstr "This one was drawn from an earlier two-shot (or the people or setting ch
 #: src/components/flow/DialogueWizard.tsx
 msgid "这一张没核对上（AI 没看成），要看就自己看一眼：应该只有这两个人。"
 msgstr "This shot wasn’t checked (the AI check didn’t go through) — have a look yourself: only these two people should be in it."
+
+#: src/studio/game/ui/DuelHandRail.tsx
+msgid "这一手已经全部摆出去了"
+msgstr "Everything in this hand is on the table"
+
+#: src/studio/game/ui/DuelHandRail.tsx
+msgid "这一手摆完了——点生成出片，或者进投票"
+msgstr "This hand is placed — generate a clip, or go vote"
 
 #: src/pages/tutor/TutorRunPage.tsx
 msgid "这一批没整理出东西。"
@@ -33348,6 +33517,20 @@ msgstr "This segment is rendered: changing the aspect only applies after regener
 msgid "这一段已经不是白模段了，预览没处放（图钱已经花掉）"
 msgstr "This segment is no longer a blockout segment, so there's nowhere to put the preview (the image cost has been spent)"
 
+#. placeholder {0}: roundView.mine.entry.cards.length
+#: src/studio/game/ui/PhaseBar.tsx
+msgid "这一段已经交片了（{0} 张卡 + 一句想法）"
+msgstr "This segment is submitted ({0} cards + one idea)"
+
+#: src/studio/game/ui/DuelPanel.tsx
+msgid "这一段已经交过一条占位片（{VIDEO_SECONDS} 秒）——想要真片子就点「🎬 生成这一段」。"
+msgstr "This segment already has a placeholder clip ({VIDEO_SECONDS}s) — tap \"🎬 Generate this segment\" for a real one."
+
+#. placeholder {0}: Math.round(mine.entry.seconds)
+#: src/studio/game/ui/DuelPanel.tsx
+msgid "这一段已经交过了（真出片的那一条，{0} 秒）——改了想法 / 重摆卡之后可以再交一次。"
+msgstr "This segment is submitted (the real clip, {0}s) — change the idea or cards and submit again."
+
 #: src/studio/flowStore.ts
 msgid "这一段已经出片，拆不了——想改分段就先删掉本段再重新铺"
 msgstr "This segment already has a video and can't be split — to change the split, delete it and lay it out again"
@@ -33603,7 +33786,12 @@ msgstr "This segment's video wasn't kept; it needs to be generated again (charge
 msgid "这一段的截帧流还在取（成片有 20MB 级，稍等几秒再点圈选）"
 msgstr "This segment's frame stream is still loading (videos run around 20MB — wait a few seconds, then try circling again)"
 
+#: src/studio/game/ui/DuelHandRail.tsx
+msgid "这一段的手牌"
+msgstr "This segment's hand"
+
 #: src/studio/game/ui/CreatePanel.tsx
+#: src/studio/game/ui/DuelPanel.tsx
 msgid "这一段的提示词"
 msgstr "Prompt for this shot"
 
@@ -36197,6 +36385,7 @@ msgstr "Prop"
 #. placeholder {0}: view.equippedOnRole[card.id]?.length ?? 0
 #. placeholder {1}: view.itemLimit
 #: src/studio/game/ui/CreatePanel.tsx
+#: src/studio/game/ui/DuelPanel.tsx
 msgid "道具 {0}/{1}"
 msgstr "Items {0}/{1}"
 

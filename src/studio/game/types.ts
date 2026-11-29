@@ -13,6 +13,17 @@
  *   中文文案等 G2 界面那一步走 Lingui（check-i18n 的棘轮拦新增中文字面量，纯规则模块不引 @lingui）。
  */
 
+import type { DraftedSegment } from "./duel/draft";
+
+/**
+ * 对局玩法（2026-11-29 阶段 3B）。
+ *   classic = 原经济玩法（金币 / 利息 / 商店 / 事件回合 / 风格卡，一个字段都没动）；
+ *   duel    = 创意对对碰（6 段、每段从自己的卡组抽 5 张手牌；无金币 / 无利息 / 无商店 / 无事件 / 无风格）。
+ * ★ 缺省按 classic 读（老状态 / 联机快照 / 草稿里没有这一位时都要落到经典那一条路上）——
+ *   判据只在 `modeOf(state)` 一处（duel/duelGame.ts），别在界面里各写 `state.mode === "duel"`。
+ */
+export type GameMode = "classic" | "duel";
+
 /** 卡牌种类：§2.1 角色 / 场景 / 道具。 */
 export type CardType = "role" | "scene" | "item";
 
@@ -343,7 +354,50 @@ export interface RoundSettlement {
   streaks: StreakEntry[];
 }
 
+/**
+ * 一名玩家的对对碰账本（阶段 3B）：牌库快照 + 6 段抽好的牌 + 废纸篓。
+ *
+ * ★ 手牌就是 `GamePlayer.bag`（复用经典"没摆到桌上的卡"那一格，见设计稿 §E3）：
+ *   `bag` 里的卡 = 这一段手上还没摆出去的卡。段末清台 / 换下的卡进 `discarded`，
+ *   **绝不回 bag、也不回牌库**（主人 2026-11-29 点名："被替换下架的卡进废纸篓、不回卡组/手牌"）。
+ * ★ `draft` 是**整局 6 段 × 5 张**（duel/draft.drawDuelDraft 的产出）：同一张卡整局只出现一次；
+ *   牌不够时由保底卡补并标 `fallback`。每段开始时只把当前那 5 张发进手牌。
+ * ★ `discarded` 只进不出（一张卡不可能"从废纸篓捡回来"）：废纸篓计数与列表都读这一格。
+ */
+export interface DuelSeatState {
+  deckId: string;
+  deckName: string;
+  /** 预选卡组的 id 快照（去重后） */
+  cardIds: string[];
+  /** 整局 6 段 × 5 张（抽牌那一刻固定；同一 seed 可复现） */
+  draft: DraftedSegment[];
+  /** 已经发到第几段（1~6；0 = 还没发）。发过就不再发 —— 同一段重进也不补手牌。 */
+  dealt: number;
+  /** 废纸篓（顺序 = 掉落顺序；**只进不出**） */
+  discarded: GameCard[];
+  /** 保底卡整局补了几张（HUD / 战报用；抽牌那一刻统计） */
+  fallbacks: number;
+  /** 保底卡实例序号：同一张保底卡一局能出现多次，靠 `<id>#<n>` 给每张实例一个唯一 id */
+  serial: number;
+  /** 这个座位的牌库里每张卡的形状（id → GameCard）：发手牌时照它造实例；保底卡不在里面（按 id 现造） */
+  catalog: Record<string, GameCard>;
+}
+
+/** 对局层的对对碰状态（mode === "duel" 时非空；经典局恒为 null，一个字段都不读）。 */
+export interface DuelState {
+  /** playerId → 这名玩家的账本（本机 + AI 各一份） */
+  seats: Record<string, DuelSeatState>;
+}
+
 export interface GameState {
+  /**
+   * 这一局是哪一种玩法（阶段 3B，缺省 classic）。
+   * ★ 只有两处按它分叉：rules 的 createGame（建局时的初值）与 matchFlow 的阶段翻译；
+   *   玩法内的改法在 `duel/duelGame.ts`（store 只转发，界面只看 view）。
+   */
+  mode: GameMode;
+  /** 对对碰账本；经典局 = null。 */
+  duel: DuelState | null;
   /**
    * 1 起（1~8）。**第 1、2 回合是纯事件回合**（2026-11-28 主人拍板：整回合只有事件屏，不出片、
    * 不计段分、不弹排行榜），第 3~8 回合出片（6 段 × 10 秒 = 每人 60 秒）。

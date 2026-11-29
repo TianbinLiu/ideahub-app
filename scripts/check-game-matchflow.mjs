@@ -120,6 +120,27 @@ console.log("4) reconcileMatchFlow（规则阶段 → 流程阶段）");
     const f = { stage: "table", phaseIndex: 0 };
     return M.reconcileMatchFlow(f, { phase: "shop", shopOpen: false }) === f;
   })());
+
+  // ── 2026-11-29（阶段 3B 创意对对碰）：同一张翻译表加 mode 参数 —— duel 跳过 stylePick / event / shop ──
+  const duelAt = (phase, stage = "matching", shopOpen = false) =>
+    M.reconcileMatchFlow({ stage, phaseIndex: 0 }, { phase, shopOpen, mode: "duel" }).stage;
+  eq("duel：style → table（没有选风格屏）", duelAt("style"), "table");
+  eq("duel：shop 且商店栏开着也 → table（没有商店）", duelAt("shop", "matching", true), "table");
+  eq("duel：event → table（没有事件回合）", duelAt("event"), "table");
+  eq("duel：create → table（桌面就是摆卡页）", duelAt("create"), "table");
+  eq("duel：create 时 generating 保留现场", duelAt("create", "generating"), "generating");
+  eq("duel：create 时 waiting 保留现场", duelAt("create", "waiting"), "waiting");
+  eq("duel：screening / voting → voting", [duelAt("screening"), duelAt("voting")], ["voting", "voting"]);
+  eq("duel：round-end / over → leaderboard", [duelAt("round-end"), duelAt("over")], ["leaderboard", "leaderboard"]);
+  eq(
+    "duel：没有 state → matching",
+    M.reconcileMatchFlow({ stage: "matching", phaseIndex: 0 }, { phase: null, shopOpen: false, mode: "duel" }).stage,
+    "matching",
+  );
+  eq("duel 开局直接在桌面（matchFlowAfterDuelStart）", M.matchFlowAfterDuelStart(), { stage: "table", phaseIndex: 0 });
+  // 经典路径一个字段没变：不传 mode / mode: "classic" 都还是老那一张表
+  eq("不传 mode 时仍按经典（shop + 开着 → shop）", M.reconcileMatchFlow({ stage: "table", phaseIndex: 1 }, { phase: "shop", shopOpen: true }).stage, "shop");
+  eq("mode: classic 显式传也按经典（style → stylePick）", M.reconcileMatchFlow({ stage: "matching", phaseIndex: 0 }, { phase: "style", shopOpen: false, mode: "classic" }).stage, "stylePick");
 }
 
 // ── 5. 生成 / 交片 / 投票 / 排行榜 / 下一期：能进能出（占位也要走通）──────────
@@ -506,6 +527,23 @@ console.log("8) 俯视桌面机位（tableTop / TABLE_AABB / 拖拽落点换算�
   ok("米制毡面暗角 0.42 → 0.16（老场景不动）", /metric \? "rgba\(0,0,0,0\.16\)" : "rgba\(0,0,0,0\.42\)"/.test(tableComp));
   ok("桌面补光（俯视这一端不再纯黑）", read("src/studio/scene/GsStep0Environment.tsx").includes("桌面补光"));
   ok("光毯近端抬亮（design 脚本 nearDark 0.42）", /nearDark: 0\.42/.test(read("design/gen-table-lightmap.mjs")));
+
+  // ── 2026-11-29（阶段 3B 创意对对碰）：接线只在"换组件 / 隐藏经济键"这几处 ──
+  const storeSrc = read("src/studio/game/store.ts");
+  const gameLayerSrc = read("src/studio/game/ui/GameLayer.tsx");
+  const phaseBarSrc = read("src/studio/game/ui/PhaseBar.tsx");
+  const hudSrc = read("src/studio/game/ui/GameHud.tsx");
+  const duelHand = read("src/studio/game/ui/DuelHandRail.tsx");
+  const duelPanel = read("src/studio/game/ui/DuelPanel.tsx");
+  ok("store 建局走 matchFlowAfterDuelStart（不经过选风格屏）", /match: matchFlowAfterDuelStart\(\)/.test(storeSrc));
+  ok("store 的经济 / 事件 / 风格动作在 duel 下先 return（不是回一句红字）", (storeSrc.match(/if \(isDuel\(state\)\) return;/g) ?? []).length >= 6);
+  ok("GameLayer：duel 换手牌条与创作面板", /duelMode \? <DuelHandRail/.test(gameLayerSrc) && /duelMode \? <DuelPanel/.test(gameLayerSrc));
+  ok("GameLayer：duel 不挂右侧道具栏（道具都在手牌条里）", /!inResult && !duelMode/.test(gameLayerSrc));
+  ok("PhaseBar：duel 不挂商店键", /!duelMode && state\.phase !== "event"/.test(phaseBarSrc));
+  ok("GameHud：duel 变体有段 / 手牌 / 废纸篓、没有金币那一格", /data-duel-hud/.test(hudSrc) && /data-duel-hand-stat/.test(hudSrc) && /data-duel-trash-stat/.test(hudSrc) && !/data-game-gold[^]*DuelHud/.test(hudSrc));
+  ok("DuelHandRail：废纸篓计数 + 清单（只进不出的那个读法）", /data-duel-trash-count/.test(duelHand) && /discarded\.map/.test(duelHand));
+  ok("DuelHandRail：道具是「拖到角色身上」（equip）", /kind: card\.type === "item" \? "equip" : "place"/.test(duelHand));
+  ok("DuelPanel：生成按钮开 GenSheet（出片链路与经典同一份）", /GenSheet view=\{view\}/.test(duelPanel) && duelPanel.includes("生成这一段"));
 }
 
 // ── 汇总 ───────────────────────────────────────────────────────────────────

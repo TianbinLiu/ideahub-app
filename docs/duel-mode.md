@@ -1,8 +1,9 @@
-# 创意对对碰（阶段 3A：门面）
+# 创意对对碰（阶段 3A 门面 + 3B 对局玩法）
 
-> 2026-11-29 · 分支 `feat/duel-lobby-decks` · 设计正本 [`docs/app-pivot-plan.md`](app-pivot-plan.md) §B2 / §E2 / §E5
+> 2026-11-29 · 分支 `feat/duel-lobby-decks`（3A）/ `feat/duel-gameplay`（3B） · 设计正本 [`docs/app-pivot-plan.md`](app-pivot-plan.md) §B2 / §E2 / §E5
 > 阶段 3 的**第一块**：新玩法的入口 + 卡组预选 + 匹配准备；**对局玩法本身下一轮做**。
 > 这一轮把「大厅首屏长什么样」定下来，经典对局（4 / 8 人 / 自定义房间 / 凭码加入 / 公开房）**一个字段都没改**。
+> **阶段 3B（对局玩法：6 段 / 手牌 / 废纸篓 / HUD / 计分）见 §9** —— 上面 §0~§8 是 3A 的落地记录，原样保留。
 
 ---
 
@@ -292,4 +293,195 @@ characters-too-few   need 3   actual 2    → 「人物卡至少 3 张（现在 
 - 有券时的券数显示（需要一台 `gameTickets` 能力位为真的服务器 + 登录态；离线模拟器上只验了"没读到"那一支）。
 - 3D 窗与月亮下的首屏视觉（模拟器软件渲染 gated off；阶段 1 那套几何没动，真机沿用同一判据）。
 - 640×320 / 568×320 两档没有实跑（与阶段 1 同一批遗留风险）：预选页两列是百分比宽度，理论不重叠，但没有读数。
+
+---
+
+# 阶段 3B：对局玩法（2026-11-29）
+
+> 分支 `feat/duel-gameplay`（基于 main `08443ecb`）。**经典对局的规则 / 计分 / 经济 / 事件 / 阶段机一个字节没动**：
+> `check-game-rules` / `check-game-scoring` / `check-game-bots` / `check-game-matchflow` / `check-game-lobby`
+> 全部原样通过；对局层只加了一条 `mode === "duel"` 的分叉（见 §9.1）。
+
+## 9.0 一句话
+
+每名玩家**用自己的预选卡组**打 **6 段**：每段抽 **5 张手牌** → 把角色 / 场景摆进桌面虚框、道具拖到人身上 →
+写一句想法出片 → 全员展映点赞 / 投票 → 结算累计段分；**没有金币 / 利息 / 商店 / 事件回合 / 视频风格选择**。
+换下台的卡进**废纸篓**，整局不回手牌、不回卡组。
+
+## 9.1 状态机：复用 `matchFlow`，但跳过经济那几格
+
+`src/studio/game/matchFlow.ts` 只加了 `matchFlowAfterDuelStart()` 与 `reconcileMatchFlow(input.mode)` 两个入口，
+duel 那一张翻译表是：
+
+```
+建局（round 1 / phase create）
+  └─ table ──点「生成这一段」──▶ generating ──出片结束──▶ table ──交片──▶ waiting
+        └─ 进入投票 / 点赞 ──▶ voting（screening / voting 都翻这一格）
+              └─ 结算 ──▶ leaderboard（phase round-end）
+                    └─ 关闭排行榜 = 下一段（清台 + 抽 5 张）──▶ table（round + 1）
+第 6 段结算：phase = over → leaderboard（关闭只关小窗，结束屏在阶段条上）
+```
+
+| 规则阶段 | 经典流程机 | 对对碰流程机 |
+|---|---|---|
+| `style` / `ready` | `stylePick`（选风格屏） | **`table`**（没有风格选择） |
+| `event` | `event`（纯事件屏） | **`table`**（没有事件回合） |
+| `shop` | `shop`（商店栏 + NPC 机位） | **`table`**（没有商店） |
+| `create` | `placing` | **`table`**（保留 `generating` / `waiting`） |
+| `screening` / `voting` | `voting` | `voting`（复用投票 / 点赞全屏页） |
+| `round-end` / `over` | `leaderboard` | `leaderboard`（复用实时排行榜小窗） |
+
+**怎么做到"不走 `beginRound`"**：
+
+- 建局走 `duel/duelGame.createDuelGame`：`round = 1`、`phase = "create"`、`gold = 0`、`shops = {}`、
+  `drawnEventIds = []`、`styleCardId = null`、`styleChoices = []`；**一次 `beginRound` 都不调用**
+  （那一发会发金币 / 刷商店 / 抽事件 / 抽风格，正是这套玩法没有的东西）。
+- 段推进走 `advanceDuelSegment`：清台 → `round + 1` → `phase = "create"`；**不发收入、不刷商店、不抽事件**。
+- store 里那几个经济动作（`buy` / `refresh` / `toggleLock` / `sell` / `enterCreate` / `toggleShop` /
+  `pickStyle` / `chooseEvent` / `skipEvent` / `closeEvent` / `nextRound`）在 duel 下**第一句就 return**：
+  对应的键整套不挂（见 §9.4），这里再拦一道是为了"真被调到时什么都不做"，而不是让 rules 回一句红字。
+- `settle` 分叉到 `settleDuelSegment`：段分账本照写（同一份 `scoring.phaseScoreOf`），**不扣血、不淘汰**，
+  第 6 段之后直接 `over`。
+
+## 9.2 抽牌 / 手牌 / 废纸篓
+
+数据形状（`types.ts`）：
+
+```ts
+GameState.mode: "classic" | "duel"      // 缺省 classic（modeOf 一处兜底）
+GameState.duel: { seats: Record<playerId, DuelSeatState> } | null
+DuelSeatState = { deckId, deckName, cardIds, draft /* 6 段 × 5 张 */, dealt, discarded, fallbacks, serial, catalog }
+```
+
+- **抽牌只调 3A 的 `draft.drawDuelDraft`**（6 段 × 5 张、首段 1 场景 + 2 人物 + 2 道具、整局同卡唯一、
+  不够用保底卡补并标 `fallback`）。建局时一次抽好；每段开始 `dealDuelSegment` 只把当前那 5 张
+  发进 `player.bag`（= 手牌，复用经典"没摆到桌上的卡"那一格）。`seat.dealt` 记住发到第几段，
+  重进这一屏 / 从投票页回来**不会补第二手**。
+- **手牌就是 `bag`**：HUD / 手牌条都读它，不另存一份 `hand`（两份必然漂）。
+- **保底卡实例 id**：同一张保底卡一局能出现多次，发牌时给实例 id 加 `#n`（`gameCardArt` / `gameCardName`
+  都按 `#` 前那一段认），所以"同一张卡"的判据仍然是整局唯一。
+- **废纸篓**（`discarded`）**只进不出**，三个写入口全在 `duel/duelGame.ts`：
+  1. 换卡：同一格摆第二张 → 原来那张（连同它身上的道具）进废纸篓（`duelPlaceCard`）；
+  2. 下架 / 卸道具：从桌面拖回、拆除 → 进废纸篓（`duelReturnCard` / `duelUnequipAll`）——**不回手牌**；
+  3. 段末清台：手牌 + 桌面 + 装备一起倒进去（`advanceDuelSegment` → `clearBoardToDiscard`）。
+- 判据（卡种 / 位子 / 空位 / 每角色 3 张道具）仍走 `rules.placeOnTable` / `rules.equipItem`：
+  duel 这一层只多做"摆完之后把被换下来的那张从背包挪进废纸篓"。
+
+## 9.3 生成与「固定风格」
+
+- 点「🎬 生成这一段」→ `ui/GenSheet`（**与经典同一个组件、同一条出片链路**：`flowStore.regenProposal` /
+  `genNode` → `game/gen.gameSegmentSpec`；10 秒 = `scoring.SEGMENT_SECONDS`）。
+- **没有风格选择**：对对碰整局不抽风格卡、不进选风格屏（`styleCardId` 恒 null、`styleChoices` 是空数组），
+  出片走默认档位/默认风格。GenSheet 里本来就没有风格选择器 —— 3A 之前只有开局那一屏 `StylePick`，
+  这一轮把那一格从 duel 流程里整格删掉（`matchFlow` 的 duel 表里 `style / ready → table`）。
+- 生成小窗抬头按 `view.mode` 写「第 N 段 · 生成这一段」（经典仍是「第 N 回合 · 视频生成」）；
+  实拍仍可走「用占位片交片」这条不花钱的路（展映要全员有片才开得下去）。
+
+## 9.4 HUD duel 变体
+
+顶栏（`ui/GameHud` 里的 `DuelHud`）只有三格：**「段 N/6」+「手牌 N」+「废纸篓 N」**（+ 阶段名 / 计时）。
+
+| 经典有 | 对对碰 |
+|---|---|
+| 金币（21px 主数字）+ 利息预告 | **不出现**（`gold` 恒 0，`hud.income` 不读） |
+| 生命值黄铜圆表 | **不出现**（没有 HP） |
+| 商店键（🛒 利息 +N） | **整颗不出现**（设计稿「HUD 的 duel 变体」） |
+| 对手条（♥ 血量） | 不挂（没有 HP 的一条假 ❤；完整名单仍在左上「玩家」面板） |
+| 回合 N/8 + 8 道刻线 | **段 N/6 + 6 道刻线** |
+
+底带：经典 `BagBar` 换成 `DuelHandRail`（借紧凑横条：26×40 缩略卡一行 5 张、展开面板是浮层不撑高底带），
+三种卡都在手牌里（卡面角上一个人/景/具的字，道具是"拖到角色身上"），**没有「卖 +1」**，多一格
+「🗑 废纸篓 N」——点开是整局的废纸篓清单（划掉的卡名 + 一句"换下 / 清台的卡，不会回来"）。
+创作面板换成 `DuelPanel`（虚框 + 想法 + 生成，不提商店 / 卖卡）。**商店键在 `ui/PhaseBar` 里整颗收起**。
+
+## 9.5 计分、投票与一局 6 段的数据
+
+- 公式**一份没改**：`段分 = 100 + 20×人物卡 + 6×道具卡 + 4×赞 + 12×票`（`scoring.segmentScoreOf`），
+  `roles/items` 只数**本段桌面上的角色卡 + 挂在它们身上的道具**（`rules.castCardsOf`，与经典同一条）。
+- 点赞 / 投票闸也**同一份**（`LIKE_PHASES` / `VOTE_PHASES`、不能赞/投自己、一人一票）：
+  展映页点 ♥、投票页投 ◆ 或弃权；全员表过态才结算（`votesPendingOf`）。
+- 累计排行 = 6 段段分相加（`scoring.matchLeaderboardOf`），同分同名次；**利息不发**（没有金币）。
+- 排行榜小窗的段号用 `duelSegmentOf`（对对碰回合号 = 段号；经典仍走 `rules.segmentNoOf`），
+  页脚在 duel 的 round-end 写「关闭 · 下一段」。
+
+**模拟器实测一局（4 人：我 + 3 AI，卡组「夜航四人组」42 张；seed 按开局时间）**：
+
+| 段 | 开局手牌 | 计分的角色·道具 | 赞·票 | 段分 | 段末废纸篓 |
+|---|---|---|---|---|---|
+| 1 | 5 | 1 · 2 | 3 · 1 | **156** | 5 |
+| 2 | 5 | 0 · 0 | 2 · 1 | **120** | 10 |
+| 3 | 5 | 0 · 0 | 2 · 1 | **120** | 15 |
+| 4 | 5 | 0 · 0 | 2 · 0 | **108** | 20 |
+| 5 | 5 | 2 · 2 | 3 · 2 | **188** | 25 |
+| 6 | 5 | 1 · 3 | 1 · 2 | **166** | 25（终局不再清台） |
+| 合计 | 30 张（6 × 5） | — | — | **858** | 25 张 |
+
+> 第 2~4 段角色 · 道具是 0：那几段抽到的手牌全是道具 / 场景，桌面摆不出角色 —— 这是真实抽牌结果
+> （34 张道具的卡组必然有几段如此），不是计价漏了；每一段的段分都仍按 `100 + 赞×4 + 票×12` 算。
+> 四名玩家的终局累计：对手 A 954 / 对手 C 878 / **我 858** / 对手 B 858（858 同名次第 3）。
+
+**废纸篓账**：第 1 段开局手牌 5 张里换了 1 张下台 → 废纸篓 1（沈舟1）；段末清台（剩的手牌 + 桌面 + 装备）
+→ 5；此后每段 +5 → 25。**任何时刻废纸篓里的卡都不在任何一手牌里**（构建期断言，见 §9.6）。
+
+## 9.6 构建期门禁（`scripts/check-game-duel.mjs` 新增 §11）
+
+在 3A 的卡组 / 抽牌正反例之外，这一轮把**一整局**跑完（直接 import 线上那两份模块：`duel/duelGame.ts` +
+`rules.ts` + `scoring.ts`，不重写任何判据）：
+
+- 建局：mode = duel、round 1 / phase create、**金币 0 / 商店空 / 无事件 / 无风格**、第 1 段 5 张 = 1 景 + 2 人 + 2 具；
+- 换卡：同一格摆第二张 → 旧卡进废纸篓、**不在手牌**；作品里的卡 = 本段桌面 + 装备（逐张相等）；
+- 6 段循环：交片 → 展映（AI 点赞）→ 投票（一人一票）→ 结算（只追加一段账本、**不扣血 / 不淘汰**）
+  → 清台（手牌 / 桌面 / 装备都空、废纸篓涨了）→ 发下一手（5 张；重复发是 no-op；与废纸篓零交集）；
+- 终局：6 段后 phase = over、整局金币恒 0 / 商店恒空 / 从没走过 shop·event·style、
+  **6 段累计 = 逐段和**（858 那一类数）、账本 6 段 × 10 秒 = 60 秒；
+- 闸：不是 round-end / voting 时推进或结算被拒、没全员表态结算被拒、1 个座位建局直接抛。
+
+`check-import-direction` 的零依赖表加入 `src/studio/game/duel/duelGame.ts`（它只 import `rules.ts` /
+`scoring.ts` / `draft.ts` 这三个同在表里的模块）。`npm run build` / `npm run check:all` 全绿。
+
+## 9.7 模拟器验收（864×360 dpr 2.625，本机账号 + 离线）
+
+与 3A 同一套环境（production 包 + 挡掉自家服务器的请求 → 本机账号库；测试数据 60 张卡 / 5 套卡组；
+3D 窗景在模拟器软件渲染下 gated off）。六张截图（`.tmp-accept-3b/shots/`，不进仓库）：
+
+| # | 截图 | 看什么 |
+|---|---|---|
+| 1 | `01-duel-seg1-hand.png` | 第 1 段开局：HUD「段 1/6 · 手牌 5 · 废纸篓 0」、底带 5 张手牌（景 / 人 / 人 / 具 / 具）、4 个角色位 + 场景位虚框、**没有金币 / 没有商店键** |
+| 2 | `02-duel-placed.png` | 拖卡入位（同一批 action）之后：桌面虚框里 2 角色 + 1 场景、角色身上「道具 2/3」、手牌 0 |
+| 3 | `03-duel-trash.png` | **换卡进废纸篓**：同一角色位换第二张 → HUD 废纸篓 1、展开清单「人 沈舟1（划掉）」、手牌 5→3 |
+| 4 | `04-duel-gen-no-style.png` | 生成输入：小窗「第 1 段 · 生成这一段」+ 用桌面上的卡 + 提示词 + 报价；**没有风格选择器** |
+| 5 | `05-duel-seg6-leaderboard.png` | 第 6 段结束：实时排行榜「第 6/6 段」+ 累计（我 858，同分同名次）；HUD 废纸篓 25 |
+| 6 | `06-classic-still-works.png` | 经典对局原样：三张模式卡（4 人 ✓ / 8 人 / 自定义）+ 黄铜主键 + 凭码加入 |
+
+**读数**：`seg1Hud` = 段 1/6、手牌 5、废纸篓 0、`shopKey: false`、`goldText: false`；
+换卡后 `trash: 1 / trashNames: ["沈舟1"]`；终局 `hp: [100,100,100,100]`、`gold: [0,0,0,0]`、
+`phaseScores: 6`、逐段 `[156,120,120,108,188,166]`、累计 `858 = 逐段和`、`pageErrors: none`。
+（完整 JSON 在 `.tmp-accept-3b/readings.json`。）
+
+**没验到的**：真出片那一发（验收机离线、且会花 token；生成小窗只截了 UI，真链路与经典共用同一份
+`flowStore.genNode` + `GenSheet`）；服务端联机（见 §9.8）；640×320 一档；3D 桌面在真机 GPU 下的卡位高亮。
+
+## 9.8 服务端 `rules: "duel"` 要接的清单（**本轮不动服务端**）
+
+1. **队列 / 房间**：`config/gameRoom.MODES / QUEUE_MODES / MATCH_SEATS` 加 `duel4` / `duel8`（与
+   `match4`/`match8` 分池）；`POST /api/game/queue`、`POST /api/game/rooms`、`rooms/join`、`ready`
+   的 body 收 `deck: { id, name, cardCount, hash }`；房间快照 `members[].deck` 回显。
+2. **房间开局**：`POST /rooms/:code/start` 的 mode 认 `duel4/duel8`（不能拿 `match4` 代跑：老客户端会进错规则）。
+3. **回合引擎**：沿用 `creating / screening / voting / settled` 四态；**跳过事件**（不给 duel 房间出题）、
+   **不扣血 / 不淘汰**；`maxRounds = 6`（`scoring.MATCH_PHASES`），第 6 段结算后 `GAME_OVER`。
+4. **结算**：`settle` 的 `phaseScores` 用同一份公式（`server/src/services/gameRound.service.js` 的
+   `phaseScoresOf` 已经是它，不用改）；duel 分支只要不回 `damages` / `eliminated`，按累计段分出
+   `ranking` 与 `winners`（同分规则与 `scoring.matchLeaderboardOf` 一致）。
+5. **交片**：`POST .../rounds/entries` 收 `deck` 元数据（展示用，不是安全边界）+ 现有的
+   `roles/items`（客户端按本段桌面算）；`cardNames` 上限不变。
+6. **能力位**：`GET /api/ark/health` 加 `gameDuel`（老服务端没有 → App 首屏按照经典那套口径隐藏入口 /
+   显示「AI 对战」；这一轮主卡始终摆着，点进去开的是本机 AI 局）。
+7. **断线重连**：客户端要拿到当前 `round`（已有 `GET rounds/current`）→ 用 `roomCode + playerId + round`
+   当种子在本机重发这一段手牌（`drawDuelDraft` 的 rng 注入已经支持）；累计榜读 `phaseScores`。
+8. **卡组合法性**：服务端只信元数据，坏卡组回 `BAD_DECK` + 一个原因码（与 `duel/draft.validateDuelDeck`
+   的 8 个码同名：empty-deck / count-too-few / count-too-many / duplicate-card / unknown-card /
+   unsupported-kind / characters-too-few / scenes-too-few）。
+9. **历史 / 回放**：duel 的历史没有 HP / 伤害，只有 6 段 `phaseScores` + 每段作品（`videoUrl` 可空 =
+   占位片）；排行榜照着累计段分排。
+10. **券**：与经典**同一套**（`gameTickets`），出片那一发照旧扣券 / 扣 token；**不另开"对对碰券"**。
 

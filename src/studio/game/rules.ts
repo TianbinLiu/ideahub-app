@@ -503,9 +503,9 @@ function shuffled<T>(items: readonly T[], rng: Rng): T[] {
 
 // ────────────────────────────── 开局与风格卡（§2.2） ──────────────────────────────
 
-const START_MODEL_LEVEL: ModelLevel = 1;
+export const START_MODEL_LEVEL: ModelLevel = 1;
 
-function defaultBuffs(): GameBuffs {
+export function defaultBuffs(): GameBuffs {
   return { nextRoundCostHalf: false, nextRoundSegments: 1, promptLimitPct: 0, freeRefreshes: 0 };
 }
 
@@ -552,6 +552,9 @@ export function createGame(playerIds: readonly string[], rng: Rng): GameState {
   }));
 
   return {
+    // 阶段 3B：经典局显式写 mode（老状态 / 联机快照里没有这一位时由 duelGame.modeOf 兜成 classic）
+    mode: "classic",
+    duel: null,
     round: 1,
     phase: "style",
     players,

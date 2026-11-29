@@ -10,7 +10,7 @@
  * ★ 联机那一支（startOnlineFromLobby）：本机局照样要建（买卡 / 摆卡 / 出片都靠它），
  *   只是把"这一局从哪来"一起交过去；服务端房间**不退**（回合引擎还要它）。
  */
-import { currentUser } from "../../../data/account";
+import { currentUser, myCards } from "../../../data/account";
 import type { RemoteRoom } from "../../../api/game/rooms";
 import type { RemoteRound } from "../../../api/game/rounds";
 import { useGame } from "../store";
@@ -23,6 +23,26 @@ import { START_HP } from "../rules";
 
 export function startFromLobby(playerCount: number): boolean {
   const started = useGame.getState().startGame(undefined, { playerCount });
+  if (started) useLobby.getState().closeLobby();
+  return started;
+}
+
+/**
+ * 对对碰开局（阶段 3B）：**本机 AI 对局** —— 这一轮不接服务端队列（服务端 `rules:"duel"` 还没排期，
+ * 见 docs/duel-mode.md §9 的清单），所以按下「开始匹配」直接在机上开一局 4 / 8 人（AI 补位）。
+ *
+ * ★ 为什么在这里读卡库（`myCards()`）：大厅那一层只存 `duelSnapshot`（卡组 id / 名字 / 卡 id 快照），
+ *   而开局要的是**卡片形状**（id / 卡种 / 名字）—— 账号库才是那份真相，一次性取成快照交给对局 store，
+ *   之后玩家去编辑卡组也不影响这一局（与 3A 的"匹配期间改卡组不影响这一局"同一个口径）。
+ * ★ 大厅收掉只在真的开起来之后（startDuelGame 回 true）：开不起来时把原因留着，别让人对着空桌面猜。
+ */
+export function startDuelFromLobby(snapshot: { deckId: string; deckName: string; cardIds: string[]; size: number }): boolean {
+  const cards = myCards().map((card) => ({ id: card.id, type: card.type, name: card.name }));
+  const started = useGame.getState().startDuelGame({
+    deck: { id: snapshot.deckId, name: snapshot.deckName, cardIds: snapshot.cardIds.slice() },
+    cards,
+    playerCount: snapshot.size,
+  });
   if (started) useLobby.getState().closeLobby();
   return started;
 }

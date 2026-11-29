@@ -88,6 +88,14 @@ export function gameCardName(card: GameCard): string {
       return t`镜面球`;
     case "item-mic":
       return t`金色麦克风`;
+    // 对对碰的保底卡（duel/draft.DUEL_FALLBACK_IDS）：不在账号库里，牌不够时补位并标「保底」。
+    // ★ 名字只在这里给中文（规则层只认 id，见 draft.ts 的 ★）
+    case "duel.fallback.scene":
+      return t`空白地图`;
+    case "duel.fallback.character":
+      return t`路人甲`;
+    case "duel.fallback.prop":
+      return t`备用道具`;
     default:
       // 目录新增了条目、这里还没写中文：用规则给的占位名，别让卡面变成一张没有名字的图。
       return card.name;

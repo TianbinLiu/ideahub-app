@@ -22,6 +22,7 @@
 //   · 关闭键 44×44（手指命中区下限），文案在页脚（"关闭 = 回桌面（发利息）"）。
 //   整块底下只有遮罩（bg-black/60）：再套一块深色圆角板就是"两个面板叠着"，那正是旧样式。
 import { Trans, useLingui } from "@lingui/react/macro";
+import { duelSegmentOf, isDuel } from "../duel/duelGame";
 import { MATCH_PHASES } from "../scoring";
 import { segmentNoOf } from "../rules";
 import { useGame } from "../store";
@@ -58,7 +59,9 @@ export default function LeaderboardWindow() {
   const myRowId = online ? online.myUserId : meId;
   // ★ 2026-11-28（事件回合）：账本里记的是**回合号**（单机 3~8；联机是服务端回合号），
   //   这里念的是**段号**（1~6）——段号只从 rules.segmentNoOf 取；事件回合没有段号，退回总段数。
-  const segmentNo = segmentNoOf(last?.round ?? state.round) || MATCH_PHASES;
+  // ★ 2026-11-29（阶段 3B）：对对碰的回合号**就是**段号（没有事件回合），判据在 duelSegmentOf 一处。
+  const duelMode = isDuel(state);
+  const segmentNo = duelMode ? duelSegmentOf(state) : segmentNoOf(last?.round ?? state.round) || MATCH_PHASES;
 
   return (
     // ★ 遮罩 80%：这一块**自己不铺底**（A 骨架），可读性全靠遮罩把 3D / 结算面板压下去 ——
@@ -174,7 +177,17 @@ export default function LeaderboardWindow() {
               <Trans>同分同名次；顺序按票、赞、座位定死（同一局永远同一张榜）。</Trans>
             </span>
             <span className="flex-none text-[8px] leading-none tracking-[0.14em] text-[#d8b26a]">
-              {nextRoundOnClose ? <Trans>关闭 · 回桌面（发利息）</Trans> : <Trans>关闭</Trans>}
+              {duelMode ? (
+                state.phase === "round-end" ? (
+                  <Trans>关闭 · 下一段</Trans>
+                ) : (
+                  <Trans>关闭</Trans>
+                )
+              ) : nextRoundOnClose ? (
+                <Trans>关闭 · 回桌面（发利息）</Trans>
+              ) : (
+                <Trans>关闭</Trans>
+              )}
             </span>
           </div>
         </div>

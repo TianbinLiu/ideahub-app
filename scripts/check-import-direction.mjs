@@ -89,6 +89,10 @@ const ZERO_DEP = [
   // 直接 import 它跑正反例（6×5 抽牌、首段均匀、保底补位、同卡不重复）。**一个 import 都没有**，
   // 随机源由调用方注入 —— 它要能永远在 Node 里直接跑，连 types.ts 都不认识。
   "src/studio/game/duel/draft.ts",
+  // 对对碰的**对局玩法**（阶段 3B）：建局 / 发手牌 / 废纸篓 / 结算 / 推进段 / AI 摆卡。
+  // ★ 零运行时依赖的外部输入：它 import 的 rules.ts / scoring.ts / draft.ts 都在这张表里
+  //   （同一个"零依赖规则模块"口径：只 import 彼此的纯函数），所以 Node 能直接 import 它整局跑完。
+  "src/studio/game/duel/duelGame.ts",
 ];
 /** ③′ 零 store 依赖（纯函数、不认识 store，但可以用同层的 data 模块） */
 const NO_STORE = ["src/data/recipe.ts"];

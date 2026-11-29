@@ -15,6 +15,8 @@ import { playerName } from "./labels";
 import { leaderboardPhasesOf } from "./phaseLedger";
 import { matchLeaderboardOf, likeStateOf, voteStateOf } from "./scoring";
 import type { LikeState, MatchScoreRow, VoteState } from "./scoring";
+// 对对碰（阶段 3B）：段号 / 手牌 / 废纸篓 / 玩法判定都只在 duel/duelGame 一处算
+import { duelInfoOf, duelSegmentOf, modeOf, type DuelInfo } from "./duel/duelGame";
 import type { RemoteSettlement } from "../../api/game/rounds";
 import {
   bagUsage,
@@ -36,6 +38,7 @@ import type {
   GameCard,
   GameEvent,
   GameEventOption,
+  GameMode,
   GamePhase,
   GamePlayer,
   GameState,
@@ -60,9 +63,23 @@ export interface HudModel {
   income: ReturnType<typeof incomeFor>;
   /** rules.bagUsage：背包里还有几张（没有上限；上限在桌面卡位与"每角色 3 张道具"上） */
   bag: BagUsage;
+  /**
+   * 第几段（1~6）：
+   *   · 经典 = rules.segmentNoOf（第 3~8 回合 = 第 1~6 段，事件回合回 0）；
+   *   · 对对碰 = 回合号本身就是段号（没有事件回合）。
+   * ★ 判据在 duel/duelGame.duelSegmentOf 一处：排行榜 / 投票页 / HUD 都读它，别各判一遍。
+   */
+  segment: number;
+  /**
+   * 对对碰读数（段号 / 手牌 / 废纸篓 / 卡组名）；经典局 = null。
+   * ★ HUD 的 duel 变体只读这一格 —— 组件里不数卡、不判 mode。
+   */
+  duel: DuelInfo | null;
 }
 
 export interface GameView {
+  /** 这一局是哪一种玩法（duel 时 HUD / 底带 / 面板换成对对碰那一套） */
+  mode: GameMode;
   player: GamePlayer;
   hud: HudModel;
   /** 现在在哪个阶段（HUD 的「第 N 回合 · 阶段名」读它；阶段名的中文在 labels.phaseName） */
@@ -107,6 +124,7 @@ export function gameViewOf(state: GameState, playerId: string): GameView | null 
   }
 
   return {
+    mode: modeOf(state),
     player,
     hud: {
       round: state.round,
@@ -114,6 +132,8 @@ export function gameViewOf(state: GameState, playerId: string): GameView | null 
       hp: player.hp,
       income: incomeFor(player),
       bag: bagUsage(player),
+      segment: duelSegmentOf(state),
+      duel: duelInfoOf(state, playerId),
     },
     phase: state.phase,
     styleChoices,
