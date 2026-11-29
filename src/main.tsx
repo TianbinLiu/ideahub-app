@@ -28,6 +28,9 @@ import { I18nProvider } from "@lingui/react";
 import { pickLang } from "./i18n/locale";
 import { activateLang } from "./i18n/activate";
 import { adoptInstalledAppVersion } from "./api/appVersion";
+// ★ 启动入口开关（阶段 2）：零依赖模块，静态 import 它不会把业务模块图提前求值
+//   （上面那段 ★★ 管的是 App 与翻译；这个文件只读 localStorage / location.search / import.meta.env）
+import { bootEntry, START_ROUTE } from "./data/bootEntry";
 import "./index.css";
 
 /**
@@ -67,6 +70,24 @@ async function boot(): Promise<void> {
   } catch (e) {
     console.error("[boot] App 加载失败:", e);
     return bootError();
+  }
+  /**
+   * ★ 阶段 2（2026-11-29）：游戏启动时把**空 hash** 改写到 `/start` —— 打开 App 不再进竖屏首页。
+   *   · 只动"hash 为空 / 只有 # / #/"这三种（没有具体页面）：深链 `/video/:id`、`/studio`、
+   *     `/login?next=`、`/oauth/callback` 一个字节都不碰。
+   *   · 用 replaceState 而不是 location.hash：不往历史里多压一层（安卓返回键不会退到一个空页）。
+   *   · 启动入口开关关掉时（legacy）这里什么都不做 —— 行为与今天完全一致。
+   *   · 必须在 render **之前**改：HashRouter 首帧就按这个地址挂载，改晚了会先渲染 FeedPage 再跳。
+   */
+  try {
+    if (bootEntry() === "game") {
+      const h = window.location.hash;
+      if (h === "" || h === "#" || h === "#/") {
+        window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#${START_ROUTE}`);
+      }
+    }
+  } catch {
+    /* 改不动地址（极端 WebView）：退回原首页，不影响其它启动步骤 */
   }
   /**
    * ★ 冷启动直接落在大厅（`/studio?lobby=1`，CreatePage 的「开始做完整作品」）：**在 render 之前**

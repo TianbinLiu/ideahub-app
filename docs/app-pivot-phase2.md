@@ -1,0 +1,185 @@
+# App 转向 · 阶段 2：游戏启动 + 游客登录 + 直接进大厅
+
+> 2026-11-29 · 分支 `feat/app-boot-guest` · 基线 main `0cad5b00`（阶段 1 已 merge）
+> 设计正本：[`docs/app-pivot-plan.md`](app-pivot-plan.md) §C2 / §D。本文只记**落地了什么、量到多少、和方案差在哪、怎么验的**。
+> 阶段 2 的边界：启动入口、登录/游客、方向、创意工坊 / 我的横屏、游客受限入口。
+> **对局规则 / 计分 / 阶段机、两场景、穿窗时间线、匹配逻辑一个字节都没动**（`check-game-*` 全绿）。
+
+---
+
+## 1. 结论（一两句话）
+
+打开 App 不再是竖屏视频流：**横屏游戏加载页（品牌 + 看板娘 + 进度）→ 登录/注册窗口（游客优先）→ 横屏工坊大厅**。
+游客「以游客身份开始」一键进大厅，能玩、能存本机；发布 / 社交 / 充值 / 跨设备由统一提示卡挡下并给升级入口。
+除「手机入口 → 竖屏首页及其分区页面」外，方向统一锁横屏（启动 / 登录 / 大厅 / 对局 / 工坊 / 我的）；
+创意工坊与我的改成横屏宽屏版式（左导航 / 资料 + 右内容）。启动入口有一条**可回滚的开关**，关掉即与今天完全一致。
+
+---
+
+## 2. 启动链路（`main.tsx` / `App.tsx` / `StartPage`）
+
+```
+图标点开 / 冷启动
+  └─ main.tsx：hash 为空 / #/ / # 时 replaceState 到 #/start（只在启动入口 = game 时）
+       └─ App 开机闸 bootData()：components/BootScreen（游戏式加载页，横屏；替代「正在打开作品库…」）
+            └─ /start（pages/StartPage.tsx）
+                 ├─ 加载页最短 1.5s（进度 rAF 爬到 96%，等会话结论最多 4.5s）
+                 ├─ authState()==="in"  → replace 到 /studio?lobby=1（不经过竖屏首页）
+                 └─ "out" → 登录/注册窗口：
+                      · 左：品牌 + 「以游客身份开始」（游客优先）
+                      · 右：AuthPanel（密码 / 邮箱验证码 / 手机 / 第三方 / 协议门，全 app 唯一一份）
+                      · ?upgrade=1：右侧换成 GuestUpgradePanel（游客 → 正式，绑定同 id）
+                      · ?next=：RequireAuth / 游客提示卡带回来的原地址，登录成功后落回去
+```
+
+- **加载页**：`components/BootScreen.tsx`（App 开机闸与 StartPage 共用同一份，避免冷启动中段闪一下、进度条位置跳）。
+  三样动态：衬线「启梦」+ IDEAHUB WORKSHOP 小字 / 16 帧看板娘（`public/createbtn/idle.webp`，CSS steps 循环，
+  `prefers-reduced-motion` 停第 0 帧）/ 进度条 + 百分比。不加载 3D、不拉视频流。
+- **登录表单只有一份**：`pages/LoginPage` 的表单整体搬到 `components/auth/AuthPanel.tsx`，`LoginPage` 变成薄壳
+  （返回键 + 语言 + 品牌头）。启动窗口与 `/login` 用同一份 —— 验证码冷却、`?err=` 回程、协议门、OAuth 深链不分叉。
+- **第三方登录回程**：`data/oauthState.loginNextOf` 认 `/start`（原来只认 `/login`）。在启动窗口点 Google/GitHub，
+  回程落回 `/start`（token 已由 App 根的桥落地），StartPage 自己把人送进大厅；失败落 `/start?err=`，同一个 AuthPanel 接住。
+- **不做的事**：没有新增 router / 没有第二个 loading 实现 / 没有把「已登录判断」写进 main.tsx（唯一判据仍是 `data/account.authState()`）。
+
+## 3. 游客身份（`data/guest.ts` / `data/account.ts` / `api/auth.ts`）
+
+| 项 | 落法 |
+|---|---|
+| 本机凭据 | `localStorage["ideahub-app.guest.key.v1"]` = 32 字节随机 base64url（43 字符）。服务端只存 sha256(pepper+key)，换机 / 清数据 = 新游客 |
+| 在线游客 | 服务端可达且能力位 `guestEnabled`：`POST /api/auth/guest { guestKey, nickname? }` → `{ ok, created, token, user }`，user.guest=true；90 天滑动续期，token 过期用同一 key 再换 |
+| 本机游客（离线兜底） | 服务器不可达 / 老服务端：本地 `signIn("guest")` 建一个账号并显式打 `guest:true`（只能 AI 局、浏览、存本机） |
+| 能力矩阵 | `data/guest.guestAllows()` 一处：`play` / `localSave` = 允许；`publish` / `social` / `purchase` / `crossDevice` = 需要正式账号。构建里 `scripts/check-guest.mjs` 51 条正反例 |
+| 受限入口 | `data/guestGate.blockedForGuest()` → App 根的 `GuestGateHost` 画同一张卡（原因 + 游客能干什么 + 「升级为正式账号」）。已接：发布页（整页说明）、关注（首页右栏 / 个人页 / 关注列表）、评论发送、钱包充值购买（游客钱包只画余额） |
+| 升级入口 | `/me` 游客横幅、「我的」钱包卡、发布页、任意受限提示卡 → `/start?upgrade=1&next=当前页`。`GuestUpgradePanel`：邮箱 / 手机 OTP 两步（`upgrade/start {mode,email|phone}` → `upgrade/verify {mode,email|phone,code,username,password}`），**绑定成功 = 沿用同一账号 id**（`finishRemoteSignIn` 同 id 落地，本机卡片 / 草稿不用搬）。服务端能力位 `guestUpgrade` 为空时**不摆点了必 404 的表单**，改走现有注册并说明「这是新账号」 |
+| 过期提示 | 服务端 `created:true` 且本机 `guestSeenBefore()` = 旧游客过期后重建新账号 → 轻提示「旧数据找不回」；本机游客不走这条（没有服务端过期这回事） |
+| 退出 | 退出登录回 `/start`（不是竖屏首页）；`guestKey` 保留，下次点游客回到同一身份。清除本机游客数据 = 系统「清除应用数据」（v1 不另做按钮） |
+
+- 服务端契约（server 仓 agent-89，PR #166 `feat/guest-accounts`，**尚未 merge / 部署**）：
+  `created` / `guestExpiresAt` / `guestUpgrade` / `409 ACCOUNT_TAKEN` / `409 USERNAME_TAKEN` / 写操作 403 `GUEST_FORBIDDEN`。
+  App 侧对这些码的展示在 `GuestUpgradePanel.fail()` 一处。
+- 老服务端 / capabilities 读不到：`guestEnabled=false` → 启动窗口**不摆游客按钮**（不偷偷退成本机游客），
+  只摆正式登录 —— 避免"进了线上游客、联机全不通"。
+
+## 4. 屏幕方向（`hooks/useOrientationLock.ts`）
+
+- `LANDSCAPE_ROUTES = ["/studio", "/start", "/login", "/workshop", "/me"]`（前缀匹配，`/workshop/mine` 一起收进来）。
+- 横屏：启动加载页、登录窗口、`/login`、大厅、对局、创意工坊（含我的仓库）、我的。
+- 竖屏：`/`（视频流）与 `/discover`（分区）—— 从大厅点「视频流」锁回竖屏，返回大厅锁回横屏。
+  两条路径都走同一个 effect（按 pathname），没有在页面里另调方向 API。
+- App 开机闸那一屏也挂 `OrientationGuard`：冷启动第一帧就按横屏算，不先画一帧竖屏加载页再转。
+- 实测：模拟器 `864×360` 横屏 ↔ `412×840` 竖屏来回切，无黑边、无错位（截图 03/04/05/06）。
+
+## 5. 创意工坊 / 我的 横屏版式
+
+- **创意工坊 `/workshop`**：横屏两栏 —— 左 280px 导航（搜索框 + 卡片 / 卡组 / 模板 / 工作流 + 一句说明），右列表 / 货架自己滚；
+  卡片栅格 3 列 → 4 列。竖屏时所有条件类名都是空串，与改版前逐像素一致。
+- **我的 `/me`**：横屏两栏 —— 左 320px 资料栏（头像 64、名字、UID、统计、编辑 / 分享、简介、钱包、游客横幅，自己滚），
+  右页签 + 内容自己滚。竖屏保持原样。页签 sticky 只在竖屏生效。
+- **我的仓库 `/workshop/mine`**：跟着 `/workshop` 前缀锁横屏，版式改成居中宽页（max-w-5xl）+ 卡片 5 列。
+- ⚠ 真机验收抓到的坑：横屏左列是**定高 flex-col 滚动容器**，子项默认 `flex-shrink:1`，文字块被压成 0 高
+  （名字 / 统计整段消失，只剩头像与游客横幅）。修法：容器加 `[&>*]:shrink-0`，并注明在 `ProfilePage` 横屏左列。
+
+## 6. 启动入口开关（回滚）
+
+`src/data/bootEntry.ts` —— 优先级从高到低：**地址栏 `?boot=` > 本机 localStorage > 构建期 env > 缺省 game**。
+
+| 方式 | 怎么用 | 关掉之后 |
+|---|---|---|
+| 地址栏 | `?boot=legacy`（`adb shell am start` 带该参数 / 浏览器地址） | main.tsx 不改写空 hash；默认仍是 `/` 首页 |
+| 本机 | `localStorage["ideahub-app.boot.entry.v1"]="legacy"` | 同上；不用重新出包 |
+| 构建期 | `VITE_BOOT_ENTRY=legacy npm run build` | 同上，整批关掉 |
+| 清覆盖 | `setBootEntryOverride(null)`（dev 控制台） | 回到缺省 game |
+
+开关关闭时：`/start` 路由仍然存在、可直达（与 `/login` 一样"存在但不主动去"），`RequireAuth` 回跳仍是 `/login`，
+`*` 兜底仍是 `/`，退出登录仍回 `/` —— 与今天完全一致。`scripts/check-guest.mjs` 钉住了优先级与缺省值（6 条正反例）。
+
+## 7. 验收
+
+### 7.1 环境（如实）
+
+- **模拟器**：`emulator-5554`（sdk_gphone64_x86_64，Android 模拟器；WebView 视口横屏 864×360 / 竖屏 412×840，dpr 2.625）。
+- **包**：本分支 `assembleSideloadDebug`（`com.ideahub.branchvideo.debug`），验收时用 `.env.production.local` 把
+  `VITE_API_BASE` 置空 = **离线包**（服务器还没部署游客接口；见 §8 风险 1）。装前 `git log -1` 对过、装后用
+  `dumpsys package` 确认 `lastUpdateTime` 是本次安装；验收后 `.env.production.local` 已删除（不入仓、不影响后续构建）。
+- **真机 `3C15CJ00C8V00000`**：验收时**不在** `adb devices`（只有 emulator-5554）⇒ 本轮**没有真机证据**，如实记。
+- 语言：中文（`localStorage["ideahub-app.lang"]="zh"`）。
+
+### 7.2 截图（本机 `C:\Users\tliu7\ideahub\_agent88_evidence\`）
+
+| 文件 | 内容 |
+|---|---|
+| `01-loading.png` | 加载页动画中间态（62%，品牌 + 看板娘 + 进度，横屏） |
+| `02-login-window.png` | 登录 / 注册窗口（「以游客身份开始」按钮可见，协议勾选行，横屏） |
+| `03-guest-lobby.png` | 游客登录后直接进大厅（横屏；三扇门可见） |
+| `04-video-feed-portrait.png` | 点「视频流」→ 竖屏首页（左上「← 大厅」，方向已切竖屏） |
+| `05-workshop-landscape.png` | 创意工坊横屏（左导航 + 右内容） |
+| `06-me-landscape.png` | 我的横屏（左资料 + 右页签；游客横幅 + 升级入口） |
+| `07-guest-social-gate.png` | 游客点关注 → 统一提示卡「关注要正式账号…升级为正式账号」 |
+| `08-guest-publish-gate.png` | 游客进 `/publish` → 整页「发布作品要正式账号」+ 升级入口 |
+| `09-guest-wallet.png` | 游客钱包：只画余额 + 「充值 / 购买套餐要正式账号」+ 升级入口（不摆会 403 的价签） |
+
+> 截图是 `adb shell screencap` + `adb pull`（PowerShell 直接 `exec-out >` 会把 PNG 写坏，第一次踩到过）。
+> 首次进入各页会弹新手引导；截图前用 CDP 点了「跳过 / 下一步」把引导收掉，功能本身没改。
+
+### 7.3 启动耗时（模拟器实测）
+
+| 场景 | 口径 | 读数 |
+|---|---|---|
+| 冷启动（guest 已存在，进程被杀 → 大厅可交互） | `am start` → `[data-lobby-screen="home"]` 出现 | **6.67 s**（墙钟，含进程启动 + adb 轮询）；页面侧 `performance.now()` ≈ **4.29 s** |
+| 热启动（退后台 → 回前台） | `am start` → `visibilityState==="visible"`（大厅已挂载） | **0.36 s** |
+| 首次启动到登录窗口 | 冷启动 → 加载页 1.5s 最短 + 会话结论 | 约 **2.3–2.6 s**（页面时间；之后等用户点游客） |
+
+> 模拟器无硬件加速、启动页还要等 3D 场景块；这是模拟器读数，真机应更快（阶段 1 同款环境下大厅也是这个量级）。
+
+### 7.4 方向 / 游客受限
+
+- 方向：大厅（横）→ 视频流（竖）→ 返回大厅（横）→ 创意工坊（横）→ 我的（横），每次切换后视口尺寸实测 864×360 / 412×840，
+  没有黑边或错位；返回键与 PageHeader 返回都回到大厅。
+- 游客受限：发布页、关注、评论、钱包 4 处都**先拦后提示**（`GuestGateHost` / 页面说明），没有出现「点了必 403 的按钮」；
+  游客仍可开本机 AI 局、逛页面、存草稿 / 卡片本机。
+- 游客身份：大厅 / 我的顶部 **没有 token 钱包充值入口的付款路径**；`/me` 显示「游客身份」与「升级为正式账号」。
+
+### 7.5 构建 / CI / PR
+
+- `npm run build`：本分支全绿（tsc + lingui extract + 47 道 check + vite build）。
+- `npm run check:all`：**47 道全过**（含新增 `scripts/check-guest.mjs` 51 条；`check-i18n` en 缺译 0）。
+- 新增英文文案 57 条已随 `src/locales/en.po` 提交（CI 的 `git diff --exit-code src/locales` 无差异）。
+- PR / CI / merge / main commit：见文末「落地记录」。
+
+## 8. 剩余风险（尤其与服务端 guest / 绑定的对接点）
+
+1. **服务端游客接口尚未部署**：server PR #166（`feat/guest-accounts`）CI 绿但**没 merge**。生产包连的是
+   `https://api.ideahubs.org`，老服务端 capabilities 没有 `guestEnabled` → **启动窗口不摆游客按钮**（按设计降级），
+   正式登录照旧。要等 server 合并 + 部署后，游客按钮才会在生产出现；**App 不需要再改**。
+   本轮验收因此用离线包（本机游客）完成，**在线游客 / 绑定路径没有端到端证据**。
+2. **绑定接口路径**：`api/auth.ts` 按 server 最终契约实现（`upgrade/start`、`upgrade/verify` 无 challengeId，
+   verify 再带 mode + 目标 + username + password；`ACCOUNT_TAKEN` / `USERNAME_TAKEN` 已接文案）。
+   若 server 合并时字段有变，只改 `api/auth.ts` 一处；`data/account.guestUpgradeVerify` 里留了 **TODO**：
+   若最终不是"同一 id"而是新 id，需要在那里迁本机 ownerId（卡片 / 草稿 / 剪辑稿）。
+3. **跨设备**：游客身份只在本机 guestKey 上；换机 = 新游客。文案已说清，不承诺跨设备。
+4. **`/login` 横屏**：RequireAuth 从竖屏页面弹到 `/login` 会转一次屏（登录是横屏的口径），回来再转回去；
+   模拟器上切换干净，但这是体验上的两次旋转。
+5. **其它页面维持竖屏**：设置 / 发布 / 客服 / 老师等全屏页不在本阶段方向改造范围内（仍竖屏）。
+6. **游客「清除本机数据」**：v1 只靠系统「清除应用数据」，设置页没有单独的「清除游客数据」按钮（设计文档 §D3.4 的 v1 简化）。
+7. **真机未验**：真机不在，方向切换 / 安全区 / 首帧只在模拟器上看过；真机首次验收请重点看
+   `--safe-float-top`（横屏 41px）下的加载页与两栏页顶栏。
+8. **本机游客与在线游客的切换**：离线时先建了本机游客，之后联网**不会自动升级成在线游客**（仍是本机账号，
+   guestKey 还在）；要联机需要退出后重新点「以游客身份开始」（联网时会走服务端）。这条会在下一阶段补"本机游客 → 在线游客"的接力。
+
+## 9. 与方案 §C2 的偏差（都是按主人 2026-11-29 口径改的）
+
+| 方案原文 | 落地 | 为什么 |
+|---|---|---|
+| 启动页 / 登录窗口**竖屏** | **横屏**（/start 在 LANDSCAPE_ROUTES） | 主人本轮明确「除手机入口 → 竖屏首页及其分区外都横屏；大厅、对局、登录、加载页都是横屏」 |
+| `?lobby=1` 之外的启动标记方案 | main.tsx **只改写空 hash**，登录成功后 navigate `/studio?lobby=1` | 保持深链零影响；`?lobby=1` 是 StudioPage 早就支持的 boot 标记 |
+| 游客升级 `challengeId` 两步 | 无 challengeId：`verify` 再带 `mode + email/phone + username + password` | server 最终契约（agent-89，PR #166）：OTP 沿用邮箱注册那套，按 target+purpose 查最新一条 |
+| 阶段 2 服务端依赖在线游客 | 离线本机游客兜底 + 能力位控制 | 服务端未部署时 App 仍能启动 / 游玩；在线游客按钮按能力位自动隐藏 |
+| `GUEST_NOT_ALLOWED` | `GUEST_FORBIDDEN`（403） | server 最终码；App 只做界面拦截，服务端才是门 |
+
+## 10. 落地记录
+
+- 分支：`feat/app-boot-guest`
+- 提交：`b844f75`（游戏启动 / 游客登录 / 方向 / 横屏版式 / 检查脚本 / 本文档首版）→ 本行所在的一次文档补充提交紧随其后
+- PR：[#584](https://github.com/TianbinLiu/ideahub-app/pull/584)（base main `0cad5b00`）
+- CI：PR 的 `build` job（`npm run build` + `git diff --exit-code src/locales`）
+- merge 后 main：以 PR #584 的 merge commit 为准（不为一行 sha 再开一次 PR）

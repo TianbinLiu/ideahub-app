@@ -13,6 +13,8 @@ import { V3_CARD_WIPE_MS, Card, SHARE_NOTE_MAX, uid, viewTag, type CardView } fr
 // data → mock 是既有方向（data/videos.ts 也从 mock/frames 取种子帧），不成环
 import { MARKET_DECKS, marketCardsByName } from "../mock/ai";
 import { claimPendingTerms, reconcileTermsWithServer } from "./agreements";
+// 游客身份的本机半边（guestKey 与"以前来过"标记）；能力矩阵在 data/guest，限制入口在 data/guestGate
+import { ensureGuestKey, guestSeenBefore, markGuestSeen } from "./guest";
 import { showToast } from "./toast";
 import { claimLegacyVoices, removeVoice } from "./cardVoice";
 import { adoptRemoteAssets, assetOf, claimLegacyAssets, hasAsset, removeAsset, saveAsset, setAssetSyncIssue, type CardAsset } from "./cardAsset";
@@ -75,6 +77,12 @@ export interface User {
    *   只能让自己多看见一个点了必然 403 的入口。
    */
   role?: string;
+  /**
+   * 游客账号（2026-11-29 阶段 2）。缺省 = 正式账号。
+   * ★ 在线游客由服务端 User.guest 带下来；本机游客由 startGuest() 在离线兜底那一支填上。
+   * ★ 「游客能做什么」不在这里判，统一问 data/guest.guestAllows（铁律六）。
+   */
+  guest?: boolean;
   createdAt: number;
 }
 
@@ -344,6 +352,19 @@ const ADMIN_ROLE = "admin";
  */
 export function isAdmin(): boolean {
   return currentUser()?.role === ADMIN_ROLE;
+}
+
+/**
+ * 当前登录的人是不是游客（阶段 2）。**全 app 唯一的一处判断**。
+ *
+ * ★ 判据是 `User.guest === true`，不是"有没有 email / 手机号"：老服务端的普通用户
+ *   可能什么都不带，用字段反推会把正式账号判成游客（发布、充值全被自己这边挡住）。
+ * ★ 离线本机账号（没配服务器 / 服务器不可达时 signIn 出来的那个）**不是**游客 ——
+ *   它今天就能发布到本机库、能改设置；阶段 2 只给「从游客入口进来的这个身份」加限制。
+ *   （离线时点「以游客身份开始」也走 startGuest()，那条会显式打上 guest:true。）
+ */
+export function isGuest(): boolean {
+  return currentUser()?.guest === true;
 }
 
 /**
@@ -3151,9 +3172,11 @@ function toLocalUser(u: authApi.ApiUser): User {
     ...(u.ipRegion && u.ipRegion.country ? { ipRegion: { country: u.ipRegion.country, region: u.ipRegion.region || "" } } : {}),
     following: [],
     // ★ 这一行以前是漏的：服务端明明返回了 role，映射时被整个丢掉，于是 App 侧
-    //   对"我是不是管理员"一无所知。缺省保持 undefined（不补 "user"）—— isAdmin()
+    // ★ 缺省保持 undefined（不补 "user"）—— isAdmin()
     //   判的是"等于 admin"，补一个假值只会让"不知道"和"确实是普通用户"混成一谈。
     role: u.role,
+    // 游客（阶段 2）：服务端说了才算。缺省 = 正式账号，老服务端的用户不会被误判成游客
+    ...(u.guest === true ? { guest: true } : {}),
     createdAt: Date.now(),
   };
 }
@@ -3636,6 +3659,97 @@ export async function signInWithPhoneOtp(phone: string, code: string): Promise<U
 /** 第三方登录深链回来只有 token，用它换用户并落地 */
 export async function signInWithOauthToken(token: string): Promise<User> {
   return finishRemoteSignIn(await authApi.adoptToken(token));
+}
+
+// ── 游客账号（2026-11-29 阶段 2；契约见 api/auth.ts 那一段 ★★）──────────
+
+/**
+ * 「以游客身份开始」的结果。失败**不静默降级**（设计文档 §D5）：把原因交回启动页，
+ * 由它摆「重试 / 先登录」两条路 —— 自动退回正式登录窗口会让人以为账号出了问题。
+ */
+export type GuestStartResult =
+  | { ok: true; user: User; online: boolean; created: boolean }
+  | { ok: false; why: string };
+
+/** 本机游客的账号名。固定值 = 同一台设备重复进游客时 signIn 找回同一个人（不生成一串离散用户） */
+const GUEST_LOCAL_ACCOUNT = "guest";
+
+/**
+ * 以游客身份开始。**唯一入口**（启动页的「以游客身份开始」与升级卡片的"先去玩"都调它）。
+ *
+ * 两条路：
+ *   ① 在线游客（服务器可达且能力位 guestEnabled）：POST /api/auth/guest（guestKey 幂等）
+ *      → 服务端匿名 User，guest:true；90 天滑动续期，token 过期后同一 key 再换；
+ *   ② 本机游客（没配服务器 / 服务器不可达 / 老服务端没有游客接口）：本地 signIn 建一个
+ *      `account="guest"` 的账号并显式打上 guest:true —— 只能玩本机 AI 局、浏览与存本机，
+ *      联机 / 发布 / 社交 / 充值全部不可用（与在线游客同一条能力矩阵）。
+ * ★ 在线但服务端明确没开游客（guestEnabled=false）时**不偷偷退成本机游客**：
+ *   那会让人以为"进了线上游客"，实际联机全不通。回一句实话，交回启动页。
+ * ★ 服务端若已有用户（升级后的同一 guestKey 会回到那个正式账号），照它的 guest 值落地 ——
+ *   别在这里覆盖成 true（见 api/auth.guestLogin 头上 agent-89 那条 ★）。
+ */
+export async function startGuest(): Promise<GuestStartResult> {
+  if (!db) return { ok: false, why: t`账号库还没装载好，稍等一下` };
+  const cur = currentUser();
+  if (cur) {
+    // 已经登录着：游客入口又点了一次（或启动页的"先去玩"）→ 原样返回当前身份
+    return { ok: true, user: cur, online: remoteOn(), created: false };
+  }
+  const key = ensureGuestKey();
+  if (remoteOn()) {
+    const caps = await authApi.fetchCapabilities().catch(() => null);
+    if (caps && !caps.guestEnabled) {
+      return {
+        ok: false,
+        why: t`这台服务器还没开通游客登录。可以先用正式账号登录，或者稍后再试。`,
+      };
+    }
+    try {
+      const created0 = guestSeenBefore();
+      const { created, user } = await authApi.guestLogin(key);
+      const local = await finishRemoteSignIn(user);
+      markGuestSeen();
+      // ★ created && 以前来过 = 旧游客过期后服务端重建了新账号（旧数据找不回）。如实交给启动页说一句。
+      return { ok: true, user: local, online: true, created: created && created0 };
+    } catch (e) {
+      const why = e instanceof Error ? e.message : String(e);
+      return { ok: false, why: t`没能创建游客身份：${why}` };
+    }
+  }
+  // 本机游客：离线库能存住（remoteOn() 为假时 persist 才真的写 IndexedDB）
+  const local = signIn(GUEST_LOCAL_ACCOUNT, t`游客`);
+  if (local.guest !== true) {
+    local.guest = true;
+    persist();
+  }
+  markGuestSeen();
+  // ★ created=false：本机游客没有"服务端过期重建"这回事（signIn 永远认回同一个人）。
+  //   这里回 true 会让启动页每次都弹「上一个游客身份已过期」—— 曾经就是这么写的，真机抓到。
+  return { ok: true, user: local, online: false, created: false };
+}
+
+/**
+ * 游客升级成正式账号：第一步（发验证码）。
+ * ★ 只给游客调；正式账号调服务端会回 NOT_GUEST。门禁判断在调用处（GuestUpgradePanel），这里不重复判。
+ * ★ 绑定接口的能力位（capabilities.guestUpgrade）为假 = 服务端这版还没有升级端点 ——
+ *   调用处据此改走「注册新账号」并说清楚（见 StartPage 升级窗口）。
+ */
+export async function guestUpgradeStart(input: authApi.GuestUpgradeStartInput): Promise<{ cooldown?: number }> {
+  if (!remoteOn()) throw new Error(t`绑定需要联网，连上服务器后再试`);
+  if (!isGuest()) throw new Error(t`当前登录的不是游客账号，不需要绑定`);
+  return authApi.guestUpgradeStart(input);
+}
+
+/**
+ * 游客升级成正式账号：第二步（验码 + 设用户名密码）。
+ * ★★ 主人拍板的口径：**绑定成功 = 沿用同一账号 id**（服务端把当前 User 改成正式）。
+ *   所以这里直接走 finishRemoteSignIn：本机卡片 / 草稿 / 剪辑稿都按 userId 存，id 不变就不用搬家。
+ * ⚠ TODO(服务端绑定接口)：若服务端最终返回的是另一个 id（老账号合并 2b 路），要在这里迁移本机 ownerId。
+ */
+export async function guestUpgradeVerify(input: authApi.GuestUpgradeVerifyInput): Promise<User> {
+  if (!remoteOn()) throw new Error(t`绑定需要联网，连上服务器后再试`);
+  const { user } = await authApi.guestUpgradeVerify(input);
+  return finishRemoteSignIn(user);
 }
 
 /**

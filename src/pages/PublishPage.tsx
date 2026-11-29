@@ -30,7 +30,7 @@ import SegmentPlayer from "../components/SegmentPlayer";
 import TagInput from "../components/TagInput";
 import { isArkAssetUrl } from "../ai/arkClient";
 import { isMinimaxV2VideoUrl } from "../data/upstreamVideo";
-import { addCards, createDeck, deckSynced } from "../data/account";
+import { addCards, createDeck, deckSynced, isGuest } from "../data/account";
 import { getVideo, publishVideo, reviseVideo, type ReviseResult } from "../data/videos";
 import { useVideosVersion } from "../hooks/useVideos";
 import { showToast } from "../data/toast";
@@ -202,9 +202,47 @@ export default function PublishPage() {
    */
   const published = useStudio((s) => s.publishedWorkId);
   useEffect(() => {
-    if (draft || publishedRef.current) return;
+    // ★ 游客进来时**不重定向**：这一页对游客整页换成「要正式账号」的说明（见下面 isGuest 那一支），
+    //   重定向会把人送回工坊、那一句解释根本看不到（阶段 2 真机验收时抓到过）。
+    if (draft || publishedRef.current || isGuest()) return;
     navigate(publishedExit() ?? "/studio", { replace: true });
   }, [draft, published, navigate]);
+
+  /**
+   * 游客不能发布作品（2026-11-29，App 转向 阶段 2；主人拍板：发布 / 社交 / 购买 / 跨设备要正式账号）。
+   * ★ 为什么不只是把发布键灰掉：这一页整个就是"发布"这一个动作，摆一张填得完、点下去却必然
+   *   403 GUEST_FORBIDDEN 的表单是骗人。整页换成说明 + 升级入口，草稿仍在（游客可以存本机）。
+   * ★ 判据只有 data/account.isGuest()；升级入口回启动页的绑定窗口（同一个 AuthPanel / GuestUpgradePanel）。
+   * ★ 排在 `if (!draft) return null` **之前**：游客哪怕手里没有草稿（直接输地址进来）也要读到这句解释。
+   */
+  if (isGuest()) {
+    return (
+      <div className="safe-top flex min-h-full flex-col">
+        <PageHeader
+          sticky
+          onBack={() => navigate("/studio")}
+          backLabel={t`返回工坊`}
+          title={reviseOf ? t`回炉重做` : t`发布视频`}
+        />
+        <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-3 px-5 py-10 text-center">
+          <div className="text-4xl" aria-hidden>🔒</div>
+          <h2 className="text-base font-bold text-slate-100"><Trans>发布作品要正式账号</Trans></h2>
+          <p className="text-xs leading-relaxed text-slate-400">
+            <Trans>游客能玩大厅与对局、把草稿和卡片存本机。绑定邮箱或手机号之后，就能把作品发出去、让别人看到。</Trans>
+          </p>
+          <button
+            onClick={() => navigate(`/start?upgrade=1&next=${encodeURIComponent("/studio")}`)}
+            className="w-full rounded-xl bg-brand py-2.5 text-sm font-bold text-ink active:opacity-60"
+          >
+            <Trans>升级为正式账号</Trans>
+          </button>
+          <button onClick={() => navigate("/studio?lobby=1")} className="py-1 text-xs text-slate-400">
+            <Trans>先回大厅玩</Trans>
+          </button>
+        </main>
+      </div>
+    );
+  }
 
   if (!draft) return null;
   const total = draft.segments.reduce((s, x) => s + x.durationSec, 0);

@@ -1733,4 +1733,51 @@ body[data-immersive="1"] [data-tabbar] {
   .lobby-ventry-art {
     transition: none !important;
   }
+
+  /* 启动页看板娘（阶段 2）：与底栏那只同一纪律 —— 减少动态时停在第 0 帧，不隐藏角色 */
+  .boot-mascot-art {
+    animation: none !important;
+    background-position-x: 0;
+  }
+}
+
+/* ── 游戏式启动页 / 登录窗口（2026-11-29，阶段 2）────────────────────────────
+   看板娘复用底栏 ➕ 那张 16 帧待机精灵图（public/createbtn/idle.webp，单格 200×209）。
+   ★ 尺寸由 --boot-cell 控制：精灵图整张 3200×209，background-size 按 16 格等比缩放；
+     background-position 的终点 = -(16-1) 格宽（steps(15)），与 .perch-run 同一手法。
+   ★ 只动 background-position（合成层），不引入 rAF；reduced-motion 定第 0 帧。 */
+.boot-glow {
+  width: min(72vw, 560px);
+  height: min(72vw, 560px);
+  background: radial-gradient(closest-side, rgb(216 178 106 / 0.16), rgb(59 130 246 / 0.05) 55%, transparent 78%);
+}
+.boot-eyebrow {
+  font-size: 9px;
+  letter-spacing: 0.42em;
+  color: rgb(205 191 159 / 0.55);
+}
+.boot-serif {
+  font-family: "Songti SC", "Noto Serif SC", "Source Han Serif SC", serif;
+}
+.boot-mascot {
+  --boot-cell: 104px;
+  width: var(--boot-cell);
+  height: calc(var(--boot-cell) * 209 / 200);
+  overflow: hidden;
+  border-radius: 14px;
+  background: radial-gradient(closest-side at 50% 60%, rgb(216 178 106 / 0.2), transparent 76%);
+}
+.boot-mascot-art {
+  display: block;
+  width: var(--boot-cell);
+  height: calc(var(--boot-cell) * 209 / 200);
+  background-image: url("/createbtn/idle.webp");
+  background-repeat: no-repeat;
+  background-size: calc(var(--boot-cell) * 16) calc(var(--boot-cell) * 209 / 200);
+  background-position-x: 0;
+  animation: boot-mascot-run 2.4s steps(15) 0s infinite;
+}
+@keyframes boot-mascot-run {
+  from { background-position-x: 0; }
+  to { background-position-x: calc(-15 * var(--boot-cell)); }
 }

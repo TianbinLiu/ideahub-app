@@ -38,6 +38,7 @@ import { showToast } from "../data/toast";
 import { serverSupports } from "../data/serverCaps";
 import { danmakuNeedsLogin, danmakuOn, danmakuSessionPending, subscribeDanmaku } from "../data/danmaku";
 import { hasPurchased, isCollected, isFollowing, toggleCollect, toggleFollow } from "../data/account";
+import { blockedForGuest } from "../data/guestGate";
 import { fmtTokens } from "../data/economy";
 import { useAuthState, useCurrentUser } from "../hooks/useAccount";
 import { useImmersive } from "../hooks/useImmersive";
@@ -969,6 +970,8 @@ function FeedItem({
                     navigate("/login?next=/");
                     return;
                   }
+                  // 游客：关注是正式账号的能力（阶段 2 的统一提示卡 + 升级入口）
+                  if (blockedForGuest("social", "follow")) return;
                   setFollowing(toggleFollow(video.author));
                 }}
                 aria-label={t({ message: "关注", context: "作者头像下那颗关注按钮（动作：关注这个人）" })}

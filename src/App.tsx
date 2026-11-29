@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import Spinner from "./components/Spinner";
 import { createPortal } from "react-dom";
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from "react-router";
 import GuideGate from "./components/guide/GuideGate";
@@ -27,6 +26,7 @@ import SettingsDeactivatePage from "./pages/SettingsDeactivatePage";
 import AdminPage from "./pages/AdminPage";
 import NotificationsPage from "./pages/NotificationsPage";
 import LoginPage from "./pages/LoginPage";
+import StartPage from "./pages/StartPage";
 import OauthCallbackPage from "./pages/OauthCallbackPage";
 import { VideoRoute } from "./pages/VideoPage";
 import RecipePage from "./pages/RecipePage";
@@ -77,7 +77,10 @@ import useOrientationLock from "./hooks/useOrientationLock";
 import PlayPurchaseSweep from "./components/PlayPurchaseSweep";
 import { signInWithOauthToken, signOut } from "./data/account";
 import { initOauthDeepLink, onOauthResult } from "./utils/oauth";
-import { loginFailPath, loginNextOf } from "./data/oauthState";
+import { loginFailPath, loginNextOf, oauthReturnOnStart } from "./data/oauthState";
+import BootScreen from "./components/BootScreen";
+import GuestGateHost from "./components/auth/GuestGateHost";
+import { isGameBoot } from "./data/bootEntry";
 
 /**
  * 第三方登录的深链回程收口（只在原生壳里有事做）。
@@ -93,13 +96,23 @@ function OauthDeepLinkBridge() {
     void initOauthDeepLink();
     return onOauthResult((r) => {
       // 起跳时登录页上的 next 接着带（data/oauthState.loginNextOf：原来失败把它换没、成功一律回首页）
+      const onStart = oauthReturnOnStart(window.location.hash);
       const next = loginNextOf(window.location.hash);
       if (r.token) {
         void signInWithOauthToken(r.token)
-          .then(() => navigate(next ?? "/", { replace: true }))
-          .catch((e) => navigate(loginFailPath(e instanceof Error ? e.message : String(e), next), { replace: true }));
+          // 启动页发起的（阶段 2）：落回 /start，由 StartPage 自己把人送进大厅；
+          // next 为 null 时仍是老行为（回首页）
+          .then(() => navigate(next ?? (onStart ? "/start" : "/"), { replace: true }))
+          .catch((e) =>
+            navigate(onStart ? loginFailPath(e instanceof Error ? e.message : String(e), null, "/start") : loginFailPath(e instanceof Error ? e.message : String(e), next), {
+              replace: true,
+            }),
+          );
       } else if (r.error) {
-        navigate(loginFailPath(r.error, next), { replace: true });
+        navigate(
+          onStart ? loginFailPath(r.error, null, "/start") : loginFailPath(r.error, next),
+          { replace: true },
+        );
       }
     });
   }, [navigate]);
@@ -167,6 +180,7 @@ function UpdateGate() {
  */
 function TermsGate() {
   const user = useCurrentUser();
+  const navigate = useNavigate();
   // 同意/退出都不改本组件的 props，靠这个空 bump 让 termsAccepted() 重新求值
   const [, bump] = useState(0);
   const [viewDoc, setViewDoc] = useState<AgreementId | null>(null);
@@ -212,6 +226,8 @@ function TermsGate() {
                 }
                 signOut();
                 bump((n) => n + 1);
+                // 阶段 2：退出后回启动页的登录窗口（不是竖屏首页）；启动入口关掉时保持原行为
+                navigate(isGameBoot() ? "/start" : "/", { replace: true });
               }}
               className="mt-2 w-full py-1.5 text-center text-[11px] text-slate-500"
             >
@@ -249,7 +265,12 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
   if (auth === "pending") return <AuthPending />;
   // ★ 回跳地址连 query 一起带：/support?tab=tickets&ticket=…、/me?wallet=1、/tutor/new?course=… 登录一圈回来要落在同一屏上
   //   （LoginPage 的 next 经 useSearchParams 解码后原样 navigate，带 ? 的地址走得通；个人页的关注键是同一写法）
-  if (auth === "out") return <Navigate to={`/login?next=${encodeURIComponent(`${loc.pathname}${loc.search}`)}`} replace />;
+  if (auth === "out") {
+    // ★ 阶段 2：游戏启动时，「没登录被弹回来」的落点是启动页的登录窗口（/start）——
+    //   那里有游客入口；回跳地址照旧连 query 一起带。启动入口关掉时仍是原来的 /login。
+    const to = `/login?next=${encodeURIComponent(`${loc.pathname}${loc.search}`)}`;
+    return <Navigate to={isGameBoot() ? `/start?next=${encodeURIComponent(`${loc.pathname}${loc.search}`)}` : to} replace />;
+  }
   return <>{children}</>;
 }
 
@@ -274,15 +295,15 @@ export default function App() {
   useEffect(installGlobalFailureHooks, []);
 
   if (!boot) {
+    // ★ 阶段 2：开机闸这一段也按「游戏式加载页」画（与 /start 的加载页同一份 BootScreen），
+    //   不再是一句「正在打开作品库…」。横屏方向的主人照旧是 hooks/useOrientationLock，
+    //   这里也要挂上：冷启动第一屏就该是横的（/start 在 LANDSCAPE_ROUTES 里），
+    //   否则会先在竖屏画一帧加载页、等路由挂载后才转过去（看起来像闪一下）。
     return (
-      <div className="flex min-h-full items-center justify-center">
-        <div className="flex flex-col items-center gap-3 text-slate-400">
-          <Spinner size="lg" />
-          <span className="text-xs">
-            <Trans>正在打开作品库…</Trans>
-          </span>
-        </div>
-      </div>
+      <>
+        <OrientationGuard />
+        <BootScreen />
+      </>
     );
   }
   if (boot.length > 0) return <BootFailed failures={boot} onRetry={load} />;
@@ -309,6 +330,9 @@ export default function App() {
       {/* 大厅 → 竖屏页面之后的返回层（2026-11-29，App 转向 阶段 1）：不渲染任何东西，
           只在那三条竖屏路由上把安卓返回键交给"回大厅"（见 studio/game/ui/LobbyReturnGate） */}
       <LobbyReturnGate />
+      {/* 游客受限入口的统一提示卡（阶段 2）：发布 / 关注评论 / 充值 被挡时由各自的入口
+          调 data/guestGate.blockedForGuest，卡片在这里画（挂 Routes 外面，任何一页都盖得住） */}
+      <GuestGateHost />
       <Toast />
       {/* 路由级渲染边界（2026-10-15）：一页抛错只换掉那一页，顶上的胶囊 / 轻提示 / 引导与各 store 都还在；
           换路由自动复位。3D 桌面、导演台、工作流画布各自再包一层，坏了只重挂那一块（理由见 ErrorBoundary 文件头） */}
@@ -337,6 +361,11 @@ export default function App() {
         <Route path="/u/:author" element={<ProfilePage />} />
       </Route>
       <Route path="/login" element={<LoginPage />} />
+      {/* 游戏启动页（阶段 2）：加载 → 登录/注册窗口（游客优先）→ 直接进大厅。
+          ★ 不套 RequireAuth（它本身就是"还没登录"时要去的地方）；也不进 TabLayout（没有底栏）。
+          ★ 启动入口开关（data/bootEntry）关掉之后这一页仍然存在、可直达，只是不再被当成默认入口
+            —— 与 /login 一样"存在但不主动去"。 */}
+      <Route path="/start" element={<StartPage />} />
       {/* 第三方登录的 web 回程（原生端走自定义 scheme，不经过这条路由） */}
       <Route path="/oauth/callback" element={<OauthCallbackPage />} />
       {/* 设置系：/settings 只是入口列表，单功能子页各占一条路由（2026-08-27 拆分）。
@@ -539,7 +568,7 @@ export default function App() {
       <Route path="/tutor" element={<RequireAuth><TutorHomePage /></RequireAuth>} />
       <Route path="/tutor/new" element={<RequireAuth><TutorNewPage /></RequireAuth>} />
       <Route path="/tutor/run/:id" element={<RequireAuth><TutorRunPage /></RequireAuth>} />
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="*" element={<Navigate to={isGameBoot() ? "/start" : "/"} replace />} />
       </Routes>
       </ErrorBoundary>
     </>

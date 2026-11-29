@@ -106,6 +106,14 @@ eq("不带 # 的写法也认", ln("/login?next=/me"), "/me");
 eq("登录页上没有 next → null（按原来的去处）", ln("#/login"), null);
 eq("不在登录页上（冷启动回来在首页）→ null", ln("#/"), null);
 eq("路径只是以 /login 开头 → 不认", ln("#/loginx?next=%2Fme"), null);
+// ★ 阶段 2（2026-11-29）：启动页 /start 也是登录窗口。第三方回程要落回它，不能回 null（null = 回首页）
+eq("启动页上没有 next → 回 /start（阶段 2）", ln("#/start"), "/start");
+eq("启动页上带 next → 取出来", ln("#/start?next=%2Fstudio%3Flobby%3D1"), "/studio?lobby=1");
+eq("启动页的 next 是外站地址 → 不带、仍回 /start", ln("#/start?next=https%3A%2F%2Fevil.example%2F"), "/start");
+eq("启动页的路径前缀 /startx → 不认", ln("#/startx"), null);
+eq("oauthReturnOnStart 认启动页", M.oauthReturnOnStart("#/start?next=%2Fme"), true);
+eq("oauthReturnOnStart 不认登录页", M.oauthReturnOnStart("#/login?next=%2Fme"), false);
+eq("失败回程落在启动页（阶段 2）", M.loginFailPath("google login failed", null, "/start"), "/start?err=google%20login%20failed");
 eq("next 是外站绝对地址 → 不带", ln("#/login?next=https%3A%2F%2Fevil.example%2F"), null);
 eq("next 是 //host → 不带", ln("#/login?next=%2F%2Fevil.example"), null);
 eq("next 不以 / 开头 → 不带", ln("#/login?next=me"), null);

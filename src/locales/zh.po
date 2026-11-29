@@ -1720,7 +1720,7 @@ msgstr "{n}. {head} · 演示"
 msgid "{name}（房主：这一局由他推进阶段）"
 msgstr "{name}（房主：这一局由他推进阶段）"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "{name}登录（暂未接入）"
 msgstr "{name}登录（暂未接入）"
 
@@ -5181,7 +5181,8 @@ msgstr "480p 省钱档 · 可直接用素材卡的形象参考图出片（一段
 msgid "4K 贴图 · 15 万面 · 最清楚但吃显存（她 3.9MB／他 3.8MB）"
 msgstr "4K 贴图 · 15 万面 · 最清楚但吃显存（她 3.9MB／他 3.8MB）"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
+#: src/components/auth/GuestUpgradePanel.tsx
 msgid "6 位验证码"
 msgstr "6 位验证码"
 
@@ -5524,7 +5525,7 @@ msgstr "QQ 好友"
 msgid "QQ 登录没能初始化。请重启 App 再试，或者用手机号、邮箱登录。"
 msgstr "QQ 登录没能初始化。请重启 App 再试，或者用手机号、邮箱登录。"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "QQ 登录要在 App 里用（浏览器中没有 QQ 客户端可以拉起），先用邮箱或手机号登录"
 msgstr "QQ 登录要在 App 里用（浏览器中没有 QQ 客户端可以拉起），先用邮箱或手机号登录"
 
@@ -6030,6 +6031,10 @@ msgstr "三种走向的剧情推演好了，但首尾帧一张都没画出来：
 #: src/studio/game/ui/EventPanel.tsx
 msgid "三选一（拿不准可以跳过）· 本回合不出片、不计段分"
 msgstr "三选一（拿不准可以跳过）· 本回合不出片、不计段分"
+
+#: src/pages/StartPage.tsx
+msgid "上一个游客身份已过期，已经为你建了一个新的游客账号；旧数据找不回了"
+msgstr "上一个游客身份已过期，已经为你建了一个新的游客账号；旧数据找不回了"
 
 #. placeholder {0}: pv.lateSec.toFixed(1)
 #: src/pages/CutPage.tsx
@@ -6889,6 +6894,10 @@ msgstr "不用模板，开一条空的（丢弃上面那条）"
 msgid "不用模板（退回普通段）"
 msgstr "不用模板（退回普通段）"
 
+#: src/pages/StartPage.tsx
+msgid "不用注册，直接进大厅"
+msgstr "不用注册，直接进大厅"
+
 #: src/pages/CreatePage.tsx
 msgid "不用素材卡，直接写"
 msgstr "不用素材卡，直接写"
@@ -6909,6 +6918,10 @@ msgstr "不画帧——开头接着上一段的真实结尾"
 #: src/studio/ui/PlanBoard.tsx
 msgid "不画帧，人物图直接给视频模型"
 msgstr "不画帧，人物图直接给视频模型"
+
+#: src/pages/WorkshopPage.tsx
+msgid "不登录也能逛；点「＋ 添加」时需要正式账号。搜索词与筛选都在地址里。"
+msgstr "不登录也能逛；点「＋ 添加」时需要正式账号。搜索词与筛选都在地址里。"
 
 #: src/components/CardModelFit.tsx
 msgid "不看图也能画出同一个样子的外形描述"
@@ -7035,7 +7048,7 @@ msgstr "严格"
 msgid "个性化"
 msgstr "个性化"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "中国大陆"
 msgstr "中国大陆"
 
@@ -7767,6 +7780,14 @@ msgstr "以后再说"
 #: src/components/CoverPicker.tsx
 msgid "以当前封面为参考图，按要求修改"
 msgstr "以当前封面为参考图，按要求修改"
+
+#: src/pages/StartPage.tsx
+msgid "以游客身份开始"
+msgstr "以游客身份开始"
+
+#: src/pages/StartPage.tsx
+msgid "以游客身份开始前，请先阅读并同意《用户协议》与《隐私政策》。<0/>游客身份只在这台设备上，之后可以随时绑定成正式账号。"
+msgstr "以游客身份开始前，请先阅读并同意《用户协议》与《隐私政策》。<0/>游客身份只在这台设备上，之后可以随时绑定成正式账号。"
 
 #: src/components/CardModelFit.tsx
 msgid "以火山引擎认证素材进模型（只在简约模式不带首帧时）"
@@ -8754,6 +8775,10 @@ msgstr "允许 {minSec}~{maxSec} 秒 · 全片 {0}"
 msgid "充值 / 套餐"
 msgstr "充值 / 套餐"
 
+#: src/components/auth/GuestGateHost.tsx
+msgid "充值与购买要正式账号：游客没有钱包，也付不了款。"
+msgstr "充值与购买要正式账号：游客没有钱包，也付不了款。"
+
 #: src/components/guide/tours.tsx
 #~ msgid "先<0>点桌对面的铸卡师</0>：「📎 添加素材」交图或文本给她炼，「🛒 逛市场」拿现成的卡。递素材时先报这一炉花多少 token，点「收下这批卡」才进卡组。"
 #~ msgstr "先<0>点桌对面的铸卡师</0>：「📎 添加素材」交图或文本给她炼，「🛒 逛市场」拿现成的卡。递素材时先报这一炉花多少 token，点「收下这批卡」才进卡组。"
@@ -8908,6 +8933,11 @@ msgstr "先听一遍：要的是<0>这个人说话</0>的干净片段。你现�
 #: src/components/VideoCardAnnotator.tsx
 msgid "先听一遍：要的是<0>这个人说话</0>的干净片段。用 {0} 出片、台词写在引号里时， 会把这段声音发给 AI 作音色参考（免费）。样本只存在这台设备上，分享卡片不带它。"
 msgstr "先听一遍：要的是<0>这个人说话</0>的干净片段。用 {0} 出片、台词写在引号里时， 会把这段声音发给 AI 作音色参考（免费）。样本只存在这台设备上，分享卡片不带它。"
+
+#: src/components/auth/GuestUpgradePanel.tsx
+#: src/pages/PublishPage.tsx
+msgid "先回大厅玩"
+msgstr "先回大厅玩"
 
 #: src/pages/CutPage.tsx
 msgid "先存起来，圈完所有要改的地方再一次性重新生成"
@@ -9099,6 +9129,15 @@ msgstr "先给这张卡起个名字"
 msgid "先给这条技能起个名字"
 msgstr "先给这条技能起个名字"
 
+#: src/components/auth/GuestGateHost.tsx
+msgid "先继续玩"
+msgstr "先继续玩"
+
+#: src/components/auth/GuestUpgradePanel.tsx
+#: src/pages/StartPage.tsx
+msgid "先继续用游客"
+msgstr "先继续用游客"
+
 #: src/pages/SupportPage.tsx
 msgid "先说一句你遇到了什么，客服才知道从哪儿开始。"
 msgstr "先说一句你遇到了什么，客服才知道从哪儿开始。"
@@ -9135,7 +9174,7 @@ msgstr "先量 {baselineSecs} 秒她待着不动的样子，拿来对比…"
 msgid "先铺一条流水线（做同款 / 拆分镜 / 加段）再改写"
 msgstr "先铺一条流水线（做同款 / 拆分镜 / 加段）再改写"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "先随便逛逛"
 msgstr "先随便逛逛"
 
@@ -9459,6 +9498,10 @@ msgstr "关注没成功：{why}"
 msgid "关注的创作者还没有新作品"
 msgstr "关注的创作者还没有新作品"
 
+#: src/components/auth/GuestGateHost.tsx
+msgid "关注要正式账号。游客可以先玩、先存本机。"
+msgstr "关注要正式账号。游客可以先玩、先存本机。"
+
 #: src/components/flow/ModePicker.tsx
 msgid "关键帧 {panelPrice}，视频约 {fxVideo} / {fxSec} 秒"
 msgstr "关键帧 {panelPrice}，视频约 {fxVideo} / {fxSec} 秒"
@@ -9553,7 +9596,7 @@ msgstr "其<0>全部作品</0>（含私密与已下架的）从平台删除；�
 msgid "其他"
 msgstr "其他"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "其他方式"
 msgstr "其他方式"
 
@@ -11201,6 +11244,10 @@ msgid "加段：{0}"
 msgstr "加段：{0}"
 
 #: src/pages/ProfilePage.tsx
+msgid "加购 token · 充值后才有"
+msgstr "加购 token · 充值后才有"
+
+#: src/pages/ProfilePage.tsx
 msgid "加购 token · 直充 / 新人额度 / 创作收益，不过期"
 msgstr "加购 token · 直充 / 新人额度 / 创作收益，不过期"
 
@@ -11361,6 +11408,17 @@ msgstr "升级 {finLabel}"
 #: src/pages/QuickModePage.tsx
 #~ msgid "升级 1080p"
 #~ msgstr "升级 1080p"
+
+#: src/components/auth/GuestGateHost.tsx
+#: src/pages/ProfilePage.tsx
+#: src/pages/PublishPage.tsx
+#: src/pages/StartPage.tsx
+msgid "升级为正式账号"
+msgstr "升级为正式账号"
+
+#: src/components/auth/GuestGateHost.tsx
+msgid "升级为正式账号后：发布作品、关注评论私信、充值购买、换设备也找得到进度。"
+msgstr "升级为正式账号后：发布作品、关注评论私信、充值购买、换设备也找得到进度。"
 
 #: src/studio/game/labels.ts
 #~ msgid "半调印刷 ＋ 镀铬高光"
@@ -11965,6 +12023,10 @@ msgstr "去现场看上下文 →"
 msgid "去登录"
 msgstr "去登录"
 
+#: src/components/auth/GuestUpgradePanel.tsx
+msgid "去登录 / 注册"
+msgstr "去登录 / 注册"
+
 #: src/pages/SupportModelNewPage.tsx
 msgid "去看看"
 msgstr "去看看"
@@ -12247,6 +12309,14 @@ msgstr "发布人格"
 msgid "发布作品时勾「同时上架到模板市场」，或在作品编辑页的「制作过程」里上架，这里就有了"
 msgstr "发布作品时勾「同时上架到模板市场」，或在作品编辑页的「制作过程」里上架，这里就有了"
 
+#: src/pages/PublishPage.tsx
+msgid "发布作品要正式账号"
+msgstr "发布作品要正式账号"
+
+#: src/components/auth/GuestGateHost.tsx
+msgid "发布作品要正式账号：这样作品才能挂到你名下、让别人看到。"
+msgstr "发布作品要正式账号：这样作品才能挂到你名下、让别人看到。"
+
 #: src/pages/SupportCreatePage.tsx
 msgid "发布出去的东西署你的名，别人下载后你能看到下载数。"
 msgstr "发布出去的东西署你的名，别人下载后你能看到下载数。"
@@ -12365,9 +12435,10 @@ msgstr "发短信 {sms}"
 msgid "发送"
 msgstr "发送"
 
+#: src/components/auth/AuthPanel.tsx
+#: src/components/auth/GuestUpgradePanel.tsx
 #: src/components/CommentSheet.tsx
 #: src/pages/AdminPage.tsx
-#: src/pages/LoginPage.tsx
 msgid "发送中…"
 msgstr "发送中…"
 
@@ -12384,7 +12455,8 @@ msgstr "发送失败，请重试"
 msgid "发送弹幕"
 msgstr "发送弹幕"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
+#: src/components/auth/GuestUpgradePanel.tsx
 msgid "发送验证码"
 msgstr "发送验证码"
 
@@ -12597,7 +12669,7 @@ msgstr "取消发布"
 msgid "取消合成"
 msgstr "取消合成"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "取消同意协议"
 msgstr "取消同意协议"
 
@@ -13270,16 +13342,20 @@ msgstr "同分区 · {0}"
 msgid "同分同名次；顺序按票、赞、座位定死（同一局永远同一张榜）。"
 msgstr "同分同名次；顺序按票、赞、座位定死（同一局永远同一张榜）。"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "同意协议"
 msgstr "同意协议"
+
+#: src/pages/StartPage.tsx
+msgid "同意并开始"
+msgstr "同意并开始"
 
 #: src/components/flow/ProviderSwitch.tsx
 msgid "同意并改用"
 msgstr "同意并改用"
 
 #: src/App.tsx
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "同意并继续"
 msgstr "同意并继续"
 
@@ -13344,7 +13420,9 @@ msgstr "后移"
 #~ msgid "后移 ▶"
 #~ msgstr "后移 ▶"
 
+#: src/components/BootScreen.tsx
 #: src/pages/LoginPage.tsx
+#: src/pages/StartPage.tsx
 msgid "启梦"
 msgstr "启梦"
 
@@ -14028,6 +14106,8 @@ msgstr "声音样本（选填）"
 msgid "处理中"
 msgstr "处理中"
 
+#: src/components/auth/AuthPanel.tsx
+#: src/components/auth/GuestUpgradePanel.tsx
 #: src/components/AvatarPicker.tsx
 #: src/components/BlockButton.tsx
 #: src/components/blockout/BlockoutTrimmer.tsx
@@ -14038,7 +14118,6 @@ msgstr "处理中"
 #: src/pages/AdminPage.tsx
 #: src/pages/CardDetailPage.tsx
 #: src/pages/CustomCardPage.tsx
-#: src/pages/LoginPage.tsx
 msgid "处理中…"
 msgstr "处理中…"
 
@@ -14717,19 +14796,21 @@ msgstr "害羞"
 msgid "宿敌对峙"
 msgstr "宿敌对峙"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "密码"
 msgstr "密码"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
+#: src/components/auth/GuestUpgradePanel.tsx
 msgid "密码（至少 6 位）"
 msgstr "密码（至少 6 位）"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "密码登录"
 msgstr "密码登录"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
+#: src/components/auth/GuestUpgradePanel.tsx
 msgid "密码至少 6 位"
 msgstr "密码至少 6 位"
 
@@ -16086,7 +16167,7 @@ msgstr "已过 {forkCount} 个分支点"
 msgid "已连接服务器：请用密码登录"
 msgstr "已连接服务器：请用密码登录"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "已连接服务器：账号与作品跨设备同步。"
 msgstr "已连接服务器：账号与作品跨设备同步。"
 
@@ -16142,7 +16223,7 @@ msgstr "已锁定"
 #~ msgid "已锁定 · 下回合不自动刷新"
 #~ msgstr "已锁定 · 下回合不自动刷新"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "已阅读并同意<0>《用户协议》</0>与<1>《隐私政策》</1>"
 msgstr "已阅读并同意<0>《用户协议》</0>与<1>《隐私政策》</1>"
 
@@ -16542,7 +16623,7 @@ msgstr "当初生成它的那一段不在这条流水线里（重启后没打开
 msgid "当前"
 msgstr "当前"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "当前为本地账号：数据存在这台设备上，换设备不同步。<0/>接入服务器后将支持跨设备与账号互通。"
 msgstr "当前为本地账号：数据存在这台设备上，换设备不同步。<0/>接入服务器后将支持跨设备与账号互通。"
 
@@ -16606,11 +16687,19 @@ msgstr "当前未连接服务器，暂时无法订阅，请联网后重试"
 #~ msgid "当前生命值"
 #~ msgstr "当前生命值"
 
+#: src/data/account.ts
+msgid "当前登录的不是游客账号，不需要绑定"
+msgstr "当前登录的不是游客账号，不需要绑定"
+
+#: src/components/auth/GuestUpgradePanel.tsx
+msgid "当前登录的不是游客账号，不需要绑定。要换成正式账号请直接登录或注册。"
+msgstr "当前登录的不是游客账号，不需要绑定。要换成正式账号请直接登录或注册。"
+
 #: src/components/DanmakuInput.tsx
 msgid "当前离线，这条弹幕只存在这台设备上"
 msgstr "当前离线，这条弹幕只存在这台设备上"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "当前网络环境（{regionName}）下 Google / GitHub 不可用，已自动隐藏"
 msgstr "当前网络环境（{regionName}）下 Google / GitHub 不可用，已自动隐藏"
 
@@ -16837,7 +16926,7 @@ msgstr "微信"
 msgid "微信分享要在 App 里用，浏览器里请复制链接"
 msgstr "微信分享要在 App 里用，浏览器里请复制链接"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "微信登录要在 App 里用（浏览器中没有微信客户端可以拉起），先用邮箱或手机号登录"
 msgstr "微信登录要在 App 里用（浏览器中没有微信客户端可以拉起），先用邮箱或手机号登录"
 
@@ -16862,7 +16951,7 @@ msgstr "必填 · 同时就是卡面"
 msgid "必须 · {0}"
 msgstr "必须 · {0}"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "忘记密码？"
 msgstr "忘记密码？"
 
@@ -17419,15 +17508,16 @@ msgstr "手持"
 msgid "手持小风扇"
 msgstr "手持小风扇"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "手机号"
 msgstr "手机号"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "手机号 / 用户名"
 msgstr "手机号 / 用户名"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
+#: src/components/auth/GuestUpgradePanel.tsx
 msgid "手机号（中国大陆）"
 msgstr "手机号（中国大陆）"
 
@@ -19901,11 +19991,11 @@ msgstr "新人一次 {welcome} + 每天 {daily}（最多攒 {days} 天）"
 #~ msgid "新卡：{0}"
 #~ msgstr "新卡：{0}"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "新密码（至少 6 位）"
 msgstr "新密码（至少 6 位）"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "新密码至少 6 位"
 msgstr "新密码至少 6 位"
 
@@ -20130,11 +20220,12 @@ msgstr "明 月 窗"
 msgid "昵称"
 msgstr "昵称"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
+#: src/components/auth/GuestUpgradePanel.tsx
 msgid "昵称（可留空）"
 msgstr "昵称（可留空）"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "昵称（首次登录时使用，可留空）"
 msgstr "昵称（首次登录时使用，可留空）"
 
@@ -20631,7 +20722,9 @@ msgstr "有帧标在了选中这一段的外面（允许的范围是第 0~{lastS
 msgid "有帮助"
 msgstr "有帮助"
 
+#: src/components/BootScreen.tsx
 #: src/pages/LoginPage.tsx
+#: src/pages/StartPage.tsx
 msgid "有想法，就是梦想启程的第一步"
 msgstr "有想法，就是梦想启程的第一步"
 
@@ -20684,7 +20777,8 @@ msgstr "有限使用"
 msgid "朋友 / 学姐 / 助理 / 搭子…… 这一句会明显影响说话的分寸。"
 msgstr "朋友 / 学姐 / 助理 / 搭子…… 这一句会明显影响说话的分寸。"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
+#: src/pages/StartPage.tsx
 msgid "服务协议与隐私政策"
 msgstr "服务协议与隐私政策"
 
@@ -21016,7 +21110,7 @@ msgid "未排队"
 msgstr "未排队"
 
 #: src/ai/minimaxVideo.ts
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "未知"
 msgstr "未知"
 
@@ -22233,6 +22327,10 @@ msgstr "正在准备预览…"
 msgid "正在出片…"
 msgstr "正在出片…"
 
+#: src/pages/StartPage.tsx
+msgid "正在创建游客身份…"
+msgstr "正在创建游客身份…"
+
 #: src/pages/EditPage.tsx
 msgid "正在删除…"
 msgstr "正在删除…"
@@ -22429,8 +22527,8 @@ msgid "正在打开 TA 的主页…"
 msgstr "正在打开 TA 的主页…"
 
 #: src/App.tsx
-msgid "正在打开作品库…"
-msgstr "正在打开作品库…"
+#~ msgid "正在打开作品库…"
+#~ msgstr "正在打开作品库…"
 
 #: src/studio/ui/SchemeMarketSheet.tsx
 msgid "正在打开市场…"
@@ -22509,6 +22607,11 @@ msgstr "正在标「脸部特写」：拖到看得清脸的一帧，圈住面部
 msgid "正在核对…"
 msgstr "正在核对…"
 
+#: src/components/BootScreen.tsx
+#: src/pages/StartPage.tsx
+msgid "正在点亮工坊…"
+msgstr "正在点亮工坊…"
+
 #: src/studio/StudioPage.tsx
 msgid "正在点亮魔法书房…"
 msgstr "正在点亮魔法书房…"
@@ -22545,7 +22648,7 @@ msgstr "正在登记模板…"
 msgid "正在看图写文字版形象描述…"
 msgstr "正在看图写文字版形象描述…"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "正在确认可用的登录方式…"
 msgstr "正在确认可用的登录方式…"
 
@@ -22572,8 +22675,17 @@ msgstr "正在确认登录状态，稍等一下再点。"
 #: src/components/video/RemakeCard.tsx
 #: src/pages/FeedPage.tsx
 #: src/pages/ProfilePage.tsx
+#: src/pages/StartPage.tsx
 msgid "正在确认登录状态…"
 msgstr "正在确认登录状态…"
+
+#: src/components/auth/GuestUpgradePanel.tsx
+msgid "正在确认绑定方式…"
+msgstr "正在确认绑定方式…"
+
+#: src/pages/StartPage.tsx
+msgid "正在确认这台服务器能不能创建游客…"
+msgstr "正在确认这台服务器能不能创建游客…"
 
 #: src/pages/EditPage.tsx
 msgid "正在确认这条作品有没有留存工坊工程…"
@@ -22664,6 +22776,10 @@ msgstr "正在读取这段视频的画面尺寸与时长…（应用切到后台
 #: src/components/PhotoSubjectPicker.tsx
 msgid "正在读图…"
 msgstr "正在读图…"
+
+#: src/components/BootScreen.tsx
+msgid "正在进入工坊"
+msgstr "正在进入工坊"
 
 #: src/studio/game/ui/Lobby.tsx
 #~ msgid "正在进匹配队列…"
@@ -23395,7 +23511,7 @@ msgstr "没有要配音的句子（还没写字幕，或者都配好了）"
 msgid "没有解析结果。"
 msgstr "没有解析结果。"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "没有账号？用邮箱注册"
 msgstr "没有账号？用邮箱注册"
 
@@ -23472,6 +23588,10 @@ msgstr "没能公开（{0}）"
 #: src/pages/SettingsPage.tsx
 msgid "没能切换语言，请重试"
 msgstr "没能切换语言，请重试"
+
+#: src/data/account.ts
+msgid "没能创建游客身份：{why}"
+msgstr "没能创建游客身份：{why}"
 
 #: src/components/CommentDelete.tsx
 #: src/components/DanmakuInput.tsx
@@ -23764,7 +23884,7 @@ msgstr "沿边描出轮廓"
 #~ msgid "注册即得，每月刷新"
 #~ msgstr "注册即得，每月刷新"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "注册新账号"
 msgstr "注册新账号"
 
@@ -23934,6 +24054,30 @@ msgstr "温柔"
 #: src/studio/genLog.ts
 msgid "渲染视频"
 msgstr "渲染视频"
+
+#: src/data/account.ts
+msgid "游客"
+msgstr "游客"
+
+#: src/pages/ProfilePage.tsx
+msgid "游客可以领免费的 token、玩游戏；充值 / 购买套餐要正式账号。绑定之后余额与订单都会接到这个账号上。"
+msgstr "游客可以领免费的 token、玩游戏；充值 / 购买套餐要正式账号。绑定之后余额与订单都会接到这个账号上。"
+
+#: src/components/auth/GuestGateHost.tsx
+msgid "游客现在可以：玩大厅与对局、浏览作品、把草稿和卡片存本机。"
+msgstr "游客现在可以：玩大厅与对局、浏览作品、把草稿和卡片存本机。"
+
+#: src/pages/StartPage.tsx
+msgid "游客能玩大厅与对局、把草稿和卡片存本机；发布、社交、充值要正式账号，随时可以绑定。"
+msgstr "游客能玩大厅与对局、把草稿和卡片存本机；发布、社交、充值要正式账号，随时可以绑定。"
+
+#: src/pages/PublishPage.tsx
+msgid "游客能玩大厅与对局、把草稿和卡片存本机。绑定邮箱或手机号之后，就能把作品发出去、让别人看到。"
+msgstr "游客能玩大厅与对局、把草稿和卡片存本机。绑定邮箱或手机号之后，就能把作品发出去、让别人看到。"
+
+#: src/pages/ProfilePage.tsx
+msgid "游客身份"
+msgstr "游客身份"
 
 #: src/studio/game/ui/GameHud.tsx
 #~ msgid "游戏内的出片档位（G4 才真的按它出片）"
@@ -25180,7 +25324,7 @@ msgstr "用 AI 开局"
 msgid "用 AI 补位开局"
 msgstr "用 AI 补位开局"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "用{name}登录"
 msgstr "用{name}登录"
 
@@ -25280,11 +25424,12 @@ msgstr "用户列表"
 msgid "用户协议与隐私政策"
 msgstr "用户协议与隐私政策"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "用户名 / 邮箱"
 msgstr "用户名 / 邮箱"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
+#: src/components/auth/GuestUpgradePanel.tsx
 msgid "用户名（登录用，字母数字下划线）"
 msgstr "用户名（登录用，字母数字下划线）"
 
@@ -25304,6 +25449,10 @@ msgstr "用户说"
 #: src/components/PhotoSubjectPicker.tsx
 msgid "用手指沿着这件东西的边描一整圈，松手自动闭合。圈外的桌面、手和别的东西，都会换成浅灰纯色底。"
 msgstr "用手指沿着这件东西的边描一整圈，松手自动闭合。圈外的桌面、手和别的东西，都会换成浅灰纯色底。"
+
+#: src/components/auth/GuestUpgradePanel.tsx
+msgid "用手机号绑定"
+msgstr "用手机号绑定"
 
 #. placeholder {0}: view.table.roles.filter(Boolean).length
 #. placeholder {1}: view.table.scene ? 1 : 0
@@ -25391,6 +25540,14 @@ msgstr "用途"
 #: src/pages/SupportModelNewPage.tsx
 msgid "用通用参数演"
 msgstr "用通用参数演"
+
+#: src/components/auth/GuestUpgradePanel.tsx
+msgid "用邮箱注册新账号"
+msgstr "用邮箱注册新账号"
+
+#: src/components/auth/GuestUpgradePanel.tsx
+msgid "用邮箱绑定"
+msgstr "用邮箱绑定"
 
 #: src/pages/CutPage.tsx
 msgid "由 720P 素材放大，文件更大但不会更清晰"
@@ -25756,13 +25913,14 @@ msgstr "留空由 AI 决定；可填 {durMin}-{durMax}"
 #~ msgid "留空由 AI 决定；可填 2-15"
 #~ msgstr "留空由 AI 决定；可填 2-15"
 
+#: src/components/auth/AuthPanel.tsx
 #: src/pages/FeedPage.tsx
-#: src/pages/LoginPage.tsx
 msgid "登录"
 msgstr "登录"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 #: src/pages/ProfilePage.tsx
+#: src/pages/StartPage.tsx
 #: src/pages/WorkshopMinePage.tsx
 msgid "登录 / 注册"
 msgstr "登录 / 注册"
@@ -25783,7 +25941,7 @@ msgstr "登录之后才能管理黑名单"
 #~ msgid "登录之后才能管理黑名单。"
 #~ msgstr "登录之后才能管理黑名单。"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "登录前请先阅读并同意<0>《用户协议》</0>与<1>《隐私政策》</1>。"
 msgstr "登录前请先阅读并同意<0>《用户协议》</0>与<1>《隐私政策》</1>。"
 
@@ -26877,6 +27035,10 @@ msgstr "离线模式下加不了参考图：这些图要转存成永久地址才
 msgid "离线模式转不出永久地址"
 msgstr "离线模式转不出永久地址"
 
+#: src/components/auth/GuestGateHost.tsx
+msgid "私信要正式账号。游客可以先玩、先存本机。"
+msgstr "私信要正式账号。游客可以先玩、先存本机。"
+
 #: src/pages/AdminPage.tsx
 msgid "私密"
 msgstr "私密"
@@ -26933,6 +27095,10 @@ msgstr "移除 {0}"
 #: src/api/support.ts
 msgid "程序问题"
 msgstr "程序问题"
+
+#: src/pages/StartPage.tsx
+msgid "稍后再说"
+msgstr "稍后再说"
 
 #: src/studio/game/ui/BagBar.tsx
 #~ msgid "空"
@@ -28588,9 +28754,33 @@ msgstr "经典配方模板首发只存本机，不需要登记到服务器"
 msgid "绑定"
 msgstr "绑定"
 
+#: src/components/auth/GuestUpgradePanel.tsx
+msgid "绑定并进入"
+msgstr "绑定并进入"
+
+#: src/pages/StartPage.tsx
+msgid "绑定正式账号"
+msgstr "绑定正式账号"
+
 #: src/pages/CardDetailPage.tsx
 #~ msgid "绑定没存住（本机存储写入失败）——再点一次；一直不行就重启 App 再试。"
 #~ msgstr "绑定没存住（本机存储写入失败）——再点一次；一直不行就重启 App 再试。"
+
+#: src/components/auth/GuestUpgradePanel.tsx
+msgid "绑定的就是这个游客账号：卡片、卡组、对局记录都还在，不用搬家。"
+msgstr "绑定的就是这个游客账号：卡片、卡组、对局记录都还在，不用搬家。"
+
+#: src/components/auth/GuestUpgradePanel.tsx
+msgid "绑定要连服务器。现在这台设备没连上，游客可以照常玩、照常存本机。"
+msgstr "绑定要连服务器。现在这台设备没连上，游客可以照常玩、照常存本机。"
+
+#: src/pages/StartPage.tsx
+msgid "绑定邮箱或手机号，就能发布作品、关注评论、充值购买、换设备同步。 绑定的还是这个游客账号，进度不用搬。"
+msgstr "绑定邮箱或手机号，就能发布作品、关注评论、充值购买、换设备同步。 绑定的还是这个游客账号，进度不用搬。"
+
+#: src/data/account.ts
+msgid "绑定需要联网，连上服务器后再试"
+msgstr "绑定需要联网，连上服务器后再试"
 
 #: src/studio/ui/FuseFrameSheet.tsx
 msgctxt "嵌在句子里的名词：这张结尾帧 / 融成结尾帧"
@@ -29144,6 +29334,14 @@ msgstr "能往后延长"
 #: src/components/flow/FixSegmentBox.tsx
 msgid "能按参考视频出片的「{refNames}」是会员档——开通会员套餐（或充值过任意一笔）后可用"
 msgstr "能按参考视频出片的「{refNames}」是会员档——开通会员套餐（或充值过任意一笔）后可用"
+
+#: src/pages/ProfilePage.tsx
+msgid "能玩、能存本机；发布 / 社交 / 充值要正式账号。"
+msgstr "能玩、能存本机；发布 / 社交 / 充值要正式账号。"
+
+#: src/pages/ProfilePage.tsx
+msgid "能玩大厅与对局、把草稿和卡片存本机；发布作品、关注评论、充值购买要正式账号。"
+msgstr "能玩大厅与对局、把草稿和卡片存本机；发布作品、关注评论、充值购买要正式账号。"
 
 #. 定语，接在「目前没有…的出片模型」中间；英文写成接在 video model that 后面的动词短语：can run blockout templates
 #: src/data/account.ts
@@ -30085,6 +30283,10 @@ msgstr "评论点赞"
 msgid "评论管理列表"
 msgstr "评论管理列表"
 
+#: src/components/auth/GuestGateHost.tsx
+msgid "评论要正式账号。游客可以先玩、先存本机。"
+msgstr "评论要正式账号。游客可以先玩、先存本机。"
+
 #: src/pages/CustomCardPage.tsx
 msgid "识别一次 {recogPrice} token，余额 {balance} 不够——去「我的」页充值，或者自己填"
 msgstr "识别一次 {recogPrice} token，余额 {balance} 不够——去「我的」页充值，或者自己填"
@@ -30352,6 +30554,14 @@ msgstr "说话风格"
 msgid "请先勾上授权声明再发布。"
 msgstr "请先勾上授权声明再发布。"
 
+#: src/components/auth/GuestUpgradePanel.tsx
+msgid "请先填手机号"
+msgstr "请先填手机号"
+
+#: src/components/auth/GuestUpgradePanel.tsx
+msgid "请先填邮箱"
+msgstr "请先填邮箱"
+
 #: src/data/account.ts
 #: src/pages/ProfilePage.tsx
 msgid "请先登录"
@@ -30361,11 +30571,15 @@ msgstr "请先登录"
 msgid "请先登录。"
 msgstr "请先登录。"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/GuestUpgradePanel.tsx
+msgid "请填一个用户名（登录用）"
+msgstr "请填一个用户名（登录用）"
+
+#: src/components/auth/AuthPanel.tsx
 msgid "请填邮箱"
 msgstr "请填邮箱"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "请填邮箱和用户名"
 msgstr "请填邮箱和用户名"
 
@@ -30377,7 +30591,8 @@ msgstr "请求超时"
 msgid "请求超时了，检查网络后再试一次。"
 msgstr "请求超时了，检查网络后再试一次。"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
+#: src/components/auth/GuestUpgradePanel.tsx
 msgid "请输入有效的中国大陆手机号"
 msgstr "请输入有效的中国大陆手机号"
 
@@ -30385,11 +30600,12 @@ msgstr "请输入有效的中国大陆手机号"
 msgid "请输入账号"
 msgstr "请输入账号"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "请输入账号和密码"
 msgstr "请输入账号和密码"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
+#: src/components/auth/GuestUpgradePanel.tsx
 msgid "请输入验证码"
 msgstr "请输入验证码"
 
@@ -30591,6 +30807,10 @@ msgid "账号库未装载"
 msgstr "账号库未装载"
 
 #: src/data/account.ts
+msgid "账号库还没装载好，稍等一下"
+msgstr "账号库还没装载好，稍等一下"
+
+#: src/data/account.ts
 msgid "账号建好了，昵称没存上 —— 去「我的 → 编辑资料」再填一次"
 msgstr "账号建好了，昵称没存上 —— 去「我的 → 编辑资料」再填一次"
 
@@ -30773,6 +30993,10 @@ msgstr "跟随系统（{0}）"
 #: src/pages/SettingsVoicePage.tsx
 msgid "跟随音色（{0}）"
 msgstr "跟随音色（{0}）"
+
+#: src/components/auth/GuestGateHost.tsx
+msgid "跨设备同步要正式账号：游客身份只在这台设备上。"
+msgstr "跨设备同步要正式账号：游客身份只在这台设备上。"
 
 #. placeholder {0}: e instanceof Error ? e.message : String(e)
 #: src/pages/tutor/TutorRunPage.tsx
@@ -33363,6 +33587,10 @@ msgstr "这个用户"
 msgid "这个用户不存在"
 msgstr "这个用户不存在"
 
+#: src/components/auth/GuestUpgradePanel.tsx
+msgid "这个用户名已经被占用了，换一个。"
+msgstr "这个用户名已经被占用了，换一个。"
+
 #: src/components/blockout/RoleCastBoard.tsx
 msgid "这个白模模板没有登记角色位（它是更早版本做出来的）。它照样能用 —— 出片时会按 「把白模人偶换成你挂的角色」这条通用说法来，只是不能逐个指定谁是谁。"
 msgstr "这个白模模板没有登记角色位（它是更早版本做出来的）。它照样能用 —— 出片时会按 「把白模人偶换成你挂的角色」这条通用说法来，只是不能逐个指定谁是谁。"
@@ -33390,6 +33618,10 @@ msgstr "这个账号的钱包现在不能扣费（有欠额或套餐不够），
 #: src/studio/cutNarration.ts
 #~ msgid "这个账号的钱包现在不能扣费（有欠额或套餐不够），配音没合成"
 #~ msgstr "这个账号的钱包现在不能扣费（有欠额或套餐不够），配音没合成"
+
+#: src/components/auth/GuestUpgradePanel.tsx
+msgid "这个邮箱 / 手机号已经有一个正式账号了。可以先用那个账号登录（游客期间的卡片与草稿还在这台设备上），或者换一个。"
+msgstr "这个邮箱 / 手机号已经有一个正式账号了。可以先用那个账号登录（游客期间的卡片与草稿还在这台设备上），或者换一个。"
 
 #: src/utils/oauth.ts
 msgid "这个邮箱已经用别的方式注册过了：请用当初注册时的方式登录。"
@@ -33812,6 +34044,18 @@ msgstr "这台服务器还没开直传，刚才走的是慢的那条 —— 包�
 #: src/studio/live2dUploadStore.ts
 msgid "这台服务器还没开直传，改走慢的那条（约 {mb}MB，超过 15MB 可能会超时）…"
 msgstr "这台服务器还没开直传，改走慢的那条（约 {mb}MB，超过 15MB 可能会超时）…"
+
+#: src/pages/StartPage.tsx
+msgid "这台服务器还没开通游客登录。先用正式账号登录吧 —— 登录后同样直接进大厅。"
+msgstr "这台服务器还没开通游客登录。先用正式账号登录吧 —— 登录后同样直接进大厅。"
+
+#: src/data/account.ts
+msgid "这台服务器还没开通游客登录。可以先用正式账号登录，或者稍后再试。"
+msgstr "这台服务器还没开通游客登录。可以先用正式账号登录，或者稍后再试。"
+
+#: src/components/auth/GuestUpgradePanel.tsx
+msgid "这台服务器还没开通游客绑定（绑定接口还在上线中）。现在注册会建一个新账号； 游客期间的本机数据仍留在这台设备上，绑定接口上线后可以合并。"
+msgstr "这台服务器还没开通游客绑定（绑定接口还在上线中）。现在注册会建一个新账号； 游客期间的本机数据仍留在这台设备上，绑定接口上线后可以合并。"
 
 #: src/ai/arkClient.ts
 msgid "这台服务器还没有 /api/ark/transfer-video（请更新服务端）"
@@ -34352,6 +34596,14 @@ msgstr "这是另一条路"
 #: src/studio/flowStore.ts
 msgid "这是延长段（接着上一段的成片往后拍），做法是固定的——想换做法就删掉这一段，再加一段"
 msgstr "这是延长段（接着上一段的成片往后拍），做法是固定的——想换做法就删掉这一段，再加一段"
+
+#: src/components/auth/GuestGateHost.tsx
+msgid "这是正式账号才有的能力。游客可以先玩、先存本机。"
+msgstr "这是正式账号才有的能力。游客可以先玩、先存本机。"
+
+#: src/components/auth/GuestGateHost.tsx
+msgid "这是正式账号的能力"
+msgstr "这是正式账号的能力"
 
 #: src/pages/CardDetailPage.tsx
 msgid "这是生成这张卡时使用的完整提示词。"
@@ -35471,11 +35723,12 @@ msgstr "那颗按钮只是把配方铺到出片那一屏，<0>钱要到那边点
 msgid "邮包比人还高哈哈哈"
 msgstr "邮包比人还高哈哈哈"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
+#: src/components/auth/GuestUpgradePanel.tsx
 msgid "邮箱"
 msgstr "邮箱"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "邮箱验证码"
 msgstr "邮箱验证码"
 
@@ -35560,7 +35813,7 @@ msgstr "酒红斗篷 · 绿金束身裙"
 msgid "重写人格的一个字段"
 msgstr "重写人格的一个字段"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "重发"
 msgstr "重发"
 
@@ -35775,11 +36028,11 @@ msgstr "重看各个界面的使用说明"
 msgid "重看所有新手引导"
 msgstr "重看所有新手引导"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "重置密码"
 msgstr "重置密码"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "重置密码并登录"
 msgstr "重置密码并登录"
 
@@ -36469,11 +36722,12 @@ msgctxt "管理后台举报处置键下面那行说明里的一句；这一类�
 msgid "驳回＝举报不成立"
 msgstr "驳回＝举报不成立"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "验证并注册"
 msgstr "验证并注册"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
+#: src/components/auth/GuestUpgradePanel.tsx
 msgid "验证码已发出，10 分钟内有效"
 msgstr "验证码已发出，10 分钟内有效"
 

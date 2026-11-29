@@ -1,10 +1,16 @@
-// 屏幕方向的唯一主人：**工坊锁横屏，其余页面锁竖屏**；首页横屏片进全屏时临时放行横屏。
+// 屏幕方向的唯一主人：**游戏启动页 / 登录 / 工坊 / 我的 / 大厅锁横屏，其余页面锁竖屏**；
+// 首页横屏片进全屏时临时放行横屏。
 //
 // 为什么工坊要横屏：G1 起工坊是横屏桌面的玩法（docs/g1-scene-plan.md §2 + docs/workshop-game-design.md §2.6）——
 // 桌面按横屏比例重做、默认机位（scene/layout.LAND_CAM）是照横屏摆的，跟着手机方向在竖/横之间跳
 // 就得给每张桌子、每个卡位都维护两套坐标。
 // 为什么**不**用 CSS 旋转 90° 的伪横屏：手势、拖拽层、WebView 的触摸坐标全要跟着旋转对齐，
 // 坑比真锁屏多得多（施工单 §2 B 那段，也是主人点名的取舍）。
+//
+// ★★ 2026-11-29（App 转向 阶段 2）：「除手机入口 → 竖屏首页及其分区页面外都横屏」——
+//   启动页（加载 + 登录窗口）/ 登录页 / 大厅 / 对局 / 创意工坊（含我的仓库）/ 我的 全部进横屏名单；
+//   竖屏首页（/）与分区（/discover）仍是竖屏。从大厅点「看视频」→ 锁回竖屏，返回大厅 → 锁回横屏，
+//   两条都在下面这一个 effect 里，别在页面里另调方向 API。
 //
 // ★ 与 AndroidManifest 的 android:screenOrientation="portrait" 配合，不是二选一：
 //   manifest 管冷启动那一瞬（JS 还没跑，横着手机点图标不会先歪一下），
@@ -27,8 +33,15 @@ import { useLocation } from "react-router";
 import { Capacitor } from "@capacitor/core";
 import { ScreenOrientation } from "@capacitor/screen-orientation";
 
-/** 锁横屏的路由前缀。用前缀而不是全等：工坊将来加子路由（/studio/xxx）不该突然翻回竖屏 */
-const LANDSCAPE_ROUTES = ["/studio"];
+/**
+ * 锁横屏的路由前缀。用前缀而不是全等：工坊 / 创意工坊加子路由（/studio/xxx、/workshop/mine）
+ * 不该突然翻回竖屏。
+ * ★ /workshop 前缀把 /workshop/mine（我的仓库，工坊第二层）一起收进来 —— 从横屏市场点进
+ *   「我的仓库」不能转成竖屏再转回来。
+ * ★ /login 也横屏：启动页的登录窗口与独立登录页是同一份表单（AuthPanel），方向不该分叉。
+ *   它的下一跳由调用方给（next），进去出来会各转一次屏 —— 与「登录是横屏」的口径一致。
+ */
+const LANDSCAPE_ROUTES = ["/studio", "/start", "/login", "/workshop", "/me"];
 
 /** screen.orientation.lock 不在 TS 的 DOM lib 里（提案阶段 API），类型收口一次 */
 type LockableOrientation = ScreenOrientation & {

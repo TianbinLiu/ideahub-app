@@ -40,6 +40,7 @@ import {
 import { groupRows, myTemplates } from "../data/templates";
 import { subscribeVoices, voicesVersion } from "../data/cardVoice";
 import { useAccountVersion, useAuthState, useCurrentUser } from "../hooks/useAccount";
+import { useIsLandscape } from "../hooks/useIsLandscape";
 import { useBackOr } from "../hooks/useBackOr";
 import { useQueryTab } from "../hooks/useQueryTab";
 import { Card, CARD_TYPE_COLORS, CARD_TYPE_LABELS, CardType } from "../types";
@@ -53,6 +54,12 @@ export default function WorkshopMinePage() {
   const me = useCurrentUser();
   const auth = useAuthState();
   const { t } = useLingui();
+  /**
+   * 横屏（2026-11-29，阶段 2）：这一页是工坊第二层，方向跟着 /workshop 一起锁横屏
+   * （useOrientationLock 的 /workshop 前缀），版式改成**居中的宽页**（max-w-5xl）
+   * 并把卡片栅格从 3 列加到 5 列 —— 功能与信息一个不少，只是把纵向滚动换成横向利用。
+   */
+  const land = useIsLandscape();
   // 深链冷启动没有上一页时退回市场那一层（hooks/useBackOr 的 ★★），别退出 App
   const back = useBackOr("/workshop");
   const cards = myCards();
@@ -96,7 +103,13 @@ export default function WorkshopMinePage() {
   }
 
   return (
-    <div className="min-h-full px-4 pb-10">
+    <div
+      className={
+        land
+          ? "mx-auto h-[calc(100dvh-var(--tabbar-h))] max-w-5xl overflow-y-auto px-6 pb-6"
+          : "min-h-full px-4 pb-10"
+      }
+    >
       <PageHeader
         sticky
         inset
@@ -221,7 +234,7 @@ export default function WorkshopMinePage() {
             </div>
           )}
           {cards.length > 0 && (
-            <div className="mb-5 grid grid-cols-3 gap-2.5">
+            <div className={`mb-5 grid gap-2.5 ${land ? "grid-cols-5" : "grid-cols-3"}`}>
               {cards.map((c) => (
                 /* ★ 删卡走确认（2026-08-30）：卡可能正挂在卡组里、已分享到工坊、还带着声音样本与肖像授权 —— 全是删了找不回的东西。
                    确认卡与详情页共用同一份（DeleteCardDialog），它按事实说清后果 */
