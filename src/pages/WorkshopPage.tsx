@@ -39,6 +39,7 @@ import { groupRows, myTemplates } from "../data/templates";
 import type { ApiSharedCard, ApiSharedDeck } from "../api/branch";
 import { subscribeVoices, voicesVersion } from "../data/cardVoice";
 import { useAccountVersion, useAuthState, useCurrentUser } from "../hooks/useAccount";
+import { useIsLandscape } from "../hooks/useIsLandscape";
 import { liveSearchParams, useQueryTab } from "../hooks/useQueryTab";
 import { isFromLobby, useReturnToLobby } from "../studio/game/ui/lobbyEntryReturn";
 import { Card, CARD_TYPE_LABELS, CARD_TYPE_SHORT, CARD_TYPES, CardType } from "../types";
@@ -143,6 +144,12 @@ export default function WorkshopPage() {
   const [sort, setSort] = useQueryTab("sort", SORTS, "new");
   useSyncExternalStore(subscribeVoices, voicesVersion, () => 0);
   const remote = isRemoteMode();
+  /**
+   * 横屏两栏（2026-11-29，阶段 2）：左导航（搜索 + 四类）右内容。
+   * ★ 判据只用 hooks/useIsLandscape（orientation 媒体查询，与方向锁同一套视口判据）；
+   *   竖屏时下面这些条件类名全部为空串 —— 布局与改版前逐像素一致（Tab 进来仍是老样子）。
+   */
+  const land = useIsLandscape();
 
   // ★ 老地址：改版前 `/workshop?tab=decks` 这类指的是自己的东西 → 第二层；`?tab=templates&shelf=market|workflows` 指的是模板市场 / 工作流 → 市场的那一类。
   //   replace：转跳不该在历史里留一层，否则按返回又被转回来。
@@ -254,9 +261,16 @@ export default function WorkshopPage() {
           : t`搜工作流的标题或作者`;
 
   return (
-    <div className="min-h-full px-4 pb-10">
+    <div
+      className={
+        land
+          ? // 横屏（阶段 2）：宽屏两栏 —— 左导航（搜索 + 四类）右内容，整页不滚动，两栏各自滚
+            "flex h-[calc(100dvh-var(--tabbar-h))] flex-col px-4 pb-2"
+          : "min-h-full px-4 pb-10"
+      }
+    >
       <PageHeader
-        sticky
+        sticky={!land}
         inset
         onBack={fromLobby ? backToLobby : undefined}
         backLabel={fromLobby ? t`返回大厅` : undefined}
@@ -277,6 +291,9 @@ export default function WorkshopPage() {
         }
       />
 
+      {/* ── 横屏两栏：左栏（搜索 + 种类）开始；竖屏时这层 div 不带任何布局类 ── */}
+      <div className={land ? "flex min-h-0 flex-1 gap-4 pt-1" : ""}>
+      <aside className={land ? "flex w-[280px] flex-none flex-col gap-2 overflow-y-auto pb-2 [&>*]:shrink-0" : ""}>
       {/* 搜索框：一直展开（不缩成放大镜），搜的是下面选中的那一类。页面级表单字段那一档规格 */}
       <SearchField shape="field" guide="workshop-search" className="mb-3" value={text} onChange={setText} placeholder={placeholder} />
 
@@ -294,6 +311,15 @@ export default function WorkshopPage() {
           </button>
         ))}
       </div>
+      {land && (
+        <p className="text-[11px] leading-relaxed text-slate-500">
+          <Trans>不登录也能逛；点「＋ 添加」时需要正式账号。搜索词与筛选都在地址里。</Trans>
+        </p>
+      )}
+      </aside>
+
+      {/* ── 右栏：列表 / 货架（横屏时自己滚，左栏不跟着走） ── */}
+      <div className={land ? "min-h-0 flex-1 overflow-y-auto pl-1 pb-2" : ""}>
 
       {kind === "cards" && (
         <>
@@ -356,7 +382,7 @@ export default function WorkshopPage() {
             />
           ) : (
             <>
-              <div className="mb-4 grid grid-cols-3 gap-2.5">
+              <div className={`mb-4 grid gap-2.5 ${land ? "grid-cols-4" : "grid-cols-3"}`}>
                 {shownCards.map((c) => {
                   const owned = ownedIds.has(c.cardId) || c.installed || c.isOwner;
                   // ★ 一次映射两处用（调两遍会每帧造两个不同引用的对象，也让路由 state 每次都变）。
@@ -483,6 +509,8 @@ export default function WorkshopPage() {
           <WorkflowShelf q={qd} />
         </div>
       )}
+      </div>
+      </div>
     </div>
   );
 }

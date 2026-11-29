@@ -38,6 +38,7 @@ import MentionText from "./MentionText";
 import BlockButton from "./BlockButton";
 import Spinner from "./Spinner";
 import { useBackLayer } from "../hooks/useBackLayer";
+import { blockedForGuest } from "../data/guestGate";
 
 /** 顶层评论 + 挂在它下面的回复。渲染前分一次组，不在 JSX 里现算 */
 interface Thread {
@@ -163,6 +164,8 @@ export default function CommentSheet({ video, onClose, autoFocus }: { video: Vid
     if (busy) return;
     const text = draft.trim();
     if (!text) return;
+    // 游客：评论是正式账号的能力（阶段 2 的统一提示卡；不发出去，也不清空草稿）
+    if (blockedForGuest("social", "comment")) return;
     setBusy(true);
     setErr("");
     setWarn("");

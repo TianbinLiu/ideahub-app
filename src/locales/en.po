@@ -1720,7 +1720,7 @@ msgstr "{n}. {head} · demo"
 msgid "{name}（房主：这一局由他推进阶段）"
 msgstr "{name} (host: advances the phases of this game)"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "{name}登录（暂未接入）"
 msgstr "{name} sign-in (not available yet)"
 
@@ -5181,7 +5181,8 @@ msgstr "Budget 480p tier · can render straight from the cards' reference images
 msgid "4K 贴图 · 15 万面 · 最清楚但吃显存（她 3.9MB／他 3.8MB）"
 msgstr "4K textures · 150K faces · sharpest but heavy on GPU memory (she 3.9MB / he 3.8MB)"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
+#: src/components/auth/GuestUpgradePanel.tsx
 msgid "6 位验证码"
 msgstr "6-digit code"
 
@@ -5520,7 +5521,7 @@ msgstr "QQ friends"
 msgid "QQ 登录没能初始化。请重启 App 再试，或者用手机号、邮箱登录。"
 msgstr "QQ sign-in couldn't start. Restart the app and try again, or sign in with your phone number or e-mail."
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "QQ 登录要在 App 里用（浏览器中没有 QQ 客户端可以拉起），先用邮箱或手机号登录"
 msgstr "QQ sign-in only works in the app (a browser has no QQ client to open) — sign in with email or phone for now"
 
@@ -6026,6 +6027,10 @@ msgstr "The stories for three directions are drafted, but none of the first or l
 #: src/studio/game/ui/EventPanel.tsx
 msgid "三选一（拿不准可以跳过）· 本回合不出片、不计段分"
 msgstr "Pick 1 of 3 (skip if unsure) · no segment or score this round"
+
+#: src/pages/StartPage.tsx
+msgid "上一个游客身份已过期，已经为你建了一个新的游客账号；旧数据找不回了"
+msgstr "Your previous guest account expired, so we created a new guest account for you. The old data can't be recovered."
 
 #. placeholder {0}: pv.lateSec.toFixed(1)
 #: src/pages/CutPage.tsx
@@ -6885,6 +6890,10 @@ msgstr "No template — start an empty one (discard the one above)"
 msgid "不用模板（退回普通段）"
 msgstr "No template (back to a regular segment)"
 
+#: src/pages/StartPage.tsx
+msgid "不用注册，直接进大厅"
+msgstr "No sign-up — go straight to the lobby"
+
 #: src/pages/CreatePage.tsx
 msgid "不用素材卡，直接写"
 msgstr "No cards needed — just write"
@@ -6905,6 +6914,10 @@ msgstr "No frames drawn — it opens on the previous segment’s actual last fra
 #: src/studio/ui/PlanBoard.tsx
 msgid "不画帧，人物图直接给视频模型"
 msgstr "No frames drawn; character images go straight to the video model"
+
+#: src/pages/WorkshopPage.tsx
+msgid "不登录也能逛；点「＋ 添加」时需要正式账号。搜索词与筛选都在地址里。"
+msgstr "You can browse without an account; adding requires a full account. The search term and filters stay in the URL."
 
 #: src/components/CardModelFit.tsx
 msgid "不看图也能画出同一个样子的外形描述"
@@ -7031,7 +7044,7 @@ msgstr "Strict"
 msgid "个性化"
 msgstr "Personalization"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "中国大陆"
 msgstr "mainland China"
 
@@ -7763,6 +7776,14 @@ msgstr "Later"
 #: src/components/CoverPicker.tsx
 msgid "以当前封面为参考图，按要求修改"
 msgstr "Uses the current cover as the reference and edits it as requested"
+
+#: src/pages/StartPage.tsx
+msgid "以游客身份开始"
+msgstr "Start as a guest"
+
+#: src/pages/StartPage.tsx
+msgid "以游客身份开始前，请先阅读并同意《用户协议》与《隐私政策》。<0/>游客身份只在这台设备上，之后可以随时绑定成正式账号。"
+msgstr "Before starting as a guest, please read and agree to the Terms of Service and Privacy Policy.<0/>A guest account lives only on this device; you can bind it to a full account anytime."
 
 #: src/components/CardModelFit.tsx
 msgid "以火山引擎认证素材进模型（只在简约模式不带首帧时）"
@@ -8750,6 +8771,10 @@ msgstr "Allowed {minSec}–{maxSec}s · full video {0}"
 msgid "充值 / 套餐"
 msgstr "Top up / Plans"
 
+#: src/components/auth/GuestGateHost.tsx
+msgid "充值与购买要正式账号：游客没有钱包，也付不了款。"
+msgstr "Top-ups and purchases need a full account: guests have no wallet and can't pay."
+
 #: src/components/guide/tours.tsx
 #~ msgid "先<0>点桌对面的铸卡师</0>：「📎 添加素材」交图或文本给她炼，「🛒 逛市场」拿现成的卡。递素材时先报这一炉花多少 token，点「收下这批卡」才进卡组。"
 #~ msgstr "Start by <0>tapping the card forger across the table</0>: “📎 Add material” hands her images or text to forge, “🛒 Browse market” brings in ready-made cards. The token cost is shown before forging, and cards join your deck only when you tap “Keep these cards”."
@@ -8904,6 +8929,11 @@ msgstr "Listen to it first: you want a clean clip of <0>this person speaking</0>
 #: src/components/VideoCardAnnotator.tsx
 msgid "先听一遍：要的是<0>这个人说话</0>的干净片段。用 {0} 出片、台词写在引号里时， 会把这段声音发给 AI 作音色参考（免费）。样本只存在这台设备上，分享卡片不带它。"
 msgstr "Listen to it first: you want a clean clip of <0>this person speaking</0>. When rendering with {0}, dialogue written in quotes sends this clip to the AI as a voice reference (free). The sample stays on this device and isn't included when you share the card."
+
+#: src/components/auth/GuestUpgradePanel.tsx
+#: src/pages/PublishPage.tsx
+msgid "先回大厅玩"
+msgstr "Back to the lobby"
 
 #: src/pages/CutPage.tsx
 msgid "先存起来，圈完所有要改的地方再一次性重新生成"
@@ -9095,6 +9125,15 @@ msgstr "Give this card a name first"
 msgid "先给这条技能起个名字"
 msgstr "Give this skill a name first"
 
+#: src/components/auth/GuestGateHost.tsx
+msgid "先继续玩"
+msgstr "Just keep playing"
+
+#: src/components/auth/GuestUpgradePanel.tsx
+#: src/pages/StartPage.tsx
+msgid "先继续用游客"
+msgstr "Continue as a guest"
+
 #: src/pages/SupportPage.tsx
 msgid "先说一句你遇到了什么，客服才知道从哪儿开始。"
 msgstr "Tell us what happened first, so support knows where to start."
@@ -9131,7 +9170,7 @@ msgstr "First measuring {baselineSecs} seconds of her just idling, for compariso
 msgid "先铺一条流水线（做同款 / 拆分镜 / 加段）再改写"
 msgstr "Lay out a pipeline first (remake / split a script / add segments), then rewrite"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "先随便逛逛"
 msgstr "Just browse for now"
 
@@ -9455,6 +9494,10 @@ msgstr "Couldn't follow: {why}"
 msgid "关注的创作者还没有新作品"
 msgstr "Creators you follow haven't posted anything new"
 
+#: src/components/auth/GuestGateHost.tsx
+msgid "关注要正式账号。游客可以先玩、先存本机。"
+msgstr "Following needs a full account. Guests can still play and save on this device."
+
 #: src/components/flow/ModePicker.tsx
 msgid "关键帧 {panelPrice}，视频约 {fxVideo} / {fxSec} 秒"
 msgstr "Keyframe {panelPrice}, video about {fxVideo} / {fxSec}s"
@@ -9549,7 +9592,7 @@ msgstr "<0>All of their videos</0> (including private and taken-down ones) are r
 msgid "其他"
 msgstr "Other"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "其他方式"
 msgstr "Other options"
 
@@ -11193,6 +11236,10 @@ msgid "加段：{0}"
 msgstr "Adding a segment: {0}"
 
 #: src/pages/ProfilePage.tsx
+msgid "加购 token · 充值后才有"
+msgstr "Add-on tokens · only after a top-up"
+
+#: src/pages/ProfilePage.tsx
 msgid "加购 token · 直充 / 新人额度 / 创作收益，不过期"
 msgstr "Add-on tokens · top-ups / welcome credit / creator rewards, never expire"
 
@@ -11353,6 +11400,17 @@ msgstr "Upgrade to {finLabel}"
 #: src/pages/QuickModePage.tsx
 #~ msgid "升级 1080p"
 #~ msgstr "Upgrade to 1080p"
+
+#: src/components/auth/GuestGateHost.tsx
+#: src/pages/ProfilePage.tsx
+#: src/pages/PublishPage.tsx
+#: src/pages/StartPage.tsx
+msgid "升级为正式账号"
+msgstr "Upgrade to a full account"
+
+#: src/components/auth/GuestGateHost.tsx
+msgid "升级为正式账号后：发布作品、关注评论私信、充值购买、换设备也找得到进度。"
+msgstr "With a full account: publish works, follow and comment, buy tokens, and sync progress across devices."
 
 #: src/studio/game/labels.ts
 #~ msgid "半调印刷 ＋ 镀铬高光"
@@ -11957,6 +12015,10 @@ msgstr "See it in context →"
 msgid "去登录"
 msgstr "Sign in"
 
+#: src/components/auth/GuestUpgradePanel.tsx
+msgid "去登录 / 注册"
+msgstr "Sign in / sign up"
+
 #: src/pages/SupportModelNewPage.tsx
 msgid "去看看"
 msgstr "Take a look"
@@ -12239,6 +12301,14 @@ msgstr "Publish persona"
 msgid "发布作品时勾「同时上架到模板市场」，或在作品编辑页的「制作过程」里上架，这里就有了"
 msgstr "Tick \"Also list in the Template market\" when publishing, or list it under \"Process\" on the video's edit page, and it will show up here"
 
+#: src/pages/PublishPage.tsx
+msgid "发布作品要正式账号"
+msgstr "Publishing needs a full account"
+
+#: src/components/auth/GuestGateHost.tsx
+msgid "发布作品要正式账号：这样作品才能挂到你名下、让别人看到。"
+msgstr "Publishing needs a full account so the work is yours and others can see it."
+
 #: src/pages/SupportCreatePage.tsx
 msgid "发布出去的东西署你的名，别人下载后你能看到下载数。"
 msgstr "What you publish carries your name, and you can see how many times others download it."
@@ -12357,9 +12427,10 @@ msgstr "Text {sms}"
 msgid "发送"
 msgstr "Send"
 
+#: src/components/auth/AuthPanel.tsx
+#: src/components/auth/GuestUpgradePanel.tsx
 #: src/components/CommentSheet.tsx
 #: src/pages/AdminPage.tsx
-#: src/pages/LoginPage.tsx
 msgid "发送中…"
 msgstr "Sending…"
 
@@ -12376,7 +12447,8 @@ msgstr "Couldn't send. Try again"
 msgid "发送弹幕"
 msgstr "Send bullet comment"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
+#: src/components/auth/GuestUpgradePanel.tsx
 msgid "发送验证码"
 msgstr "Send code"
 
@@ -12589,7 +12661,7 @@ msgstr "Unpublish"
 msgid "取消合成"
 msgstr "Cancel merge"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "取消同意协议"
 msgstr "Withdraw agreement"
 
@@ -13262,16 +13334,20 @@ msgstr "Same category · {0}"
 msgid "同分同名次；顺序按票、赞、座位定死（同一局永远同一张榜）。"
 msgstr "Ties share a rank; order is fixed by votes, likes, then seat (same match, same board)."
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "同意协议"
 msgstr "Agree to the terms"
+
+#: src/pages/StartPage.tsx
+msgid "同意并开始"
+msgstr "Agree and start"
 
 #: src/components/flow/ProviderSwitch.tsx
 msgid "同意并改用"
 msgstr "Agree and switch"
 
 #: src/App.tsx
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "同意并继续"
 msgstr "Agree and continue"
 
@@ -13336,7 +13412,9 @@ msgstr "Move right"
 #~ msgid "后移 ▶"
 #~ msgstr "Move right ▶"
 
+#: src/components/BootScreen.tsx
 #: src/pages/LoginPage.tsx
+#: src/pages/StartPage.tsx
 msgid "启梦"
 msgstr "QiMeng"
 
@@ -14020,6 +14098,8 @@ msgstr "Voice sample (optional)"
 msgid "处理中"
 msgstr "In progress"
 
+#: src/components/auth/AuthPanel.tsx
+#: src/components/auth/GuestUpgradePanel.tsx
 #: src/components/AvatarPicker.tsx
 #: src/components/BlockButton.tsx
 #: src/components/blockout/BlockoutTrimmer.tsx
@@ -14030,7 +14110,6 @@ msgstr "In progress"
 #: src/pages/AdminPage.tsx
 #: src/pages/CardDetailPage.tsx
 #: src/pages/CustomCardPage.tsx
-#: src/pages/LoginPage.tsx
 msgid "处理中…"
 msgstr "Processing…"
 
@@ -14709,19 +14788,21 @@ msgstr "Shy"
 msgid "宿敌对峙"
 msgstr "Rival face-off"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "密码"
 msgstr "Password"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
+#: src/components/auth/GuestUpgradePanel.tsx
 msgid "密码（至少 6 位）"
 msgstr "Password (at least 6 characters)"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "密码登录"
 msgstr "Password"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
+#: src/components/auth/GuestUpgradePanel.tsx
 msgid "密码至少 6 位"
 msgstr "The password needs at least 6 characters"
 
@@ -16078,7 +16159,7 @@ msgstr "{forkCount, plural, one {Passed # branch point} other {Passed # branch p
 msgid "已连接服务器：请用密码登录"
 msgstr "Connected to the server: sign in with your password"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "已连接服务器：账号与作品跨设备同步。"
 msgstr "Connected to the server: your account and videos sync across devices."
 
@@ -16134,7 +16215,7 @@ msgstr "Locked"
 #~ msgid "已锁定 · 下回合不自动刷新"
 #~ msgstr "Locked · no auto-refresh next round"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "已阅读并同意<0>《用户协议》</0>与<1>《隐私政策》</1>"
 msgstr "I have read and agree to the <0>User Agreement</0> and the <1>Privacy Policy</1>"
 
@@ -16534,7 +16615,7 @@ msgstr "The segment that originally generated it isn't in this pipeline (the ori
 msgid "当前"
 msgstr "Current"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "当前为本地账号：数据存在这台设备上，换设备不同步。<0/>接入服务器后将支持跨设备与账号互通。"
 msgstr "This is a local account: your data stays on this device and won't sync to other devices.<0/>Once connected to a server, your account will work across devices."
 
@@ -16598,11 +16679,19 @@ msgstr "Not connected to the server, so you can't subscribe right now. Connect t
 #~ msgid "当前生命值"
 #~ msgstr "Current HP"
 
+#: src/data/account.ts
+msgid "当前登录的不是游客账号，不需要绑定"
+msgstr "This isn't a guest account, so there's nothing to bind"
+
+#: src/components/auth/GuestUpgradePanel.tsx
+msgid "当前登录的不是游客账号，不需要绑定。要换成正式账号请直接登录或注册。"
+msgstr "You're not signed in as a guest, so there's nothing to bind. To use a full account, sign in or sign up."
+
 #: src/components/DanmakuInput.tsx
 msgid "当前离线，这条弹幕只存在这台设备上"
 msgstr "You're offline. This bullet comment is stored only on this device"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "当前网络环境（{regionName}）下 Google / GitHub 不可用，已自动隐藏"
 msgstr "Google / GitHub aren't available on the current network ({regionName}), so they've been hidden"
 
@@ -16829,7 +16918,7 @@ msgstr "WeChat"
 msgid "微信分享要在 App 里用，浏览器里请复制链接"
 msgstr "WeChat sharing works in the app. In a browser, copy the link instead"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "微信登录要在 App 里用（浏览器中没有微信客户端可以拉起），先用邮箱或手机号登录"
 msgstr "WeChat sign-in only works in the app (a browser has no WeChat client to open) — sign in with email or phone for now"
 
@@ -16854,7 +16943,7 @@ msgstr "Required · also the card face"
 msgid "必须 · {0}"
 msgstr "Required · {0}"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "忘记密码？"
 msgstr "Forgot password?"
 
@@ -17411,15 +17500,16 @@ msgstr "Handheld"
 msgid "手持小风扇"
 msgstr "Handheld Fan"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "手机号"
 msgstr "Phone"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "手机号 / 用户名"
 msgstr "Phone / username"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
+#: src/components/auth/GuestUpgradePanel.tsx
 msgid "手机号（中国大陆）"
 msgstr "Phone number (mainland China)"
 
@@ -19893,11 +19983,11 @@ msgstr "{welcome} once when you join + {daily} a day (saves up to {days} days)"
 #~ msgid "新卡：{0}"
 #~ msgstr "New card: {0}"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "新密码（至少 6 位）"
 msgstr "New password (at least 6 characters)"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "新密码至少 6 位"
 msgstr "The new password needs at least 6 characters"
 
@@ -20122,11 +20212,12 @@ msgstr "MOON WINDOW"
 msgid "昵称"
 msgstr "Nickname"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
+#: src/components/auth/GuestUpgradePanel.tsx
 msgid "昵称（可留空）"
 msgstr "Nickname (optional)"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "昵称（首次登录时使用，可留空）"
 msgstr "Nickname (used the first time you sign in; optional)"
 
@@ -20623,7 +20714,9 @@ msgstr "Some frames are marked outside the selected part (the allowed range is 0
 msgid "有帮助"
 msgstr "Helpful"
 
+#: src/components/BootScreen.tsx
 #: src/pages/LoginPage.tsx
+#: src/pages/StartPage.tsx
 msgid "有想法，就是梦想启程的第一步"
 msgstr "Every dream starts with an idea"
 
@@ -20676,7 +20769,8 @@ msgstr "Limited use"
 msgid "朋友 / 学姐 / 助理 / 搭子…… 这一句会明显影响说话的分寸。"
 msgstr "Friend / senior / assistant / buddy… this noticeably affects how they talk to you."
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
+#: src/pages/StartPage.tsx
 msgid "服务协议与隐私政策"
 msgstr "User Agreement and Privacy Policy"
 
@@ -21008,7 +21102,7 @@ msgid "未排队"
 msgstr "Not queued"
 
 #: src/ai/minimaxVideo.ts
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "未知"
 msgstr "unknown"
 
@@ -22225,6 +22319,10 @@ msgstr "Preparing the preview…"
 msgid "正在出片…"
 msgstr "Generating…"
 
+#: src/pages/StartPage.tsx
+msgid "正在创建游客身份…"
+msgstr "Creating your guest account…"
+
 #: src/pages/EditPage.tsx
 msgid "正在删除…"
 msgstr "Deleting…"
@@ -22421,8 +22519,8 @@ msgid "正在打开 TA 的主页…"
 msgstr "Opening their profile…"
 
 #: src/App.tsx
-msgid "正在打开作品库…"
-msgstr "Opening your library…"
+#~ msgid "正在打开作品库…"
+#~ msgstr "Opening your library…"
 
 #: src/studio/ui/SchemeMarketSheet.tsx
 msgid "正在打开市场…"
@@ -22501,6 +22599,11 @@ msgstr "Marking the face close-up: drag to a frame where the face is clear, then
 msgid "正在核对…"
 msgstr "Checking…"
 
+#: src/components/BootScreen.tsx
+#: src/pages/StartPage.tsx
+msgid "正在点亮工坊…"
+msgstr "Lighting up the workshop…"
+
 #: src/studio/StudioPage.tsx
 msgid "正在点亮魔法书房…"
 msgstr "Lighting up the magic study…"
@@ -22537,7 +22640,7 @@ msgstr "Registering the template…"
 msgid "正在看图写文字版形象描述…"
 msgstr "Looking at the images and writing the text description…"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "正在确认可用的登录方式…"
 msgstr "Checking which sign-in methods are available…"
 
@@ -22564,8 +22667,17 @@ msgstr "Checking your sign-in. Wait a moment, then tap again."
 #: src/components/video/RemakeCard.tsx
 #: src/pages/FeedPage.tsx
 #: src/pages/ProfilePage.tsx
+#: src/pages/StartPage.tsx
 msgid "正在确认登录状态…"
 msgstr "Checking your sign-in…"
+
+#: src/components/auth/GuestUpgradePanel.tsx
+msgid "正在确认绑定方式…"
+msgstr "Checking available binding options…"
+
+#: src/pages/StartPage.tsx
+msgid "正在确认这台服务器能不能创建游客…"
+msgstr "Checking whether this server supports guest accounts…"
 
 #: src/pages/EditPage.tsx
 msgid "正在确认这条作品有没有留存工坊工程…"
@@ -22656,6 +22768,10 @@ msgstr "Reading this video's dimensions and duration… (the system pauses decod
 #: src/components/PhotoSubjectPicker.tsx
 msgid "正在读图…"
 msgstr "Reading image…"
+
+#: src/components/BootScreen.tsx
+msgid "正在进入工坊"
+msgstr "Entering the workshop"
 
 #: src/studio/game/ui/Lobby.tsx
 #~ msgid "正在进匹配队列…"
@@ -23387,7 +23503,7 @@ msgstr "No lines to voice (no captions yet, or they're all voiced already)"
 msgid "没有解析结果。"
 msgstr "Nothing was parsed."
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "没有账号？用邮箱注册"
 msgstr "No account? Sign up with email"
 
@@ -23464,6 +23580,10 @@ msgstr "Could not share ({0})"
 #: src/pages/SettingsPage.tsx
 msgid "没能切换语言，请重试"
 msgstr "Couldn't switch the language. Please try again."
+
+#: src/data/account.ts
+msgid "没能创建游客身份：{why}"
+msgstr "Couldn't create a guest account: {why}"
 
 #: src/components/CommentDelete.tsx
 #: src/components/DanmakuInput.tsx
@@ -23756,7 +23876,7 @@ msgstr "Trace the outline"
 #~ msgid "注册即得，每月刷新"
 #~ msgstr "Included when you sign up, refreshed monthly"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "注册新账号"
 msgstr "Create an account"
 
@@ -23926,6 +24046,30 @@ msgstr "Tender"
 #: src/studio/genLog.ts
 msgid "渲染视频"
 msgstr "Rendering video"
+
+#: src/data/account.ts
+msgid "游客"
+msgstr "Guest"
+
+#: src/pages/ProfilePage.tsx
+msgid "游客可以领免费的 token、玩游戏；充值 / 购买套餐要正式账号。绑定之后余额与订单都会接到这个账号上。"
+msgstr "Guests get free tokens and can play. Top-ups and plans need a full account; after binding, balance and orders stay with this account."
+
+#: src/components/auth/GuestGateHost.tsx
+msgid "游客现在可以：玩大厅与对局、浏览作品、把草稿和卡片存本机。"
+msgstr "As a guest you can: play the lobby and matches, browse works, and save drafts and cards on this device."
+
+#: src/pages/StartPage.tsx
+msgid "游客能玩大厅与对局、把草稿和卡片存本机；发布、社交、充值要正式账号，随时可以绑定。"
+msgstr "Guests can play the lobby and matches and save drafts and cards on this device; publishing, social features and top-ups need a full account. You can bind anytime."
+
+#: src/pages/PublishPage.tsx
+msgid "游客能玩大厅与对局、把草稿和卡片存本机。绑定邮箱或手机号之后，就能把作品发出去、让别人看到。"
+msgstr "Guests can play the lobby and matches and save drafts and cards on this device. Bind an email or phone number to publish works and let others see them."
+
+#: src/pages/ProfilePage.tsx
+msgid "游客身份"
+msgstr "Guest account"
 
 #: src/studio/game/ui/GameHud.tsx
 #~ msgid "游戏内的出片档位（G4 才真的按它出片）"
@@ -25172,7 +25316,7 @@ msgstr "Play with AI"
 msgid "用 AI 补位开局"
 msgstr "Start with AI fill"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "用{name}登录"
 msgstr "Sign in with {name}"
 
@@ -25272,11 +25416,12 @@ msgstr "user list"
 msgid "用户协议与隐私政策"
 msgstr "User Agreement and Privacy Policy"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "用户名 / 邮箱"
 msgstr "Username / email"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
+#: src/components/auth/GuestUpgradePanel.tsx
 msgid "用户名（登录用，字母数字下划线）"
 msgstr "Username (for signing in; letters, digits and underscores)"
 
@@ -25296,6 +25441,10 @@ msgstr "User says"
 #: src/components/PhotoSubjectPicker.tsx
 msgid "用手指沿着这件东西的边描一整圈，松手自动闭合。圈外的桌面、手和别的东西，都会换成浅灰纯色底。"
 msgstr "Trace all the way around the object's edge with your finger; lifting it closes the loop. The table, hands and anything else outside the loop become a plain light-gray background."
+
+#: src/components/auth/GuestUpgradePanel.tsx
+msgid "用手机号绑定"
+msgstr "Bind with phone"
 
 #. placeholder {0}: view.table.roles.filter(Boolean).length
 #. placeholder {1}: view.table.scene ? 1 : 0
@@ -25383,6 +25532,14 @@ msgstr "Purpose"
 #: src/pages/SupportModelNewPage.tsx
 msgid "用通用参数演"
 msgstr "Use generic parameters"
+
+#: src/components/auth/GuestUpgradePanel.tsx
+msgid "用邮箱注册新账号"
+msgstr "Sign up with email"
+
+#: src/components/auth/GuestUpgradePanel.tsx
+msgid "用邮箱绑定"
+msgstr "Bind with email"
 
 #: src/pages/CutPage.tsx
 msgid "由 720P 素材放大，文件更大但不会更清晰"
@@ -25748,13 +25905,14 @@ msgstr "Leave empty to let the AI decide; or enter {durMin}-{durMax}"
 #~ msgid "留空由 AI 决定；可填 2-15"
 #~ msgstr "Leave empty to let the AI decide; 2–15 allowed"
 
+#: src/components/auth/AuthPanel.tsx
 #: src/pages/FeedPage.tsx
-#: src/pages/LoginPage.tsx
 msgid "登录"
 msgstr "Sign in"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 #: src/pages/ProfilePage.tsx
+#: src/pages/StartPage.tsx
 #: src/pages/WorkshopMinePage.tsx
 msgid "登录 / 注册"
 msgstr "Sign in / Sign up"
@@ -25775,7 +25933,7 @@ msgstr "Sign in to manage your block list"
 #~ msgid "登录之后才能管理黑名单。"
 #~ msgstr "Log in to manage your block list."
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "登录前请先阅读并同意<0>《用户协议》</0>与<1>《隐私政策》</1>。"
 msgstr "Before signing in, please read and agree to the <0>User Agreement</0> and the <1>Privacy Policy</1>."
 
@@ -26869,6 +27027,10 @@ msgstr "Reference images can't be added in offline mode: they have to be stored 
 msgid "离线模式转不出永久地址"
 msgstr "Permanent addresses can't be created in offline mode"
 
+#: src/components/auth/GuestGateHost.tsx
+msgid "私信要正式账号。游客可以先玩、先存本机。"
+msgstr "Direct messages need a full account. Guests can still play and save on this device."
+
 #: src/pages/AdminPage.tsx
 msgid "私密"
 msgstr "Private"
@@ -26925,6 +27087,10 @@ msgstr "Remove {0}"
 #: src/api/support.ts
 msgid "程序问题"
 msgstr "Bug"
+
+#: src/pages/StartPage.tsx
+msgid "稍后再说"
+msgstr "Later"
 
 #: src/studio/game/ui/BagBar.tsx
 #~ msgid "空"
@@ -28580,9 +28746,33 @@ msgstr "Classic recipe templates are only stored on this device for now, so they
 msgid "绑定"
 msgstr "Link"
 
+#: src/components/auth/GuestUpgradePanel.tsx
+msgid "绑定并进入"
+msgstr "Bind and continue"
+
+#: src/pages/StartPage.tsx
+msgid "绑定正式账号"
+msgstr "Bind a full account"
+
 #: src/pages/CardDetailPage.tsx
 #~ msgid "绑定没存住（本机存储写入失败）——再点一次；一直不行就重启 App 再试。"
 #~ msgstr "The binding wasn't saved (writing to local storage failed) — tap again; if it keeps failing, restart the app and try again."
+
+#: src/components/auth/GuestUpgradePanel.tsx
+msgid "绑定的就是这个游客账号：卡片、卡组、对局记录都还在，不用搬家。"
+msgstr "This binds the same guest account: cards, decks and match history stay, nothing to migrate."
+
+#: src/components/auth/GuestUpgradePanel.tsx
+msgid "绑定要连服务器。现在这台设备没连上，游客可以照常玩、照常存本机。"
+msgstr "Binding needs a server connection. This device is offline, but you can still play and save as a guest."
+
+#: src/pages/StartPage.tsx
+msgid "绑定邮箱或手机号，就能发布作品、关注评论、充值购买、换设备同步。 绑定的还是这个游客账号，进度不用搬。"
+msgstr "Bind an email or phone number to publish works, follow and comment, buy tokens, and sync across devices. It's still this guest account, so there's no progress to migrate."
+
+#: src/data/account.ts
+msgid "绑定需要联网，连上服务器后再试"
+msgstr "Binding needs a connection. Try again once the server is reachable"
 
 #: src/studio/ui/FuseFrameSheet.tsx
 msgctxt "嵌在句子里的名词：这张结尾帧 / 融成结尾帧"
@@ -29136,6 +29326,14 @@ msgstr "can extend a clip"
 #: src/components/flow/FixSegmentBox.tsx
 msgid "能按参考视频出片的「{refNames}」是会员档——开通会员套餐（或充值过任意一笔）后可用"
 msgstr "Generating from a reference video needs a member tier (“{refNames}”) — available once you subscribe to a plan (or make any top-up once)"
+
+#: src/pages/ProfilePage.tsx
+msgid "能玩、能存本机；发布 / 社交 / 充值要正式账号。"
+msgstr "Play and save on this device; publishing, social features and top-ups need a full account."
+
+#: src/pages/ProfilePage.tsx
+msgid "能玩大厅与对局、把草稿和卡片存本机；发布作品、关注评论、充值购买要正式账号。"
+msgstr "Guests can play the lobby and matches and save drafts and cards on this device; publishing, following/commenting and purchases need a full account."
 
 #. 定语，接在「目前没有…的出片模型」中间；英文写成接在 video model that 后面的动词短语：can run blockout templates
 #: src/data/account.ts
@@ -30077,6 +30275,10 @@ msgstr "Comment likes"
 msgid "评论管理列表"
 msgstr "comment management list"
 
+#: src/components/auth/GuestGateHost.tsx
+msgid "评论要正式账号。游客可以先玩、先存本机。"
+msgstr "Commenting needs a full account. Guests can still play and save on this device."
+
 #: src/pages/CustomCardPage.tsx
 msgid "识别一次 {recogPrice} token，余额 {balance} 不够——去「我的」页充值，或者自己填"
 msgstr "Recognition costs {recogPrice} tokens and your balance of {balance} isn't enough — top up on the “Me” page, or fill it in yourself"
@@ -30344,6 +30546,14 @@ msgstr "Speaking style"
 msgid "请先勾上授权声明再发布。"
 msgstr "Check the license statement before publishing."
 
+#: src/components/auth/GuestUpgradePanel.tsx
+msgid "请先填手机号"
+msgstr "Enter your phone number first"
+
+#: src/components/auth/GuestUpgradePanel.tsx
+msgid "请先填邮箱"
+msgstr "Enter your email first"
+
 #: src/data/account.ts
 #: src/pages/ProfilePage.tsx
 msgid "请先登录"
@@ -30353,11 +30563,15 @@ msgstr "Please sign in first"
 msgid "请先登录。"
 msgstr "Please sign in first."
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/GuestUpgradePanel.tsx
+msgid "请填一个用户名（登录用）"
+msgstr "Choose a username (used to sign in)"
+
+#: src/components/auth/AuthPanel.tsx
 msgid "请填邮箱"
 msgstr "Enter your email"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "请填邮箱和用户名"
 msgstr "Enter your email and username"
 
@@ -30369,7 +30583,8 @@ msgstr "Request timed out"
 msgid "请求超时了，检查网络后再试一次。"
 msgstr "The request timed out. Check your connection and try again."
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
+#: src/components/auth/GuestUpgradePanel.tsx
 msgid "请输入有效的中国大陆手机号"
 msgstr "Enter a valid mainland China phone number"
 
@@ -30377,11 +30592,12 @@ msgstr "Enter a valid mainland China phone number"
 msgid "请输入账号"
 msgstr "Enter your account"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "请输入账号和密码"
 msgstr "Enter your account and password"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
+#: src/components/auth/GuestUpgradePanel.tsx
 msgid "请输入验证码"
 msgstr "Enter the verification code"
 
@@ -30583,6 +30799,10 @@ msgid "账号库未装载"
 msgstr "Account data isn't loaded"
 
 #: src/data/account.ts
+msgid "账号库还没装载好，稍等一下"
+msgstr "The account store is still loading — try again in a moment"
+
+#: src/data/account.ts
 msgid "账号建好了，昵称没存上 —— 去「我的 → 编辑资料」再填一次"
 msgstr "Account created, but the nickname didn't save — fill it in again under “Me → Edit profile”"
 
@@ -30765,6 +30985,10 @@ msgstr "Follow system ({0})"
 #: src/pages/SettingsVoicePage.tsx
 msgid "跟随音色（{0}）"
 msgstr "Follow voice ({0})"
+
+#: src/components/auth/GuestGateHost.tsx
+msgid "跨设备同步要正式账号：游客身份只在这台设备上。"
+msgstr "Cross-device sync needs a full account: a guest account lives only on this device."
 
 #. placeholder {0}: e instanceof Error ? e.message : String(e)
 #: src/pages/tutor/TutorRunPage.tsx
@@ -33355,6 +33579,10 @@ msgstr "Unknown user"
 msgid "这个用户不存在"
 msgstr "This user doesn't exist"
 
+#: src/components/auth/GuestUpgradePanel.tsx
+msgid "这个用户名已经被占用了，换一个。"
+msgstr "That username is taken. Pick another one."
+
 #: src/components/blockout/RoleCastBoard.tsx
 msgid "这个白模模板没有登记角色位（它是更早版本做出来的）。它照样能用 —— 出片时会按 「把白模人偶换成你挂的角色」这条通用说法来，只是不能逐个指定谁是谁。"
 msgstr "This blockout template has no registered role slots (it was made with an earlier version). It still works — rendering follows the general instruction “replace the blockout mannequins with the characters you attached”; you just can't assign who is who one by one."
@@ -33382,6 +33610,10 @@ msgstr "This account's wallet can't be charged right now (overdue balance or pla
 #: src/studio/cutNarration.ts
 #~ msgid "这个账号的钱包现在不能扣费（有欠额或套餐不够），配音没合成"
 #~ msgstr "This account's wallet can't be charged right now (an outstanding balance, or the plan doesn't cover it) — the voiceover wasn't made"
+
+#: src/components/auth/GuestUpgradePanel.tsx
+msgid "这个邮箱 / 手机号已经有一个正式账号了。可以先用那个账号登录（游客期间的卡片与草稿还在这台设备上），或者换一个。"
+msgstr "This email / phone number already has a full account. Sign in with that account (your guest cards and drafts stay on this device), or use a different one."
 
 #: src/utils/oauth.ts
 msgid "这个邮箱已经用别的方式注册过了：请用当初注册时的方式登录。"
@@ -33804,6 +34036,18 @@ msgstr "This server doesn't support direct upload yet, so the slower route was u
 #: src/studio/live2dUploadStore.ts
 msgid "这台服务器还没开直传，改走慢的那条（约 {mb}MB，超过 15MB 可能会超时）…"
 msgstr "This server doesn't support direct upload yet, so taking the slower route (about {mb}MB; over 15MB may time out)…"
+
+#: src/pages/StartPage.tsx
+msgid "这台服务器还没开通游客登录。先用正式账号登录吧 —— 登录后同样直接进大厅。"
+msgstr "This server hasn't enabled guest accounts yet. Sign in with a full account — you'll go straight to the lobby too."
+
+#: src/data/account.ts
+msgid "这台服务器还没开通游客登录。可以先用正式账号登录，或者稍后再试。"
+msgstr "This server hasn't enabled guest accounts yet. Sign in with a full account, or try again later."
+
+#: src/components/auth/GuestUpgradePanel.tsx
+msgid "这台服务器还没开通游客绑定（绑定接口还在上线中）。现在注册会建一个新账号； 游客期间的本机数据仍留在这台设备上，绑定接口上线后可以合并。"
+msgstr "This server hasn't enabled guest binding yet (the binding API is still rolling out). Signing up now creates a new account; guest data stays on this device and can be merged once binding is live."
 
 #: src/ai/arkClient.ts
 msgid "这台服务器还没有 /api/ark/transfer-video（请更新服务端）"
@@ -34344,6 +34588,14 @@ msgstr "The other way to mint"
 #: src/studio/flowStore.ts
 msgid "这是延长段（接着上一段的成片往后拍），做法是固定的——想换做法就删掉这一段，再加一段"
 msgstr "This is an extension segment (it continues from the previous segment’s clip), so its method is fixed — to use a different method, delete this segment and add a new one"
+
+#: src/components/auth/GuestGateHost.tsx
+msgid "这是正式账号才有的能力。游客可以先玩、先存本机。"
+msgstr "This feature needs a full account. Guests can still play and save on this device."
+
+#: src/components/auth/GuestGateHost.tsx
+msgid "这是正式账号的能力"
+msgstr "This needs a full account"
 
 #: src/pages/CardDetailPage.tsx
 msgid "这是生成这张卡时使用的完整提示词。"
@@ -35463,11 +35715,12 @@ msgstr "That button only lays the recipe out on the rendering screen; <0>you're 
 msgid "邮包比人还高哈哈哈"
 msgstr "her mailbag is taller than she is lol"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
+#: src/components/auth/GuestUpgradePanel.tsx
 msgid "邮箱"
 msgstr "Email"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "邮箱验证码"
 msgstr "Email code"
 
@@ -35552,7 +35805,7 @@ msgstr "Wine-red cloak · green-and-gold bodice dress"
 msgid "重写人格的一个字段"
 msgstr "Rewrite one persona field"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "重发"
 msgstr "Resend"
 
@@ -35767,11 +36020,11 @@ msgstr "Rewatch each screen's guide"
 msgid "重看所有新手引导"
 msgstr "Rewatch all guides"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "重置密码"
 msgstr "Reset password"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "重置密码并登录"
 msgstr "Reset password and sign in"
 
@@ -36461,11 +36714,12 @@ msgctxt "管理后台举报处置键下面那行说明里的一句；这一类�
 msgid "驳回＝举报不成立"
 msgstr "Dismiss = the report doesn't hold up"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
 msgid "验证并注册"
 msgstr "Verify and sign up"
 
-#: src/pages/LoginPage.tsx
+#: src/components/auth/AuthPanel.tsx
+#: src/components/auth/GuestUpgradePanel.tsx
 msgid "验证码已发出，10 分钟内有效"
 msgstr "Code sent — it's valid for 10 minutes"
 

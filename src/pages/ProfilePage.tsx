@@ -79,6 +79,7 @@ import { cardsLoadIssue,
   buyPlan,
   deckCoverOf,
   freeQuota,
+  isGuest,
   isFollowing,
   myCards,
   payingNow,
@@ -93,6 +94,8 @@ import { cardsLoadIssue,
   walletOf,
   type RechargeResult,
 } from "../data/account";
+import { blockedForGuest } from "../data/guestGate";
+import { useIsLandscape } from "../hooks/useIsLandscape";
 import { fetchOrder, fetchPayConfig, type PlayCatalogItem } from "../api/wallet";
 import { PlayBilling, playBillingAvailable, type PlayProduct } from "../utils/playBilling";
 import { API_ON } from "../api/client";
@@ -195,10 +198,19 @@ export default function ProfilePage() {
   const videoV = useVideosVersion();
   const user = useCurrentUser();
   const auth = useAuthState();
-  const drafts = useDrafts();
-  // ★ 草稿索引没读出来时 drafts 恒为空 —— 草稿页签先判它（data/drafts 的 loadIssue ★★）
+  const drafts = useDrafts();  // ★ 草稿索引没读出来时 drafts 恒为空 —— 草稿页签先判它（data/drafts 的 loadIssue ★★）
   const draftsLoad = useDraftsLoad();
   const { t } = useLingui();
+  /**
+   * 横屏宽屏两栏（2026-11-29，App 转向 阶段 2）：左 = 资料卡（头像 / 统计 / 钱包 / 游客升级），
+   * 右 = 页签 + 内容。判据只用 hooks/useIsLandscape（与方向锁同一套视口判据）；
+   * 竖屏时所有条件类名都是空串，这一页与改版前逐像素一致。
+   */
+  const land = useIsLandscape();
+  /** 游客态（阶段 2）：横幅与受限入口都读它；判据只有 data/account.isGuest 一处 */
+  const guest = isGuest();
+  /** 打开启动页的「升级为正式账号」（绑定成功 = 沿用同一账号 id，见 api/auth.ts） */
+  const goGuestUpgrade = () => navigate(`/start?upgrade=1&next=${encodeURIComponent(`${loc.pathname}${loc.search}`)}`);
 
   const [tab, setTab] = useState<TabKey>("works");
   /** 作品墙的可见性筛选（只对自己有意义）。判否定：老作品没有 visibility = 公开 */
@@ -567,12 +579,21 @@ export default function ProfilePage() {
       navigate(`/login?next=${encodeURIComponent(`${loc.pathname}${loc.search}`)}`);
       return;
     }
+    // 游客：关注是正式账号的能力（阶段 2 的统一提示卡 + 升级入口，见 data/guestGate）
+    if (blockedForGuest("social", "follow")) return;
     toggleFollow(display);
     navigator.vibrate?.(10);
   }
 
   return (
-    <div className="min-h-full">
+    <div
+      className={
+        land
+          ? // 横屏（阶段 2）：整页不滚，左资料栏 / 右页签内容各自滚
+            "flex h-[calc(100dvh-var(--tabbar-h))] flex-col"
+          : "min-h-full"
+      }
+    >
       {/* 顶栏：sticky 而不是随内容滚走——作品墙可以很长，返回和设置得一直够得着。
           ★ 自己的主页顶栏不写 @账号：底下的资料区已经把名字和 @账号都列了一遍，
             顶栏那一行等于把同一个信息说两遍。别人的主页保留 —— 作品墙一长就滚到看不见头像，
@@ -580,7 +601,7 @@ export default function ProfilePage() {
           ★ 分享出去的主页链接被人直接点开时 history 里没有"上一页"——退回首页而不是退出 App
             （判据只在 hooks/useBackOr 一处） */}
       <PageHeader
-        sticky
+        sticky={!land}
         onBack={fromLobby ? backToLobby : self ? undefined : backOrHome}
         backLabel={fromLobby ? t`返回大厅` : undefined}
         title={self ? "" : `@${handle}`}
@@ -630,9 +651,20 @@ export default function ProfilePage() {
         }
       />
 
+      {/* ── 横屏两栏（阶段 2）：左资料 / 右内容；竖屏时这层不带任何布局类 ── */}
+      <div className={land ? "flex min-h-0 flex-1" : ""}>
       {/* ── 资料区（居中竖排，TikTok 同构）────────────────────────────── */}
       {/* relative isolate：给 MagicBand 一个自己的层叠上下文，让它沉在头像与文字后面（它用 -z-10） */}
-      <div className="relative isolate flex flex-col items-center px-5 pt-1">
+      <div
+        className={
+          land
+            ? // ★ [&>*]:shrink-0 是必须的：横向两栏时左列是定高滚动容器（flex-col），
+              //   子项默认 flex-shrink:1 —— 文字块会被压成 0 高（真机第一次验收就抓到名字/统计整段消失，
+              //   只剩头像与游客横幅）。内容高 557 > 可视 234，本来就该滚。
+              "relative isolate flex w-[320px] flex-none flex-col items-center overflow-y-auto border-r border-slate-700/50 px-4 pb-4 pt-1 [&>*]:shrink-0"
+            : "relative isolate flex flex-col items-center px-5 pt-1"
+        }
+      >
         <MagicBand />
         <div className="relative">
           {self ? (
@@ -643,7 +675,7 @@ export default function ProfilePage() {
               className="block rounded-full transition active:scale-95"
               aria-label={t`更换头像`}
             >
-              <Avatar name={display} src={user!.avatar} size={92} />
+              <Avatar name={display} src={user!.avatar} size={land ? 64 : 92} />
               <span className="absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full border-2 border-ink bg-brand text-ink">
                 <Icon name="plus" size={15} strokeWidth={2.5} />
               </span>
@@ -653,7 +685,7 @@ export default function ProfilePage() {
               {/* ★ 用他**真的头像**。原来这里死写 `<Avatar name={display} />`（不传 src），
                   于是搜索结果里明明刚显示过他的头像，点进来却退回一个字母底 ——
                   头像在 Link 的那一跳里被丢掉了，用户会怀疑是不是进错了人。 */}
-              <Avatar name={display} label={shownName} src={stranger.profile?.avatarUrl} size={92} />
+              <Avatar name={display} label={shownName} src={stranger.profile?.avatarUrl} size={land ? 64 : 92} />
               {/* 未关注时头像下挂一个 + —— 与首页右侧栏的关注反馈同款，
                   从头像点进来的人不用再去找按钮 */}
               {!following && (
@@ -687,6 +719,40 @@ export default function ProfilePage() {
             见 data/account.toLocalUser），别人的取服务端那份 username；两边都问不到时
             才退回展示名 —— 不编。 */}
         <div className="mt-0.5 max-w-full truncate text-xs text-slate-500">@{handle || display}</div>
+
+        {/* 游客身份横幅（2026-11-29，阶段 2）：主人点名"游客界面要有明确的升级入口"。
+            ★ 只在自己主页、且身份确实是游客时出现（判据 isGuest() 一处）。
+            ★ 文案说清两件事：现在能做什么、绑定之后多什么 —— 不写"游客受限"这种让人不知道少了什么的空话。 */}
+        {self && guest && (
+          <div
+            data-guest-banner
+            className={
+              land
+                ? "mt-2 flex w-full items-center gap-2 rounded-xl border border-brand/40 bg-brand/10 px-2.5 py-1.5 text-left"
+                : "mt-3 w-full rounded-xl border border-brand/40 bg-brand/10 px-3 py-2.5 text-left"
+            }
+          >
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-brand">
+                <Icon name="user" size={13} />
+                <Trans>游客身份</Trans>
+              </div>
+              <p className={`leading-relaxed text-slate-300 ${land ? "mt-0.5 text-[10px]" : "mt-1 text-[11px]"}`}>
+                {land ? (
+                  <Trans>能玩、能存本机；发布 / 社交 / 充值要正式账号。</Trans>
+                ) : (
+                  <Trans>能玩大厅与对局、把草稿和卡片存本机；发布作品、关注评论、充值购买要正式账号。</Trans>
+                )}
+              </p>
+            </div>
+            <button
+              onClick={goGuestUpgrade}
+              className="flex-none rounded-lg bg-brand px-2.5 py-1.5 text-[11px] font-bold text-ink active:opacity-60"
+            >
+              <Trans>升级为正式账号</Trans>
+            </button>
+          </div>
+        )}
 
         {/* 公开数字 UID：随机 9 位、与注册顺序无关（服务端 utils/uid.js 记着为什么不用顺序号）。
             回答的是"客服/搜索里怎么精确指到这个人"——搜索框输这串数字能直接命中。
@@ -883,13 +949,15 @@ export default function ProfilePage() {
         )}
       </div>
 
+      {/* ── 右栏（横屏）：页签 + 内容自己滚 ── */}
+      <div className={land ? "flex min-h-0 flex-1 flex-col" : ""}>
       {/* ── 页签：图标 + 计数，图标下面一行 10px 的名字，sticky 在顶栏正下方 ──────
           ★ 2026-10-14（CSCI 187 UX 课的「可扫视」）：原来只有图标（TikTok 同款），但五枚里草稿是把锁、卡片与卡组两枚长得几乎一样，
             新用户认不出哪格是哪格；名字写出来之后 aria-label 照留（读屏念的还是它） */}
       <div
         data-guide="profile-tabs"
-        className="sticky z-10 mt-4 flex border-b border-slate-700/60 bg-ink"
-        style={{ top: `calc(env(safe-area-inset-top, 0px) + ${HEADER_H})` }}
+        className={`${land ? "" : "sticky "}z-10 mt-4 flex border-b border-slate-700/60 bg-ink`}
+        style={land ? undefined : { top: `calc(env(safe-area-inset-top, 0px) + ${HEADER_H})` }}
       >
         {tabKeys.map((k) => {
           const m = TAB_META[k];
@@ -918,7 +986,7 @@ export default function ProfilePage() {
         })}
       </div>
 
-      <div className="pb-6">
+      <div className={land ? "min-h-0 flex-1 overflow-y-auto pb-4" : "pb-6"}>
         {/* ★ 没传上去的作品必须在这儿露头。远端模式下 videos 的 save() 直接 return
             （作品只活在内存里），发布失败又只进了一个看不见的队列 —— 于是用户的表现是
             「辛苦几十分钟的作品过一会儿自己没了」。失败可以，但要响且局部（铁律八）。 */}
@@ -1133,6 +1201,8 @@ export default function ProfilePage() {
           ) : (
             <Empty text={t`还没有收藏——首页右侧的书签键收进来`} cta={t`去首页逛逛`} to="/" mascot="nap" />
           ))}
+      </div>
+      </div>
       </div>
 
       {avatarOpen && user && (
@@ -1537,7 +1607,11 @@ function FollowingSheet({
               </span>
             </Link>
             <button
-              onClick={() => toggleFollow(a)}
+              onClick={() => {
+                // 游客：关注列表里的「已关注」按钮同样走那一道门（与主页那颗同一份提示）
+                if (blockedForGuest("social", "follow")) return;
+                toggleFollow(a);
+              }}
               className={`flex-none rounded-full px-3.5 py-1.5 text-xs ${
                 isFollowing(a) ? "bg-slate-700 text-slate-300" : "bg-brand font-bold text-ink"
               }`}
@@ -1581,6 +1655,7 @@ function WalletSheet({ onClose }: { onClose: () => void }) {
    */
   const [playItems, setPlayItems] = useState<Array<PlayCatalogItem & { price: string }> | null>(null);
   const { t } = useLingui();
+  const navigate = useNavigate();
 
   useEffect(() => {
     void refreshRemoteWallet();
@@ -1749,6 +1824,46 @@ function WalletSheet({ onClose }: { onClose: () => void }) {
   }
 
   const wallet = walletOf();
+  /**
+   * 游客钱包（2026-11-29，阶段 2）：游客能领免费额度、能玩游戏，但**不能充值 / 买套餐**
+   * （服务端 /api/me/wallet 充值与 /api/pay 下单对游客 403 GUEST_FORBIDDEN）。
+   * 所以这里不摆那一整排会失败的价签，只把余额照实画出来 + 一个升级入口。
+   * ★ 判据 isGuest() 一处；与首页/发布/社交的受限提示共用 data/guestGate 的同一张卡（这里直接给按钮，少一步）。
+   */
+  if (isGuest()) {
+    return (
+      <Sheet onClose={onClose}>
+        <div className="mb-3 flex items-center justify-between">
+          <h3 className="text-sm font-bold text-slate-100"><Trans>⚡ Token 钱包</Trans></h3>
+          <CloseButton chip="sm" size={13} align="end" onClick={onClose} />
+        </div>
+        <div className="rounded-xl border border-brand/40 bg-brand/10 px-3 py-2.5 text-[11px] leading-relaxed text-slate-300">
+          <Trans>游客可以领免费的 token、玩游戏；充值 / 购买套餐要正式账号。绑定之后余额与订单都会接到这个账号上。</Trans>
+        </div>
+        {wallet && (
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            <div className="rounded-xl border border-slate-700/70 bg-panel p-3">
+              <div className="text-lg font-bold tabular-nums text-slate-100">{fmtTokens(wallet.plan)}</div>
+              <div className="text-[11px] text-slate-500"><Trans>套餐 token · 优先扣减</Trans></div>
+            </div>
+            <div className="rounded-xl border border-slate-700/70 bg-panel p-3">
+              <div className="text-lg font-bold tabular-nums text-gold">{fmtTokens(wallet.addon)}</div>
+              <div className="text-[11px] text-slate-500"><Trans>加购 token · 充值后才有</Trans></div>
+            </div>
+          </div>
+        )}
+        <button
+          onClick={() => {
+            onClose();
+            navigate(`/start?upgrade=1&next=${encodeURIComponent("/me")}`);
+          }}
+          className="mt-3 w-full rounded-xl bg-brand py-2.5 text-sm font-bold text-ink active:opacity-60"
+        >
+          <Trans>升级为正式账号</Trans>
+        </button>
+      </Sheet>
+    );
+  }
   /** ★ 推荐档只有一档（2026-10-23）：比当前套餐贵一级的那一档（当前是免费 → 最便宜的付费档）；只给它一颗主键，其余价签退成次级键 */
   const currentPlanPrice = PLANS.find((p) => p.id === wallet?.planId)?.price ?? 0;
   const recommendedPlanId = PLANS.filter((p) => p.price > currentPlanPrice).sort((a, b) => a.price - b.price)[0]?.id;

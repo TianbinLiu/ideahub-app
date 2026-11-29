@@ -157,12 +157,26 @@ export function classifyOauthFailure(error: string | null | undefined, message: 
 export function loginNextOf(hash: string): string | null {
   const h = hash.startsWith("#") ? hash.slice(1) : hash;
   const q = h.indexOf("?");
-  if ((q < 0 ? h : h.slice(0, q)) !== "/login") return null;
+  const path = q < 0 ? h : h.slice(0, q);
+  // ★ 2026-11-29（App 转向 阶段 2）：启动页 `/start` 也是登录窗口（游客优先 + 正式登录都在那儿）。
+  //   在启动页上发起第三方登录，回程要落回 `/start`（token 已由 App 根上的桥落地，StartPage
+  //   自己会把人送进大厅）—— 这里回 null 的话桥会当成"回首页"，冷启动就闪回竖屏视频流。
+  if (path !== "/login" && path !== "/start") return null;
   const next = new URLSearchParams(q < 0 ? "" : h.slice(q + 1)).get("next");
-  return next && next.startsWith("/") && !next.startsWith("//") ? next : null;
+  if (next && next.startsWith("/") && !next.startsWith("//")) return next;
+  // 启动页没有 next 时回它自己（不是 null：null 的语义是"没有更具体的去处，回首页"）
+  return path === "/start" ? "/start" : null;
 }
 
-/** 失败回程回登录页的地址：`err` 必带，`next` 有就接着带（见 loginNextOf） */
-export function loginFailPath(err: string, next: string | null): string {
-  return `/login?err=${encodeURIComponent(err)}${next ? `&next=${encodeURIComponent(next)}` : ""}`;
+/** 这条回程的 base 是不是启动页（失败回程也要落回启动页的登录窗口，而不是独立登录页） */
+export function oauthReturnOnStart(hash: string): boolean {
+  const h = hash.startsWith("#") ? hash.slice(1) : hash;
+  const q = h.indexOf("?");
+  return (q < 0 ? h : h.slice(0, q)) === "/start";
+}
+
+/** 失败回程回登录页的地址：`err` 必带，`next` 有就接着带（见 loginNextOf）。
+ *  base 传 `/start` 时落回启动页的登录窗口（阶段 2）—— 启动页会把 err 交给同一个 AuthPanel。 */
+export function loginFailPath(err: string, next: string | null, base: "/login" | "/start" = "/login"): string {
+  return `${base}?err=${encodeURIComponent(err)}${next ? `&next=${encodeURIComponent(next)}` : ""}`;
 }

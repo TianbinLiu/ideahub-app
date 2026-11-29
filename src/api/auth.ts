@@ -42,6 +42,15 @@ export interface ApiUser {
    * App 侧登录/冷启动拿它对账（data/agreements.reconcileTermsWithServer）。
    */
   termsAcceptedVersion?: string;
+  /**
+   * 游客账号（2026-11-29 阶段 2；服务端 User.guest）。缺省 / false = 正式账号。
+   * ★ 这是**服务端的权威值**，App 不自己造：在线游客由 POST /api/auth/guest 回；
+   *   本机游客（离线兜底）由 data/account.startGuest 填同一个字段（见那里的 ★）。
+   * ★ 老服务端不返回它 → 缺省按正式账号（不能把"不知道"当成游客，否则所有人发不了作品）。
+   */
+  guest?: boolean;
+  /** 游客账号过期时间（ISO；服务端给了才有）。只用于"数据快过期了"的提示，不参与门禁 */
+  guestExpiresAt?: string | null;
 }
 
 export interface AuthResult {
@@ -181,6 +190,14 @@ export interface AuthCapabilities {
   oauthEnabled: boolean;
   phoneEnabled: boolean;
   providers: string[];
+  /**
+   * 这台服务端开没开游客账号（`POST /api/auth/guest`，阶段 2）。
+   * ★ 老服务端没有这一位 / 读不到 → false：启动页不摆「以游客身份开始」，
+   *   不许摆一个点了必然 404 的键（离线时另走本机游客，见 data/account.startGuest）。
+   */
+  guestEnabled: boolean;
+  /** 游客可以绑定成正式账号的方式（`guestUpgrade: ["email","phone"]`）。空 = 绑定接口还没上线 */
+  guestUpgrade: Array<"email" | "phone">;
 }
 
 /** 取不到（离线/老服务端）时返回 null，调用方退回"只给邮箱密码"这个最小集 */
@@ -194,6 +211,11 @@ export async function fetchCapabilities(): Promise<AuthCapabilities | null> {
       oauthEnabled: !!r.oauthEnabled,
       phoneEnabled: !!r.phoneEnabled,
       providers: Array.isArray(r.providers) ? r.providers : [],
+      // ★ 两种能力都**只认明确为真**：老服务端没有这两格，不能把它们当"支持"
+      guestEnabled: r.guestEnabled === true,
+      guestUpgrade: Array.isArray(r.guestUpgrade)
+        ? (r.guestUpgrade.filter((m): m is "email" | "phone" => m === "email" || m === "phone"))
+        : [],
     };
   } catch {
     return null;
@@ -285,6 +307,68 @@ export async function wechatNativeLogin(code: string): Promise<{ token: string }
   const r = await apiPost<{ token?: string }>("/api/auth/oauth/wechat/native", { code }, { auth: false });
   if (!r.token) throw new Error(t`服务端未返回登录凭证`);
   return { token: r.token };
+}
+
+// ── 游客账号（2026-11-29 阶段 2）─────────────────────────────────────
+// ★★ 契约由服务端那一仓定（agent-89，2026-11-29 已对齐）：
+//   POST /api/auth/guest              body { guestKey, nickname? }（也收 deviceId 同义）
+//                                     → { ok, created, token, user }；user.guest=true、user.guestExpiresAt=ISO
+//                                     created=true = 这一次**新建**了匿名账号（第一次进，或旧游客过期后重建）
+//   GET  /api/auth/capabilities       → guestEnabled / guestUpgrade:["email","phone"]
+//   POST /api/auth/guest/upgrade/start  body { mode, email?|phone? } → { ok, mode, cooldown }；409 ACCOUNT_TAKEN
+//   POST /api/auth/guest/upgrade/verify body { mode, email?|phone?, code, username, password, displayName? }
+//                                     → { ok, token, user }（**同一个 _id**、guest:false；tokenVersion++ 后旧 token 立即 401）
+//   ★ 没有 challengeId：OTP 沿用 /email/register/* 那套（按 target+purpose 查最新一条），verify 时把目标再传一次。
+//   ★ 关闭开关时 503 GUEST_ACCOUNTS_OFF；限流 429 RATE_LIMIT_EXCEEDED + Retry-After。
+//   ★ 写操作闸在服务端：403 GUEST_FORBIDDEN（发布 / 社交 / 购买 / 跨设备），/api/game 与 AI 生成放行。
+
+/**
+ * 用本机 guestKey 换游客登录态（幂等：同一 key 反复调 = 同一个账号 + 新 token；90 天滑动续期）。
+ * @returns created = 这一次服务端**新建**了匿名账号（第一次 / 旧游客过期后重建），启动页据此说一句
+ */
+export async function guestLogin(guestKey: string, nickname?: string): Promise<{ created: boolean; user: ApiUser } & AuthResult> {
+  const res = await apiPost<{ created?: boolean; token?: string; user?: ApiUser }>(
+    "/api/auth/guest",
+    { guestKey, ...(nickname ? { nickname } : {}) },
+    { auth: false },
+  );
+  const out = readAuth(res);
+  setToken(out.token);
+  return { created: res.created === true, ...out };
+}
+
+export interface GuestUpgradeStartInput {
+  mode: "email" | "phone";
+  email?: string;
+  phone?: string;
+}
+
+/** 发绑定验证码（游客 → 正式；服务端校验目标是否已被别的账号占用） */
+export async function guestUpgradeStart(input: GuestUpgradeStartInput): Promise<{ cooldown?: number }> {
+  const res = await apiPost<{ cooldown?: number }>("/api/auth/guest/upgrade/start", input);
+  return { ...(typeof res.cooldown === "number" ? { cooldown: res.cooldown } : {}) };
+}
+
+export interface GuestUpgradeVerifyInput extends GuestUpgradeStartInput {
+  code: string;
+  /** 游客期间是 guest_xxx 占位名，绑定时要重设（服务端不接受之后改名） */
+  username: string;
+  password: string;
+  displayName?: string;
+}
+
+/**
+ * 验码完成绑定。★ 主人拍板的口径：**绑定成功 = 沿用同一账号 id** ——
+ * 服务端把当前 User 改成正式（guest:false）、tokenVersion++ 后发新 token；
+ * App 侧按同一个 id 落地，本机数据（卡片 / 草稿 / 历史）不用搬家。
+ * ⚠ TODO(服务端绑定接口)：若最终实现返回的是**另一个 id**（老账号合并那条 2b 路），
+ *   这里要换成"迁移本机 ownerId + 资产上行"的收尾 —— 留在这里一处，别散到页面里。
+ */
+export async function guestUpgradeVerify(input: GuestUpgradeVerifyInput): Promise<AuthResult> {
+  const res = await apiPost<{ token?: string; user?: ApiUser }>("/api/auth/guest/upgrade/verify", input);
+  const out = readAuth(res);
+  setToken(out.token);
+  return out;
 }
 
 /**

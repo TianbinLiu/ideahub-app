@@ -15,6 +15,7 @@ import ConfirmDialog from "../components/ConfirmDialog";
 import InfoDialog from "../components/InfoDialog";
 import { AGREEMENTS, TERMS_UPDATED, type AgreementId } from "../data/agreements";
 import { signOut, isAdmin, isRemoteMode } from "../data/account";
+import { isGameBoot } from "../data/bootEntry";
 import { signOutBlocker } from "../studio/signOutGuard";
 import { useCurrentUser } from "../hooks/useAccount";
 import { useBackOr } from "../hooks/useBackOr";
@@ -190,7 +191,9 @@ export default function SettingsPage() {
               return;
             }
             signOut();
-            navigate("/", { replace: true });
+            // 阶段 2：退出登录的落点是启动页（登录窗口 / 游客入口），不是竖屏首页；
+            // 启动入口开关关掉时仍是原来的首页（行为与今天一致）。
+            navigate(isGameBoot() ? "/start" : "/", { replace: true });
           }}
           onClose={() => setSignOutOpen(false)}
         >
