@@ -10673,7 +10673,6 @@ msgstr "That photo arrived too late: you already put another image in this slot,
 msgid "刚点到：{hitText}"
 msgstr "Just touched: {hitText}"
 
-#: src/components/TabBar.tsx
 #: src/pages/SupportPage.tsx
 #: src/studio/game/labels.ts
 #: src/studio/game/ui/SpectateScreen.tsx
@@ -15306,7 +15305,6 @@ msgid "工单 #{short} 已提交。人工客服看到后会在「通知」里回
 msgstr "Ticket #{short} submitted. A support agent will reply in Notifications."
 
 #: src/components/flow/FlowCanvas.tsx
-#: src/components/TabBar.tsx
 #: src/studio/game/ui/SearchingC.tsx
 msgid "工坊"
 msgstr "Workshop"
@@ -17332,7 +17330,6 @@ msgstr "I've checked each one — numbers are correct"
 #~ msgstr "I have {0} gold"
 
 #: src/components/support/VoiceMarket.tsx
-#: src/components/TabBar.tsx
 #: src/studio/game/ui/LobbyPortals.tsx
 #: src/studio/game/ui/OnlineScreeningPanel.tsx
 #: src/studio/game/ui/ScoringVoteStage.tsx

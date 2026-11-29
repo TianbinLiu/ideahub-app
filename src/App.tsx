@@ -121,7 +121,12 @@ function OauthDeepLinkBridge() {
   return null;
 }
 
-/** 带底部 TabBar 的页面骨架（内容区留出底栏高度，含系统手势条） */
+/** 带底部 TabBar 的页面骨架（内容区留出底栏高度，含系统手势条）。
+ *  ★★ 2026-11-29（App 转向 · 底栏收窄）：只有「首页」「分区」两条竖屏路由挂这里。
+ *    创意工坊 / 我的 / 我的仓库 / 创作者主页都不再是 Tab 页 —— 前两页是横屏独立页
+ *    （从大厅入口进出），后两页跟着走。撤掉底栏之后那 56px 不再让：这几页的根自己按
+ *    `h-[100dvh]` 排满屏、底边只用 `env(safe-area-inset-bottom)` 避开系统手势条
+ *    （各页根上的类名写着数值与原因）。 */
 function TabLayout() {
   return (
     <div className="min-h-full" style={{ paddingBottom: "var(--tabbar-h)" }}>
@@ -386,27 +391,32 @@ export default function App() {
       <Route element={<TabLayout />}>
         <Route path="/" element={<FeedPage />} />
         <Route path="/discover" element={<DiscoverPage />} />
-        {/* 一级 Tab 不做硬登录墙：未登录时页面自己显示软提示（与 /me 一致）。
-            硬弹到登录页会让底栏的一个入口变成「点进去就出不来」。
-            ★ 2026-11-29（收紧游客权限）：创意工坊今天是「造内容 / 逛市场」的地方，
-              游客整页换成说明（主人点名"游客不能进商店"）；未登录的访问照旧能逛。 */}
-        <Route path="/workshop" element={<RequireFullAccount><WorkshopPage /></RequireFullAccount>} />
-        <Route path="/workshop/mine" element={<RequireFullAccount><WorkshopMinePage /></RequireFullAccount>} />
-        <Route path="/me" element={<ProfilePage />} />
-        {/* 创作者主页（首页点头像进的就是它）。放在 TabLayout 里而不是全屏页：
-            短视频 App 的个人页都留着底栏，逛完一个作者能直接切回首页继续刷。
-            与 /me 同一个组件——是不是我自己由组件判断（见 ProfilePage）。
-
-            ★★ 两条路由指向同一个组件，**身份以 id 那条为准**：
-              /user/:id  新路径。展示名可变、可重名，拿它当身份必然出错（两个同名的人
-                         只能进到其中一个；老服务端不返回 displayName 时退回的 username
-                         与任何一条缓存作品都对不上，于是静默进错人的主页）。
-              /u/:author 老路径，**必须留着**：分享出去的链接、老包缓存、已经发出去的
-                         评论里都还带着它。ProfilePage 会先拿名字去登记处反查 id，
-                         查得到就当 id 那条用。 */}
-        <Route path="/user/:userId" element={<ProfilePage />} />
-        <Route path="/u/:author" element={<ProfilePage />} />
       </Route>
+      {/* ★★ 2026-11-29（底栏收窄）：创意工坊 / 我的 / 我的仓库 / 创作者主页移出 TabLayout。
+          底栏现在只回答「首页 / 分区」两条竖屏路由；这三件事都由大厅入口承担 ——
+          看视频（/）、创意工坊（/workshop）、我的（/me），从大厅进来、用 PageHeader 的
+          返回箭头或安卓返回键回大厅（studio/game/ui/LobbyReturnGate 一行没动）。
+          没挂在 TabLayout 上就没有 `padding-bottom: var(--tabbar-h)`：页面自己排满 100dvh，
+          底部只让出系统手势条（见各页根上的 env(safe-area-inset-bottom)）。
+          创作者主页（/user/:id、/u/:author，以下两条与 /me 同一个 ProfilePage）也跟着撤：
+          它本质是「翻别人的我的页」，底栏留两格只会让人以为还能切回工坊/我的。
+          ★ 这几页仍然**不做硬登录墙**：未登录时页面自己显示软提示（与底栏还在时一致），
+            硬弹到登录页会让大厅的一个入口变成「点进去就出不来」。
+          ★ 2026-11-29（收紧游客权限）：创意工坊今天是「造内容 / 逛市场」的地方，
+            游客整页换成说明（主人点名"游客不能进商店"）；未登录的访问照旧能逛。 */}
+      <Route path="/workshop" element={<RequireFullAccount><WorkshopPage /></RequireFullAccount>} />
+      <Route path="/workshop/mine" element={<RequireFullAccount><WorkshopMinePage /></RequireFullAccount>} />
+      <Route path="/me" element={<ProfilePage />} />
+      {/* 创作者主页（首页点头像进的就是它）。与 /me 同一个组件——是不是我自己由组件判断。
+          ★★ 两条路由指向同一个组件，**身份以 id 那条为准**：
+            /user/:id  新路径。展示名可变、可重名，拿它当身份必然出错（两个同名的人
+                       只能进到其中一个；老服务端不返回 displayName 时退回的 username
+                       与任何一条缓存作品都对不上，于是静默进错人的主页）。
+            /u/:author 老路径，**必须留着**：分享出去的链接、老包缓存、已经发出去的
+                       评论里都还带着它。ProfilePage 会先拿名字去登记处反查 id，
+                       查得到就当 id 那条用。 */}
+      <Route path="/user/:userId" element={<ProfilePage />} />
+      <Route path="/u/:author" element={<ProfilePage />} />
       <Route path="/login" element={<LoginPage />} />
       {/* 游戏启动页（阶段 2）：加载 → 登录/注册窗口（游客优先）→ 直接进大厅。
           ★ 不套 RequireAuth（它本身就是"还没登录"时要去的地方）；也不进 TabLayout（没有底栏）。

@@ -58,6 +58,8 @@ export default function WorkshopMinePage() {
    * 横屏（2026-11-29，阶段 2）：这一页是工坊第二层，方向跟着 /workshop 一起锁横屏
    * （useOrientationLock 的 /workshop 前缀），版式改成**居中的宽页**（max-w-5xl）
    * 并把卡片栅格从 3 列加到 5 列 —— 功能与信息一个不少，只是把纵向滚动换成横向利用。
+   * ★★ 2026-11-29（底栏收窄）：这一页也没有底部 TabBar 了（工坊 / 我的整支都撤了），
+   *   根不再减 `--tabbar-h`，按满屏 100dvh 排；底边只让 `env(safe-area-inset-bottom)`。
    */
   const land = useIsLandscape();
   // 深链冷启动没有上一页时退回市场那一层（hooks/useBackOr 的 ★★），别退出 App
@@ -106,8 +108,8 @@ export default function WorkshopMinePage() {
     <div
       className={
         land
-          ? "mx-auto h-[calc(100dvh-var(--tabbar-h))] max-w-5xl overflow-y-auto px-6 pb-6"
-          : "min-h-full px-4 pb-10"
+          ? "mx-auto h-[100dvh] max-w-5xl overflow-y-auto px-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]"
+          : "min-h-full px-4 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))]"
       }
     >
       <PageHeader

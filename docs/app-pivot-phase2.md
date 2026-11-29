@@ -186,15 +186,119 @@
 
 ---
 
-## 11. 阶段 2.1（2026-11-29 同日）：游客权限收紧 —— 只能浏览视频
+## 11. 底栏收窄：只留「首页 / 分区」（2026-11-29，`feat/navbar-scope`）
+
+> 主人口径（2026-11-29）：创意工坊 / 我的是从大厅入口进来的独立页面，不要底栏；只有竖屏的
+> 首页与分区保留底栏；保留的底栏里去掉 `+`（创作）、`工坊`、`我的` 三格 —— 这三件事都由大厅入口承担，
+> 底栏再留一遍就是同一件事两个入口；只剩两项时要重新居中。基线 main `cb34d748`。
+
+### 11.1 结论
+
+- 底栏从五格收成**两格：首页 / 分区**，两项居中成一对（每个 112px，`2×112+8=232`）。
+- **创意工坊 `/workshop`、我的 `/me`（以及 `/workshop/mine`、创作者主页 `/user/:id`、`/u/:author`）
+  不再挂底栏**：页面根按满屏 `100dvh` 排，底部只让 `env(safe-area-inset-bottom)`；
+  原来被底栏占掉的 56px 全部还给内容（两页可视高度各 +56px），底部没有留白条。
+- 首页 / 分区的底栏**高度与底缘几何一个数都没动**（仍 `h-14`，内容区仍让 `--tabbar-h`），
+  滚动 / 下拉 / 评论 / 播放器都没碰。
+
+### 11.2 改了哪几个文件
+
+| 文件 | 改动 |
+|---|---|
+| `src/components/TabBar.tsx` | `TABS` 只剩首页 / 分区；去掉中间 ➕（含常驻宠物）、工坊、我的三格；容器 `justify-center` + 每格 `w-28`，高度仍 `h-14`；文件头保留「登录门禁只在 RequireAuth」的历史取舍 |
+| `src/App.tsx` | `TabLayout` 只包 `/` 与 `/discover`；`/workshop`、`/workshop/mine`、`/me`、`/user/:id`、`/u/:author` 移出（不再吃 `padding-bottom: var(--tabbar-h)`，也不再渲染 TabBar） |
+| `src/pages/WorkshopPage.tsx` | 横屏根 `h-[calc(100dvh-var(--tabbar-h))]` → `h-[100dvh]`，底边 `pb-2` → `pb-[max(env(safe-area-inset-bottom,0px),0.5rem)]`；竖屏根 `pb-10` → `pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))]` |
+| `src/pages/WorkshopMinePage.tsx` | 横屏根 `h-[100dvh]` + `pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]`；竖屏根同上补安全区 |
+| `src/pages/ProfilePage.tsx` | 横屏根 `h-[100dvh]`；左资料栏与右内容栏的 `pb-4` → `pb-[calc(1rem+env(safe-area-inset-bottom,0px))]`；竖屏根补 `pb-[env(safe-area-inset-bottom,0px)]` |
+| `src/components/CreatePerch.tsx` | **删除**：它只服务底栏那颗 ➕。贴图没删（`public/createbtn/` 仍是启动加载页与大厅入口的素材），目录 README 补了退役说明 |
+| `src/index.css` | 只改「底栏 ➕ 上的宠物」那段注释（记录退役）；`.perch-pop` / `.perch-art` 的规则与 reduced-motion 分支原样保留（CharacterPerch 还在用） |
+| `src/locales/{zh,en}.po` | `lingui extract` 只删掉 3 条 `#: src/components/TabBar.tsx` 引用行（`创作` / `工坊` / `我的` 这几个 msgid 仍被别的文件使用），无缺译、无新增文案；未新增动效，`prefers-reduced-motion` 的分支照旧覆盖两个 Tab 的挂件 |
+
+### 11.3 量出来的数（改前 / 改后）
+
+> 设备：模拟器 `emulator-5556`（同一 AVD `Pixel_8_API_36` 的只读实例，`1080×2400 @420dpi`）。
+> WebView 视口：横屏 `864×360` CSS、竖屏 `412×840` CSS，`dpr 2.625`；本机 `env(safe-area-inset-*)` 全为 **0px**。
+> 改前读数来自 `emulator-5554` 上同一台 AVD 的旧包（视口与 dpr 相同）。两组都不是真机。
+
+| 项目 | 改前（五格底栏） | 改后（两格底栏） |
+|---|---|---|
+| 底栏项数 | 5 | **2**（首页、分区） |
+| 底栏高度 | 56.8px（`h-14` + safe 0） | **56px**（`h-14`，未动） |
+| 竖屏项宽 / 位置（412 宽） | 每项 79.2px；x = 8 / 87.2 / 166.5 / 245.7 / 325 | 每项 **112px**；x = **90.1 / 210.1**（左右留白各 90.1px，对称） |
+| 横屏项宽 / 位置（864 宽，旧版 `/me`） | 每项 99.2px；x = 184 / 283.2 / 382.4 / 481.6 / 580.8 | **无底栏**（DOM 里没有 `[data-tabbar]`） |
+| `--tabbar-h` | `calc(3.5rem + 0px)` | `calc(3.5rem + 0px)`（未动，首页照旧读它） |
+| `/workshop` 横屏页面根高 | 304px（`100dvh − 56.8`） | **360px**（满屏，+56） |
+| `/workshop` 右栏可视高 / 栏底 | 222px / y=296 | **278px / y=352**（+56） |
+| `/me` 横屏页面根高 | 304px | **360px**（+56） |
+| `/me` 左栏可视高 | 234px | **290px**（+56） |
+| `/me` 右内容可视高 | 169.2px | **225.2px**（+56） |
+| 无底栏页滚到底：内容下沿离页面底 | — | `/me` 两栏 15.9 / 16.2px；`/workshop` 7.9px（页面自己的底留白 8 / 16px + safe 0）——**没有原来 56px 那条空白** |
+| 竖屏首页底缘 | 右操作栏最下沿离底 104px（`--tabbar-h + 3rem`） | 同一处仍是 **104px**（首页代码与 `--tabbar-h` 都没动） |
+
+### 11.4 截图（模拟器，本机 `C:\Users\tliu7\ideahub\_agent90_evidence\`）
+
+| 文件 | 内容 |
+|---|---|
+| `01-feed-portrait.png` | 竖屏首页：底栏只剩「首页 / 分区」两项、居中、无 +/工坊/我的；推荐页签与右侧操作栏照旧 |
+| `02-discover-portrait.png` | 分区页：同一底栏、选中态在「分区」（实心图标 + 白字），内容/搜索行照旧 |
+| `03-workshop-landscape.png` | 创意工坊横屏：无底栏，左导航 + 右内容，页面铺满全屏 |
+| `03b-workshop-templates-top.png` | 创意工坊「模板」货架的顶部（补充）：内容被底部裁切后仍继续到屏幕下沿，证明没有预留 56px |
+| `04-workshop-bottom.png` | 创意工坊滚到底（离线时卡片/卡组/工作流都是空态，只有「模板」货架可滚 249px）：内容下沿离栏底 7.9px，底栏原来那条空白已还给内容 |
+| `05-me-landscape.png` | 我的横屏：无底栏，左资料 / 右页签铺满全屏 |
+| `06-me-bottom.png` | 我的滚到底：token 说明最后一行离屏底 15.9px（左栏）/ 16.2px（右栏），没被手势条挡 |
+| `07-feed-comment-sheet.png` | 首页评论抽屉（回归用）：照旧从底部升起、盖住整条底栏、关得掉 |
+
+> 截图是 `adb shell screencap` + `adb pull`；左右/上下的白边是模拟器把 App 窗口 letterbox 在 1080×2400 的
+> 屏幕里（旧包截图同样有，不是这次改出来的）。离线包下首页示例作品没有视频源，所以进度条不出现。
+
+### 11.5 回归（竖屏首页 / 分区）
+
+- 首页与分区：底栏 `h-14` / `--tabbar-h` / 右侧栏 `bottom: var(--tabbar-h) + 3rem` / 进度条容器
+  `bottom: var(--tabbar-h) - 0.375rem` 全都没动（读数见 §11.3 最后两行），截图与改前一致。
+- 首页上下滑：`.snap-y` 容器 3 屏（`scrollHeight 2520 / clientHeight 840`），滑一屏后 `scrollTop 0 → 840`。
+- 首页页内页签：`关注` 与 `推荐` 来回点，选中态（字重 600 + 下划线）跟着切换。
+- 评论抽屉：从首页点评论 → 打开（有「0 条评论 / 发送」），再点遮罩关掉；抽屉层级仍在底栏之上。
+- 分区页：选中态在「分区」；页面照旧滚动（没动它的任何类名）。
+- 未覆盖：播放器 / 弹幕（离线示例作品本来没有视频源），这一轮没有改它们一行代码。
+
+### 11.6 剩余风险
+
+1. **真机没有证据**：开始时真机 `3C15CJ00C8V00000` 在 adb（装的是 release 2.86），验收装机前掉线了
+   ⇒ 本轮只有模拟器读数，`env(safe-area-inset-*)` 在模拟器上是 0；真机横屏曾量到 inset-top 41px，
+   首次真机验收请重点看底部手势条与两栏底留白。
+2. **并行工作区**：这一轮同时有别的改动在共享工作区 `C:\Users\tliu7\ideahub\app` 上改游客权限，
+   本次改动是在独立 worktree `C:\Users\tliu7\ideahub\app-navbar-scope` + 独立 AVD `emulator-5556` 上做的
+   （不重装 5554 的包、不 `git add -A`）；共享工作区里还留着同一份未提交改动，合流顺序由 lead 协调。
+3. **创作者主页也不挂底栏**：按「只有首页 + 分区保留底栏」的口径，`/user/:id`、`/u/:author` 一起撤了。
+   如果主人想保留「逛完一个作者直接切回首页」，需要另说（现在靠顶栏返回箭头 / 系统返回键）。
+4. **Toast 位置**：`components/Toast` 仍按 `calc(var(--tabbar-h) + 1rem)` 浮起 —— 在无底栏的两页上位置比
+   页面底高一截（不挡内容，只是偏高）。这是全局组件，要按当前路由判有无底栏才能改，本轮没动。
+5. **离线包数据**：创意工坊 / 我的的底部关系是在离线空态与本机数据上量的；服务端有内容时滚动长度不同，
+   但「页面根 = 100dvh、底边只让安全区」的容器几何不受数据影响。
+
+### 11.7 构建 / CI / 落地记录
+
+- 分支：`feat/navbar-scope`（远端同名；本地 worktree 分支名 `feat/navbar-scope-agent90`）
+- `npm run build`：**绿**（tsc + lingui extract + 47 道 check + vite build）
+- `npm run check:all`：**47 道全过**
+- 提交：`db817b2`（底栏收窄 / 路由 / 三页根容器 / 删 CreatePerch / 本节首版）
+  → 本行所在的一次文档补充提交紧随其后（补 PR 号）
+- PR：[#585](https://github.com/TianbinLiu/ideahub-app/pull/585)（base main `cb34d748`）
+- CI：PR 的 `build` job（`npm run build` + `git diff --exit-code src/locales`；另有一条不 required 的 `android` job）—— 以 PR 上最后一次绿灯为准
+- merge 后 main：以 PR #585 的 merge commit 为准（不为一行 sha 再开一次 PR）
+- 截图证据：`C:\Users\tliu7\ideahub\_agent90_evidence\`（7 张 + 4 份 JSON 读数）
+
+---
+
+## 12. 阶段 2.1（2026-11-29 同日）：游客权限收紧 —— 只能浏览视频
 
 > 分支 `feat/guest-browse-only` · 基线 main `cb34d748`（阶段 2 已 merge）。
 > **主人原话：「游客不可游玩、不给券和 AI 额度，游客只能点击手机入口去浏览视频。」**
 > 本轮只动"游客能做什么"这一条线：游客身份、登录链路、对局规则 / 计分 / 匹配 / 3D 场景**一个字节都没改**。
 
-### 11.1 结论
+### 12.1 结论
 
-- **落点仍是大厅**（见 §11.2 为什么不是竖屏首页）。大厅对游客变成「只读样板间」：
+- **落点仍是大厅**（见 §12.2 为什么不是竖屏首页）。大厅对游客变成「只读样板间」：
   模式卡能点（只改选中态、不发任何请求），**黄铜主键「落座 · 匹配 N 人」/ 凭码加入 / 公开房 /
   「✕ 返回工坊」/ 🎟 券格 / ⚡ 额度格** 全都点得动、但点下去弹升级卡；
   整屏唯一能走的是底栏正中那颗**手机入口（视频流）**。
@@ -206,7 +310,7 @@
 - **升级入口**（主人要求"大厅和首页都要有"）：大厅顶栏实心键「升级为正式账号」、
   首页右上角胶囊「游客 · 升级为正式账号」、任意受限入口的提示卡 → `/start?upgrade=1&next=当前页`。
 
-### 11.2 落点为什么选「大厅」，不选竖屏首页
+### 12.2 落点为什么选「大厅」，不选竖屏首页
 
 1. **主人原话里的"手机入口"只在大厅**：那是 `studio/game/ui/LobbyPortals` 底部一排中间那颗
    （手机机身 + 看板娘）。游客落在大厅，才叫"点击手机入口去浏览视频"；落在首页就没有这个动作了。
@@ -217,7 +321,7 @@
 4. 代价如实记：游客要多看一屏（大厅的 3D 窗与月亮要加载，模拟器冷启动 ~6 s）。这是有意的——
    样板间的意思是"看得见、点不动、随时升级"，不是"藏起来"。
 
-### 11.3 能力位：两个来源，**一处判据**
+### 12.3 能力位：两个来源，**一处判据**
 
 | 来源 | 判据 | 落点 |
 |---|---|---|
@@ -236,7 +340,7 @@
 - 构建门禁：`scripts/check-guest.mjs` 从 51 条扩到 **71 条**，新增"服务端说 true / 说 false /
   只放行券 / 作废回本机规则"四个方向的正反例。
 
-### 11.4 前端硬闸：请求层也不许发
+### 12.4 前端硬闸：请求层也不许发
 
 界面入口都接 `blockedForGuest(feature)` 了，但生成请求不只"人点按钮"一条路（回执重试、深链、
 以后漏接的入口）。所以 `ai/arkClient` 与 `ai/minimaxVideo` 在**花钱的那一发之前**各有一道死闸：
@@ -248,7 +352,7 @@
 
 服务端还有第三道（对游客 403 `GUEST_FORBIDDEN`，另一仓）——前后端双闸，前端这一半是这里。
 
-### 11.5 改了哪些入口（逐个）
+### 12.5 改了哪些入口（逐个）
 
 **能走通（游客）**
 
@@ -283,14 +387,14 @@
 | `/support`、`/support/models`、`/support/personas`、`/support/create`、`/support/models/new`、`/support/personas/new` | 整页说明（AI 对话 / 数字人创作） |
 | `/tutor`、`/tutor/new`、`/tutor/run/:id` | 整页说明（上课花 token / 建课是生成） |
 | `/me` 钱包卡 | 换成「游客没有 token 额度」，点它 → 提示卡 `wallet`；`/me?wallet=1` 直达的抽屉里也只有一个数都不画的说明 |
-| 任何 `/api/ark` 生成请求 | 请求层死闸（§11.4），界面到不了也发不出去 |
+| 任何 `/api/ark` 生成请求 | 请求层死闸（§12.4），界面到不了也发不出去 |
 
-### 11.6 验收（模拟器）
+### 12.6 验收（模拟器）
 
 - **设备**：`emulator-5554`（本轮 5554 归我用；5556 是并行的 navbar 那位，两边互不覆盖）。
 - **包**：本分支 `assembleSideloadDebug`（`com.ideahub.branchvideo.debug`，`versionName=2.86-debug`）。
   验收时用 `.env.production.local` 把 `VITE_API_BASE` 置空 = **离线包**（生产服务端还没部署
-  `guestPlay` 等四位，在线游客没有端到端证据；见 §11.8）。
+  `guestPlay` 等四位，在线游客没有端到端证据；见 §12.8）。
   `dumpsys package com.ideahub.branchvideo.debug | grep lastUpdateTime` 实测：
   **装前 `2026-11-29 02:58:04` → 装后 `2026-11-29 03:31:45`**（首版）→ **`2026-11-29 03:37:02`**（只改两句旧文案后重出的一版；
   六张截图除 06 外都取自 03:31:45 那一版，06 取自 03:37:02 那一版 —— 两版之间只差绑定面板的两句文案）。
@@ -310,14 +414,14 @@
 | `05-guest-write-blocked.png` | 游客点关注 / 点赞 → 升级卡「关注要正式账号…」 |
 | `06-guest-upgrade-panel.png` | 点升级 → `/start?upgrade=1`（绑定正式账号窗口） |
 
-### 11.7 构建 / CI / PR
+### 12.7 构建 / CI / PR
 
 - `npm run build`：绿（tsc + lingui extract + 47 道 check + vite build）。
 - `npm run check:all`：绿（含 `check-guest.mjs` 71 条、`check-i18n` en 缺译 0）。
 - 新增英文文案 37 条已随 `src/locales/en.po` 提交（CI 的 `git diff --exit-code src/locales` 无差异）。
-- 分支 / PR / CI / main commit：见 §11.9「落地记录」。
+- 分支 / PR / CI / main commit：见 §12.9「落地记录」。
 
-### 11.8 剩余风险（尤其"前后端已经不一致"时怎么降级）
+### 12.8 剩余风险（尤其"前后端已经不一致"时怎么降级）
 
 1. **服务端的 `guestPlay` 等四位还没部署**：生产服务端的 capabilities 不带这四位 ⇒ App 读到
    "不知道" ⇒ 按本机规则（不能玩 / 不能生成 / 没券没额度）。也就是说**今天收紧是靠 App 自己这一份规则**，
@@ -325,7 +429,7 @@
 2. **降级方向永远是严的那一边**：缺位、超时、断网、老服务端 → 本机规则；只有服务端**明确说 true**
    才放开。风险因此只在"服务端想放开、App 还是老包"这一种：老包没有这道闸，界面上会出现
    "点了才被拒"（服务端 403 `GUEST_FORBIDDEN` 兜底）。**不能**反过来说成"服务端已拦，App 可以不拦"。
-3. **老包（2.86 及以前）**：没有 §11.4 的请求层死闸，也没有大厅的禁用态；它们靠服务端的 403。
+3. **老包（2.86 及以前）**：没有 §12.4 的请求层死闸，也没有大厅的禁用态；它们靠服务端的 403。
    这是可接受的（发布顺序：App 先收紧，服务端随后），但**服务端上线后不要回滚这份 App 规则**，
    否则会出现"新服务器放行、新 App 仍然拦"的反向不一致 —— 那时以服务端为准的只有那四位，
    而本机白名单里的 `browse` / `localSave` 之外全是 false。
@@ -340,7 +444,7 @@
 7. **`/workshop` 整页说明**：游客点底栏「创意工坊」看到的是一张说明页而不是市场。这是按主人
    "不能进商店"收紧的；如果之后想放开"市场只读"，只改 App.tsx 那一条路由的 `RequireFullAccount`。
 
-### 11.9 落地记录
+### 12.9 落地记录
 
 - 分支：`feat/guest-browse-only`（基线 main `cb34d748`）
 - 改动文件（**只动这些**）：`src/data/guest.ts` / `guestGate.ts` / `guestCaps.ts`（新）、
@@ -354,5 +458,3 @@
 - `npm run build` / `npm run check:all`：绿（`check-guest.mjs` 71 条；`check-i18n` en 缺译 0）。
 - PR / CI / merge：`npm run land` 自动开 PR（远端 main 受保护，走 `land/feat/guest-browse-only`），
   CI 绿后 `gh pr merge --merge`；merge 后的 main commit 以 PR 页面为准。
-
-

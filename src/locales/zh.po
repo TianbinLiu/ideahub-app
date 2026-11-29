@@ -10681,7 +10681,6 @@ msgstr "刚才那张照片到得太晚了：这一格你已经放了别的图，
 msgid "刚点到：{hitText}"
 msgstr "刚点到：{hitText}"
 
-#: src/components/TabBar.tsx
 #: src/pages/SupportPage.tsx
 #: src/studio/game/labels.ts
 #: src/studio/game/ui/SpectateScreen.tsx
@@ -15314,7 +15313,6 @@ msgid "工单 #{short} 已提交。人工客服看到后会在「通知」里回
 msgstr "工单 #{short} 已提交。人工客服看到后会在「通知」里回复你。"
 
 #: src/components/flow/FlowCanvas.tsx
-#: src/components/TabBar.tsx
 #: src/studio/game/ui/SearchingC.tsx
 msgid "工坊"
 msgstr "工坊"
@@ -17340,7 +17338,6 @@ msgstr "我已逐个核对，编号无误"
 #~ msgstr "我有 {0} 金"
 
 #: src/components/support/VoiceMarket.tsx
-#: src/components/TabBar.tsx
 #: src/studio/game/ui/LobbyPortals.tsx
 #: src/studio/game/ui/OnlineScreeningPanel.tsx
 #: src/studio/game/ui/ScoringVoteStage.tsx
