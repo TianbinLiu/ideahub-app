@@ -70,6 +70,9 @@ import GameBtn from "./GameBtn";
 import RoomScreen from "./RoomScreen";
 import PublicRooms from "./PublicRooms";
 import MatchLobbyB, { type LobbyPick } from "./MatchLobbyB";
+import LobbyModeSelect from "./LobbyModeSelect";
+import DuelDeckPreselect from "./DuelDeckPreselect";
+import DuelMatchReady from "./DuelMatchReady";
 import LobbyPortals from "./LobbyPortals";
 import { LOBBY_HOME } from "./lobbyEntryReturn";
 import SearchingC from "./SearchingC";
@@ -108,6 +111,8 @@ export default function Lobby() {
   const busy = useLobby((s) => s.busy);
   const serverOnline = useLobby((s) => s.serverOnline);
   const joinCode = useLobby((s) => s.joinCode);
+  /** 「创意对对碰」匹配准备页：按下「开始匹配」之后的那一份快照（null = 还没按） */
+  const duelSnapshot = useLobby((s) => s.duelSnapshot);
   /** 「公开这间房（别人能搜到）」开关（建房时用；缺省关。服务端建房参数 `visibility`） */
   const publicRoomOn = useLobby((s) => s.publicRoomOn);
   /** 公开房列表那一屏的原因（与底栏共用一句人话；列表自己的错误也走这里） */
@@ -294,12 +299,16 @@ export default function Lobby() {
   const flying = camStage === "fly";
   /**
    * 背景透不透：只有"窗与月亮在屏上、而且这一屏就要它当背景"时，才让 3D 透出来。
-   *   · 匹配页 / 匹配中 / 加载页（从匹配中进） → 透；
+   *   · 首屏 / 经典对局 / 匹配准备 / 匹配中 / 加加载页 → 透；
+   *   · 卡组预选页 → **不透**（左右两列是满宽的内容：左列卡组列表 + 右列卡组网格，盖住窗反而更清楚，
+   *     与房间 / 公开房那两屏同一个处理：bg-ink 实底 + 绒布）；
    *   · 房间 / 公开房 / 老场景 → 不透（bg-ink 实底，与换皮之前一致）。
    * ★ stage 的 page / fly / outside 三种都算"窗景这一档"：outside 是刚穿出去、黑幕还盖着的那一拍。
    */
   const onWindowStage = cinematic && (camStage === "page" || camStage === "fly" || camStage === "outside");
-  const windowVisible = onWindowStage && (screen === "home" || screen === "matching" || dealing !== null);
+  const windowVisible =
+    onWindowStage &&
+    (screen === "home" || screen === "classic" || screen === "duelMatch" || screen === "matching" || dealing !== null);
 
   /**
    * 大厅一开就把镜头搬到窗正前方（匹配页背景）；关掉时复位。
@@ -322,6 +331,18 @@ export default function Lobby() {
   useBackLayer(dealing !== null, cancelDealing, "lobby-dealing");
   /** 安卓返回键：匹配中 = 取消匹配回大厅首屏（与左下角那颗取消同一件事）。 */
   useBackLayer(!dealing && screen === "matching", () => useLobby.getState().backHome(), "lobby-matching");
+  /** 安卓返回键（阶段 3A）：经典子屏 / 卡组预选 / 匹配准备 = 回大厅首屏（什么都没发出去）。 */
+  useBackLayer(
+    !dealing && (screen === "classic" || screen === "duelDeck" || (screen === "duelMatch" && duelSnapshot === null)),
+    () => useLobby.getState().backHome(),
+    "lobby-sub",
+  );
+  /** 安卓返回键：匹配准备页按下「开始匹配」之后 = 取消（回准备页；队列下一轮才接，现在什么都没发）。 */
+  useBackLayer(
+    !dealing && screen === "duelMatch" && duelSnapshot !== null,
+    () => useLobby.getState().cancelDuelSearch(),
+    "lobby-duel-search",
+  );
   /** 高斯角标（fps / splat 数）是 z-9999 的开发者读数：大厅开着时藏起来，别压住"凭码加入"。
    *  关掉大厅就放回来（读数照旧每秒刷新）。★ key="lobby"：与 StylePick 那一格互不覆盖。 */
   useEffect(() => {
@@ -431,7 +452,11 @@ export default function Lobby() {
     setPick("room");
   };
 
-  const onHome = open && !inGame && screen === "home";
+  /**
+   * 经典对局子屏（阶段 3A 之前它就是首屏）：Enter 兜底只在这一屏生效 ——
+   * 首屏两颗主卡是"进玩法"，按 Enter 不该凭空开局；预选页 / 匹配准备页更没有 Enter 主键。
+   */
+  const onClassic = open && !inGame && screen === "classic";
 
   /**
    * 主键那一下：把"选中"变成"走"（点卡片不会走到这里）。
@@ -474,7 +499,7 @@ export default function Lobby() {
   const startPickedRef = useRef(startPicked);
   startPickedRef.current = startPicked;
   useEffect(() => {
-    if (!onHome) return;
+    if (!onClassic) return;
     /**
      * ★ 只在焦点**不在**可交互元素上时兜这一下：
      *   · 焦点在卡片 / 按钮上 → Enter 是它自己的默认动作（点卡片 = 选中这一张，不该变成开局）；
@@ -490,11 +515,27 @@ export default function Lobby() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onHome]);
+  }, [onClassic]);
 
   if (!open || inGame) return null;
 
-  const bChrome = screen === "home";
+  /**
+   * B 案皮的范围（阶段 3A 扩到四屏）：首屏 / 经典对局 / 卡组预选 / 匹配准备。
+   * ★ `matching` / `room` / `public` 三屏照旧不用 B 案顶栏（等匹配是 C 案、房间与公开房是旧顶栏）。
+   */
+  const bChrome = screen === "home" || screen === "classic" || screen === "duelDeck" || screen === "duelMatch";
+  /** 子屏的标题（B 案首屏那行「对局大厅」换成玩法的名字） */
+  const screenTitle =
+    screen === "classic" ? t`经典对局` : screen === "duelDeck" ? t`创意对对碰` : screen === "duelMatch" ? t`创意对对碰` : t`对局大厅`;
+  const screenEyebrow =
+    screen === "classic"
+      ? "IDEAHUB WORKSHOP · CLASSIC"
+      : screen === "duelDeck"
+        ? "CREATIVE DUEL · DECK"
+        : screen === "duelMatch"
+          ? "CREATIVE DUEL · READY"
+          : "IDEAHUB WORKSHOP";
+  
   /** 顶栏那颗联机状态（B 案把它从底栏搬到右上；房间 / 公开房仍用底栏那一句完整说明） */
   const onlineLabel =
     serverOnline === true ? t`联机已接通` : serverOnline === false ? t`没连上房间服务` : t`正在连房间服务…`;
@@ -537,7 +578,7 @@ export default function Lobby() {
           </GameBtn>
         )}
       </>
-    ) : screen !== "home" ? (
+    ) : screen !== "home" && screen !== "classic" ? (
       busy ? (
         <p className="text-center text-[10px] leading-snug text-slate-300">
           <Trans>正在连接房间服务…</Trans>
@@ -611,31 +652,47 @@ export default function Lobby() {
             flying ? "pointer-events-none opacity-0" : "opacity-100"
           }`}
         >
-          {/* 顶栏：B 案是「IDEAHUB WORKSHOP」小字 + 衬线「对局大厅」；房间 / 公开房仍用原来那份。 */}
+          {/* 顶栏：B 案是「IDEAHUB WORKSHOP」小字 + 衬线标题；房间 / 公开房仍用原来那份。
+              ★ 阶段 3A 起首屏之外还有三个 B 案子屏（经典 / 预选 / 匹配准备）：它们共用这一行，
+                左侧多一颗 44×44 的「‹ 大厅」（返回 = 回首屏，不退出大厅、不退出工坊）。 */}
           <header className="relative z-[4] flex items-start justify-between gap-2 px-3" style={{ paddingTop: "var(--safe-float-top)" }}>
-            <div className="min-w-0">
-              {bChrome && <div className="lobby-eyebrow">IDEAHUB WORKSHOP</div>}
-              <h1
-                className={
-                  bChrome
-                    ? "lobby-serif mt-1 text-[19px] font-semibold leading-none tracking-[0.08em] text-[#f8efdd] drop-shadow-[0_1px_0_rgba(0,0,0,0.55)]"
-                    : "text-[14px] font-bold tracking-wide text-slate-100"
-                }
-              >
-                <Trans>对局大厅</Trans>
-              </h1>
-              {/* 游客（2026-11-29 收紧）：这一句是这一屏的"为什么点不动"——主人原话的落点
-                  （游客只能点手机入口去浏览视频），写字不如说清那一句。 */}
-              {bChrome && guest && (
-                <p data-guest-lobby-note className="mt-1 text-[10px] leading-snug text-[#cdbf9f]/85">
-                  <Trans>游客只能浏览视频：开局、商店、券与 AI 都要正式账号。</Trans>
-                </p>
+            <div className="flex min-w-0 items-start gap-2">
+              {screen !== "home" && screen !== "matching" && screen !== "room" && screen !== "public" && (
+                <button
+                  type="button"
+                  data-lobby-back
+                  onClick={() => useLobby.getState().backHome()}
+                  aria-label={t`返回大厅`}
+                  className="mt-0.5 flex h-11 w-11 flex-none items-center justify-center rounded-full border border-[#d8b26a]/30 bg-black/25 text-[15px] text-[#e9d8b4] active:opacity-70"
+                >
+                  <span aria-hidden>‹</span>
+                </button>
               )}
-              {!bChrome && (
-                <p className="text-[10px] leading-snug text-slate-400">
-                  <Trans>先选一种开局方式，再点下面那颗键开始；点卡片只选中，不会直接开局。</Trans>
-                </p>
-              )}
+              <div className="min-w-0">
+                {bChrome && <div className="lobby-eyebrow">{screenEyebrow}</div>}
+                <h1
+                  className={
+                    bChrome
+                      ? "lobby-serif mt-1 text-[19px] font-semibold leading-none tracking-[0.08em] text-[#f8efdd] drop-shadow-[0_1px_0_rgba(0,0,0,0.55)]"
+                      : "text-[14px] font-bold tracking-wide text-slate-100"
+                  }
+                >
+                  {bChrome ? screenTitle : <Trans>对局大厅</Trans>}
+                </h1>
+                {/* 游客（2026-11-29 收紧）：这一句是首屏的"为什么点不动"——主人原话的落点
+                    （游客只能点手机入口去浏览视频），写字不如说清那一句。
+                    ★ 只在首屏：预选页 / 匹配准备页各自写了自己的游客说明（各自的下一步不一样）。 */}
+                {bChrome && guest && screen === "home" && (
+                  <p data-guest-lobby-note className="mt-1 text-[10px] leading-snug text-[#cdbf9f]/85">
+                    <Trans>游客只能浏览视频：开局、商店、券与 AI 都要正式账号。</Trans>
+                  </p>
+                )}
+                {!bChrome && (
+                  <p className="text-[10px] leading-snug text-slate-400">
+                    <Trans>先选一种开局方式，再点下面那颗键开始；点卡片只选中，不会直接开局。</Trans>
+                  </p>
+                )}
+              </div>
             </div>
             <div className="flex flex-none items-center gap-1">
               {/* 联机状态（B 案：右上角一颗绿点 + 一句；房间 / 公开房不在这里，底栏有完整句子）
@@ -753,9 +810,13 @@ export default function Lobby() {
             </div>
           </header>
 
-          {/* ── 三屏之一（首屏 / 房间 / 公开房） ── */}
-          <div className="relative flex min-h-0 flex-1 flex-col px-3">
-            {screen === "home" && (
+          {/* ── 首屏 / 经典对局 / 卡组预选 / 匹配准备 / 房间 / 公开房 ── */}
+          <div className={`relative flex min-h-0 flex-1 flex-col ${screen === "duelDeck" ? "" : "px-3"}`}>
+            {/* 首屏（阶段 3A）：两张主卡 —— 创意对对碰 / 经典对局 */}
+            {screen === "home" && <LobbyModeSelect guest={guest} />}
+
+            {/* 经典对局子屏：原来的 `MatchLobbyB` **原样**挂在这里（props / 字段 / 行为一个没改） */}
+            {screen === "classic" && (
               <MatchLobbyB
                 pick={pick}
                 onPick={setPick}
@@ -783,6 +844,10 @@ export default function Lobby() {
               />
             )}
 
+            {/* 创意对对碰：卡组预选页 → 匹配准备页（真正的队列 / 对局下一轮接） */}
+            {screen === "duelDeck" && <DuelDeckPreselect guest={guest} />}
+            {screen === "duelMatch" && <DuelMatchReady guest={guest} />}
+
             {/* 去竖屏页面（2026-11-29，App 转向 阶段 1）：视频流 / 创意工坊 / 我的。
                 ★ 只挂在首屏（等匹配 / 房间 / 公开房那几屏是"这一局怎么开"的流程，
                   摆三个跳走的小键会把人的注意力从开局上拽走）。
@@ -806,8 +871,9 @@ export default function Lobby() {
             )}
           </div>
 
-          {/* ── 底栏：一次只显示一件事（失败 / 原因 / 联机现状；首屏只留前两种） ── */}
-          {footerNode && (
+          {/* ── 底栏：一次只显示一件事（失败 / 原因 / 联机现状；首屏与经典子屏只留前两种；
+                 创意对对碰那两屏自己会说话，不占底栏） ── */}
+          {footerNode && screen !== "duelDeck" && screen !== "duelMatch" && (
             <footer className="flex min-h-[1.5rem] flex-none items-center justify-center gap-2 px-3 pb-1">{footerNode}</footer>
           )}
         </div>

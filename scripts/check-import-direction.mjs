@@ -85,6 +85,10 @@ const ZERO_DEP = [
   // 公开房 / 观战的失败映射（2026-11-24）：scripts/check-game-spectate.mjs 直接 import 跑正反例；
   // 只 import type（api/game/rooms 的失败形状、lobbyStore 的 LobbyNote），运行时零依赖。
   "src/studio/game/spectate.ts",
+  // 创意对对碰的卡组模型 / 校验 / 抽牌（2026-11-29 阶段 3A）：scripts/check-game-duel.mjs
+  // 直接 import 它跑正反例（6×5 抽牌、首段均匀、保底补位、同卡不重复）。**一个 import 都没有**，
+  // 随机源由调用方注入 —— 它要能永远在 Node 里直接跑，连 types.ts 都不认识。
+  "src/studio/game/duel/draft.ts",
 ];
 /** ③′ 零 store 依赖（纯函数、不认识 store，但可以用同层的 data 模块） */
 const NO_STORE = ["src/data/recipe.ts"];

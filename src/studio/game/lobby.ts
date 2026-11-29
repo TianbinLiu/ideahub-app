@@ -58,10 +58,20 @@ export function seatIdsFor(playerCount: number): string[] {
 /** 大厅的三条入口（也是三种开局方式）。 */
 export type LobbyMode = "match4" | "match8" | "room";
 /**
- * 大厅现在停在那一屏：入口 / 等匹配 / 房间里 / **公开房列表**（2026-11-24 的第四张卡）。
- * ★ `"public"` 只是一个列表屏，不改变任何开局规矩（选中的房点「加入」仍然走 `joinByCode` 那一条）。
+ * 大厅现在停在那一屏。
+ *
+ * ★★ 2026-11-29（阶段 3A：创意对对碰的门面）从三屏扩成七屏：
+ *   · `home`      = 大厅首屏 = **两张主卡**（创意对对碰 / 经典对局）+ 三扇门（底部），
+ *                   这一屏**不再直接摆 4/8/自定义/票根**（它们收进 `classic`）；
+ *   · `classic`   = 「经典对局」子屏 = 原来的 `MatchLobbyB` **原样**（三张模式卡 / 铜主键 / 票根 /
+ *                   公开房 / 公开这间房开关，一个字段都没改）；
+ *   · `duelDeck`  = 「创意对对碰」的卡组预选页（左列卡组 / 右列卡组内容 / 主键「使用这套卡组」）；
+ *   · `duelMatch` = 匹配准备页（卡组 + 4/8 + 券 + 主键「开始匹配」）；
+ *   · `matching` / `room` / `public` = 经典对局原来的三屏（等匹配 / 房间 / 公开房），**行为不变**。
+ * ★ 创意对对碰这一轮只到 `duelMatch` 的「开始匹配」为止：真正的 duel 队列 / 对局下一轮接
+ *   （那一层在 lobbyStore 里先只记 `duelSnapshot`，见 startDuelSearch 的 ★★）。
  */
-export type LobbyScreen = "home" | "matching" | "room" | "public";
+export type LobbyScreen = "home" | "classic" | "duelDeck" | "duelMatch" | "matching" | "room" | "public";
 
 /**
  * 一个座位是谁：
