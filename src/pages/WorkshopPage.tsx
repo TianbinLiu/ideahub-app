@@ -147,7 +147,10 @@ export default function WorkshopPage() {
   /**
    * 横屏两栏（2026-11-29，阶段 2）：左导航（搜索 + 四类）右内容。
    * ★ 判据只用 hooks/useIsLandscape（orientation 媒体查询，与方向锁同一套视口判据）；
-   *   竖屏时下面这些条件类名全部为空串 —— 布局与改版前逐像素一致（Tab 进来仍是老样子）。
+   *   竖屏时下面这些条件类名只有底边留白，布局与改版前一致。
+   * ★★ 2026-11-29（底栏收窄）：这一页**不再有底部 TabBar** —— 从大厅的「创意工坊」入口进来，
+   *   回程是顶部返回箭头 / 安卓返回键。所以根不再减 `--tabbar-h`，按满屏 100dvh 排；
+   *   底边只让 `env(safe-area-inset-bottom)`（系统手势条），别把那 56px 又空出来。
    */
   const land = useIsLandscape();
 
@@ -264,9 +267,10 @@ export default function WorkshopPage() {
     <div
       className={
         land
-          ? // 横屏（阶段 2）：宽屏两栏 —— 左导航（搜索 + 四类）右内容，整页不滚动，两栏各自滚
-            "flex h-[calc(100dvh-var(--tabbar-h))] flex-col px-4 pb-2"
-          : "min-h-full px-4 pb-10"
+          ? // 横屏（阶段 2）：宽屏两栏 —— 左导航（搜索 + 四类）右内容，整页不滚动，两栏各自滚。
+            // 底栏收窄后这里按满屏 100dvh 排（原来减 --tabbar-h），底边只让系统手势条。
+            "flex h-[100dvh] flex-col px-4 pb-[max(env(safe-area-inset-bottom,0px),0.5rem)]"
+          : "min-h-full px-4 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))]"
       }
     >
       <PageHeader

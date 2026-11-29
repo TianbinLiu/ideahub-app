@@ -473,17 +473,10 @@ canvas {
   transform: translateY(-4px);
 }
 
-/* ── 底栏 ➕ 上的宠物（见 components/CreatePerch.tsx）──────────────────────
-   与右栏/Tab 那六个挂件共用 .perch-pop（辉光 + 接触阴影）与 perch-run（翻页），
-   但**没有自己的进出场编排** —— 她是常驻的，不存在"进场/退场"这回事。
-
-   第一版给了四套 create-invite/cheer/pull/magic 的进出场关键帧，那是把她当成
-   「切 Tab 才蹦一下的挂件」在做；实际要的是宠物：一直在，只是时不时换个动作。
-   动作全部由贴图逐帧承担（idle 循环 + 四个反应来回播），容器本身不动。
-
-   容器不加 animation-name，所以 .perch-pop 的 animation-fill-mode 不会生效，
-   只留下伪元素的辉光与接触阴影 —— 那两条正是"她的手压在按钮上"的视觉依据。
-   减少动态效果的用户由文件末尾那条 media query 兜住（.perch-art 一并停掉，定在第 0 帧）。 */
+/* ── 底栏 ➕ 上的宠物（components/CreatePerch.tsx）—— 2026-11-29 随底栏收窄撤掉 ──
+   底栏只剩「首页 / 分区」两格，中间那颗 ➕ 没了（创作 / 工坊 / 我的都搬去大厅入口），
+   常驻宠物也跟着下线；贴图仍留在 public/createbtn/（BootScreen 与大厅看板娘在用 idle）。
+   .perch-pop / .perch-art 仍是 CharacterPerch（Tab 激活时的一次性挂件）的几何，别一起删。 */
 
 /* 尊重系统的「减少动态效果」设置：不做位移和翻页，静静显示 A 帧后由
    卸载定时器收走。辉光与接触阴影保留——它们表达的是位置关系而非动效。 */

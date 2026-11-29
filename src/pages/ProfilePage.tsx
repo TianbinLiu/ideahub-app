@@ -204,7 +204,10 @@ export default function ProfilePage() {
   /**
    * 横屏宽屏两栏（2026-11-29，App 转向 阶段 2）：左 = 资料卡（头像 / 统计 / 钱包 / 游客升级），
    * 右 = 页签 + 内容。判据只用 hooks/useIsLandscape（与方向锁同一套视口判据）；
-   * 竖屏时所有条件类名都是空串，这一页与改版前逐像素一致。
+   * 竖屏时所有布局条件类名都是空串，只有底边多让一个系统手势条。
+   * ★★ 2026-11-29（底栏收窄）：这一页**没有底部 TabBar**（「我的」整支从底栏撤了，
+   *   由大厅入口进来）。根不再减 `--tabbar-h`：横屏按满屏 100dvh 排、底边只让
+   *   `env(safe-area-inset-bottom)`；竖屏根上同样补这条，免得最后一行压到手势条底下。
    */
   const land = useIsLandscape();
   /** 游客态（阶段 2）：横幅与受限入口都读它；判据只有 data/account.isGuest 一处 */
@@ -589,9 +592,10 @@ export default function ProfilePage() {
     <div
       className={
         land
-          ? // 横屏（阶段 2）：整页不滚，左资料栏 / 右页签内容各自滚
-            "flex h-[calc(100dvh-var(--tabbar-h))] flex-col"
-          : "min-h-full"
+          ? // 横屏（阶段 2）：整页不滚，左资料栏 / 右页签内容各自滚。
+            // 底栏收窄后按满屏 100dvh 排（原来减 --tabbar-h），底部安全区在两栏各自的 pb 上。
+            "flex h-[100dvh] flex-col"
+          : "min-h-full pb-[env(safe-area-inset-bottom,0px)]"
       }
     >
       {/* 顶栏：sticky 而不是随内容滚走——作品墙可以很长，返回和设置得一直够得着。
@@ -609,8 +613,9 @@ export default function ProfilePage() {
         right={
           self ? (
             <div className="flex items-center">
-              {/* 通知入口。★ 放这儿而不是底栏加一格：TabBar 是五格，底缘那 100px 的
-                  几何是承重的（CLAUDE.md「动了首页底缘任何一个元素」那条）。 */}
+              {/* 通知入口。★ 放这儿而不是底栏：2026-11-29 底栏收窄到只剩「首页 / 分区」，
+                  这一页（/me）根本就没有底栏；铃铛 / 设置 / 客服都和它挤在顶栏这一排，
+                  不为某一页单开一格（与 TabBar 同一段时间的判断：一件事只有一个入口）。 */}
               <HelpButton tour="profile" />
               {/* AI 客服入口：和铃铛、齿轮并排，同一 44px 热区规格 */}
               <Link to="/support" className="flex h-11 w-11 items-center justify-center text-slate-300" aria-label={t`AI 客服`}>
@@ -661,7 +666,7 @@ export default function ProfilePage() {
             ? // ★ [&>*]:shrink-0 是必须的：横向两栏时左列是定高滚动容器（flex-col），
               //   子项默认 flex-shrink:1 —— 文字块会被压成 0 高（真机第一次验收就抓到名字/统计整段消失，
               //   只剩头像与游客横幅）。内容高 557 > 可视 234，本来就该滚。
-              "relative isolate flex w-[320px] flex-none flex-col items-center overflow-y-auto border-r border-slate-700/50 px-4 pb-4 pt-1 [&>*]:shrink-0"
+              "relative isolate flex w-[320px] flex-none flex-col items-center overflow-y-auto border-r border-slate-700/50 px-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] pt-1 [&>*]:shrink-0"
             : "relative isolate flex flex-col items-center px-5 pt-1"
         }
       >
@@ -986,7 +991,7 @@ export default function ProfilePage() {
         })}
       </div>
 
-      <div className={land ? "min-h-0 flex-1 overflow-y-auto pb-4" : "pb-6"}>
+      <div className={land ? "min-h-0 flex-1 overflow-y-auto pb-[calc(1rem+env(safe-area-inset-bottom,0px))]" : "pb-6"}>
         {/* ★ 没传上去的作品必须在这儿露头。远端模式下 videos 的 save() 直接 return
             （作品只活在内存里），发布失败又只进了一个看不见的队列 —— 于是用户的表现是
             「辛苦几十分钟的作品过一会儿自己没了」。失败可以，但要响且局部（铁律八）。 */}

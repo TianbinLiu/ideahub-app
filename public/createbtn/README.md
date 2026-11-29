@@ -1,6 +1,11 @@
 # createbtn 底栏 ➕ 上的宠物
 
-见 [`src/components/CreatePerch.tsx`](../../src/components/CreatePerch.tsx)。
+> **2026-11-29 退役记录**：底栏收窄成「首页 / 分区」两格，中间那颗 ➕ 撤了（创作 / 创意工坊 / 我的
+> 都由大厅入口承担），常驻宠物组件 `src/components/CreatePerch.tsx` 随之删除。本目录的图**没有删**：
+> `idle.webp` 仍是启动加载页（`components/BootScreen`）与大厅入口看板娘的贴图，另外四张暂留作素材。
+> 下面这份说明是它还在底栏上时写的，留作历史；「与按钮并排」那套取值再没有调用方了。
+
+见 `src/components/CreatePerch.tsx`（**2026-11-29 已随底栏 ➕ 一起删除**；下面这份说明留作历史）。
 她是一只**常驻的 app 宠物**：一直在那儿轻轻呼吸，每隔 7–15 秒自己挑一个动作演一遍再回到待机，
 切 Tab 也会立刻演一个。
 
