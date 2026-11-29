@@ -17,7 +17,7 @@ import { RigidBoneSim, createRigidBoneSim } from "./rigidBones";
 import { rigidBonesEnabled } from "../quality";
 import { npcCam } from "./layout";
 import { NPC_CENTER, NPC_HEAD, orbit } from "./cameraOrbit";
-import { gameCamActive, gameCamClickNpc } from "./gameCam";
+import { gameCamActive, gameCamClickNpc, gameCamLookDragged } from "./gameCam";
 import { gazeDelta, type GazeLimits } from "./gazeDelta";
 
 /** NPC 注视限幅：偏航 17°、抬头 10°、低头 4.6°。低头限得最死——脸前端到刘海外表面
@@ -1141,7 +1141,11 @@ export default function TripoNpc({
           // ★ 2026-11-28（对局相机）：对局里点她 = **商店拉近到 0.8 m**（只有商店那一格生效；
           //   俯视桌面 / 摆卡 / 投票时这一下什么都不做 —— 绝不能弹工坊的对话框把镜头抢走）。
           //   工坊日常（没开局）照旧进对话。
+          // ★★ 真机 P4（`feat/game-overhead-device-fit`）：从她脸上起手横拖的那一下，
+          //   R3F 会在拖拽末尾补发一发 click —— 那一下是**环视**，不是点击。判据用
+          //   gameCamLookDragged()（同一手势累计 >8 px），吞掉这一发拉近。
           if (gameCamActive()) {
+            if (gameCamLookDragged()) return;
             gameCamClickNpc();
             return;
           }

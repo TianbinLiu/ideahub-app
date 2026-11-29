@@ -5,7 +5,13 @@
 // ★ 为什么这一条几乎没有底色：对局下面已经是两层（3D 桌面 + 相机），UI 再糊一块不透明板子
 //   就把桌子盖住了。A 案的纪律是"只有字号、留白与 1px 铜线"——所以这里没有面板、没有投影、
 //   没有图标底，只有三档：主数字（金币 21px / 回合 16px）、卡名（阶段 11.5px 衬线）、
-//   标签（6.5~7px、字距 0.26em）。**不设第三档字号**（设计稿 `?v=a&s=table` 的原话）。
+//   标签（8px、字距 0.26em）。**不设第三档字号**（设计稿 `?v=a&s=table` 的原话）。
+// ★★ 2026-11-28（`feat/game-overhead-device-fit`，P2）：设计稿里的小标签原来写 6.5~7px，
+//   真机 WebView（安卓 3.5 dpr）把 <8px 的字形抬到 **8px** 渲染 —— 设计稿与屏上读数对不上，
+//   而且卡进 1px 的铜线里会糊。现在**最小字号就是 8px**（Eyebrow / 金币下那行利息 / 各面板
+//   小标签），设计稿读数按真机更正；构建期 check-game-matchflow 扫一遍 `text-[<8px]` 挡回退。
+//   ★ 顶栏高度：`.game-dial` 46 → **40 px**（本轮为真机有效带让出 6 px）。金币那一列
+//   竖排三行（标签 8 + 数字 21 + 利息 8 + 2 条 1px 间隙 = 39）比 40 矮，所以 HUD 身高由圆表定。
 // ★ 信息分两处，各只承担一件事：
 //   · 顶栏（A）：阶段 / 回合 / 计时 + 金币（21px 主数字 + 利息预告那一行小字）；
 //   · 圆表（B）：**生命值**一个数 —— conic 弧 + 12 道刻线 + 压印牌面。
@@ -25,10 +31,13 @@ import { MAX_ROUNDS, START_HP } from "../rules";
 import type { HudModel, GameView } from "../view";
 import PhaseClock from "./PhaseClock";
 
-/** 一格里的小标签（6.5px + 0.26em 字距）——设计稿 A 案 `.a-stat em` 的那一档 */
+/**
+ * 一格里的小标签（8px + 0.26em 字距）——设计稿 A 案 `.a-stat em` 那一档。
+ * ★ 8px 是**下限**（真机 WebView 把 6.5/7 抬到 8；见文件头 P2 那条），别再往小写。
+ */
 function Eyebrow({ children }: { children: React.ReactNode }) {
   return (
-    <em className="text-[6.5px] not-italic leading-none tracking-[0.26em] text-[#a08a66]">{children}</em>
+    <em className="text-[8px] not-italic leading-none tracking-[0.26em] text-[#a08a66]">{children}</em>
   );
 }
 
@@ -132,11 +141,12 @@ export default function GameHud({ view, center }: { view: GameView; center?: Rea
       {/* ── 中：对手条（GameLayer 传进来；A 案顶栏中间那一格本来就是空的） ── */}
       <div className="flex min-w-0 flex-1 items-start justify-end pt-1.5 pr-1">{center}</div>
 
-      {/* ── 右：金币（21px 主数字）+ 利息预告（下一行小字） ── */}
-      <div data-game-gold className="flex flex-col items-end gap-[2px] leading-none">
+      {/* ── 右：金币（21px 主数字）+ 利息预告（下一行小字） ──
+          ★ 行距 1px：三行 = 8 + 21 + 8 + 2 = 39 < 圆表 40 ⇒ HUD 身高由圆表定（见文件头）。 */}
+      <div data-game-gold className="flex flex-col items-end gap-[1px] leading-none">
         <Eyebrow>{t`金币`}</Eyebrow>
         <b className="game-num text-[21px] font-semibold leading-none text-[#f7e3ae]">{hud.gold}</b>
-        <span className="text-[7px] leading-none tracking-[0.08em] text-[#a08a66]">
+        <span className="text-[8px] leading-none tracking-[0.08em] text-[#a08a66]">
           {t`利息 +${income.interest} · 下回合 +${income.total}`}
         </span>
       </div>

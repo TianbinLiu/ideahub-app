@@ -63,7 +63,7 @@ export default function ItemRail({ view }: { view: GameView }) {
         <span aria-hidden className="text-[13px] leading-none">
           🧹
         </span>
-        <span className="text-[7px] leading-tight text-[#d79a8c]">
+        <span className="text-[8px] leading-tight text-[#d79a8c]">
           <Trans>拆除</Trans>
         </span>
       </button>
@@ -86,14 +86,14 @@ export default function ItemRail({ view }: { view: GameView }) {
 
       {items.length === 0 && (
         <div
-          className={`game-stitch flex aspect-[2/3] ${TILE_W} items-center justify-center text-center text-[7px] leading-tight text-[#a08a66]/80`}
+          className={`game-stitch flex aspect-[2/3] ${TILE_W} items-center justify-center text-center text-[8px] leading-tight text-[#a08a66]/80`}
         >
           <StitchCorners />
           <Trans>没有道具</Trans>
         </div>
       )}
 
-      <div className="text-center text-[7px] leading-tight text-[#a08a66]" title={t`每张角色最多挂几张道具`}>
+      <div className="text-center text-[8px] leading-tight text-[#a08a66]" title={t`每张角色最多挂几张道具`}>
         <Trans>每张角色 {view.itemLimit} 张</Trans>
       </div>
     </div>

@@ -70,7 +70,7 @@ export default function BagBar({ view }: { view: GameView }) {
           <Trans>手牌</Trans>{" "}
           <b className="game-num text-[13px] font-semibold text-[#f7e3ae]">{usage.total}</b>
         </span>
-        <span className="whitespace-nowrap text-[7px] leading-none tracking-[0.06em] text-[#a08a66]">
+        <span className="whitespace-nowrap text-[8px] leading-none tracking-[0.06em] text-[#a08a66]">
           <Trans>拖卡到桌面空位</Trans>
         </span>
         {showTickets && (

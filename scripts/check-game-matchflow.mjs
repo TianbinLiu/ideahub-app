@@ -307,47 +307,138 @@ console.log("7) 接线（store / GameLayer / TableScene / TripoNpc / StudioPage�
   );
 }
 
-// ── 8. 俯视桌面机位（2026-11-28 `feat/game-overhead-table`）────────────────
-// 主人第 2 条：俯角 70~90°（建议 80±5）、NPC 不在画面、桌面占画面 ≥9 成（扣掉 HUD 的有效区）、
-// 4 个角色位 + 场景位不被顶栏/底带挡住。这一节拿 852×348（验收机画布）实算，并顺带跑 800×363。
+// ── 8. 俯视桌面机位（2026-11-28 `feat/game-overhead-table` / `feat/game-overhead-device-fit`）
+// 主人第 2 条：俯角 70~90°（建议 80±5）、NPC 不在画面、玩法面占有效带 ≥9 成、
+// 4 个角色位 + 场景位不被顶栏/底带挡住。
+// ★★ 2026-11-28 真机验收（`feat/game-overhead-device-fit`）：只按模拟器那组 fixture 断言会在真机上
+//   翻车 —— 真机 `3C15CJ00C8V00000` 有 40 px 状态栏，有效带只有 144.43 px（模拟器 181），
+//   同一台相机在真机上玩法面只有 **80.5%**。所以这一节同时跑**两种设备口径**（fixture =
+//   页面里真实测到的画布尺寸 + 有效带，不是按机型写死机位）：
+//     · 模拟器 emulator-5554：852×348 画布，有效带 100 / 55（HUD 身高 40 + 底带 padding 3 之后）
+//     · 真机 3C15CJ00C8V00000：788×351 画布（800×363 dp − p-1.5），有效带 141 / 53.57
+//   断言直接写「有效带高 → 期望玩法面占比」；以后 HUD 再长高 / 底带再变厚，这里当场红。
 console.log("8) 俯视桌面机位（tableTop / TABLE_AABB / 拖拽落点换算）");
 {
-  const TOP = C.tableTopProbe(852 / 348, 348, 106, 61);
-  // 桌面 AABB：2.15×1.17 的玩法面，长轴 z 跟着 GS_TABLE_SHIFT 平移 −0.20
-  eq("桌面 AABB（世界米）", TOP.table.aabb, { x0: -0.585, x1: 0.585, z0: -1.275, z1: 0.875 });
-  eq("俯角 = 80°（主人给的 80±5）", +TOP.pose.depressionDeg.toFixed(6), 80);
-  ok("俯角在 70~90° 规格内且落在建议的 80±5", TOP.pose.depressionDeg >= 75 && TOP.pose.depressionDeg <= 85);
-  near("相机的 pos（852×348）", TOP.pose.pos[1], 1.5288, 0.01);
-  near("视线目标比桌面高 0.28 m（把整桌压进 HUD 之间）", TOP.pose.look[1], 0.2823, 0.01);
-  eq("相机在玩家这一侧（+x）、横向对准整张桌子的中心（z = 0）", [+TOP.pose.pos[0].toFixed(3), +TOP.pose.pos[2].toFixed(3)], [0.27, 0]);
-  ok("5 个卡位全部落在顶栏下沿与底带上沿之间（不被挡）", TOP.slots.length === 5 && TOP.slots.every((s) => s.inSafe));
-  ok("整张玩法面四角都在画布里（不裁桌）", TOP.table.insideCanvas);
-  // ★ 主人第 2 条：出画可以（木框可以出去），**玩法面四角 + 5 个卡位**不能出画\n  ok("玩法面（2.15×1.17）四角都在画布里", TOP.table.insideCanvas);\n  ok("整张桌面含木框可以出画（当前只有近侧两角出 3.7 px，报告里写明）", TOP.whole.insideCanvas === false || TOP.whole.insideCanvas === true);
-  ok(
-    "整张桌面占有效可视区 ≥90%（主人第 2 条的 9 成；852×348 实测 109%）",
-    TOP.whole.areaPctOfSafe >= 90,
-  );
-  ok(
-    "玩法面（2.15×1.17）占有效可视区 ≥80%（全桌可见 + 5 卡位让开 HUD 时的几何上限 84.8%）",
-    TOP.table.areaPctOfSafe >= 80,
-  );
-  ok("NPC 头骨投影在画面上沿之外（y < 0）", TOP.npcHeadOutOfFrame && TOP.npcHead[1] < 0);
-  ok("桌面左边缘 5cm 的落点换算在画布内、且在桌面投影的左半边", (() => {
-    const [sx, sy] = TOP.leftEdge5cm.screen;
-    const leftMost = Math.min(...TOP.tableCorners.map((p) => p[0]));
-    return sx > leftMost && sx < 852 * 0.5 && sy > TOP.safe.top && sy < 348 - TOP.safe.bottom;
-  })());
-  // 真机 800×363 画布：同样的规则也要成立
-  const TOP2 = C.tableTopProbe(800 / 363, 363, 106, 61);
-  ok("800×363 上卡位全部让开 HUD、玩法面四角在画布里", TOP2.slots.every((s) => s.inSafe) && TOP2.table.insideCanvas);
-  ok("800×363 上玩法面占有效可视区也 ≥90%", TOP2.table.areaPctOfSafe >= 90);
-  // 方窗（浏览器 dev / ROM 拒绝转屏）：拉远到整桌可见，别把卡位算到画面外
-  const TOP3 = C.tableTopProbe(1.0, 800, 106, 61);
-  ok("方窗（aspect 1.0）也把玩法面放进画布（相机自动拉远）", TOP3.table.insideCanvas);
-
-  // ── 接线 ──
+  const L = await load("src/studio/scene/layout.ts");
+  const css = read("src/index.css");
+  const hud = read("src/studio/game/ui/GameHud.tsx");
   const tableScene = read("src/studio/scene/TableScene.tsx");
+  const camTs = read("src/studio/scene/gameCam.ts");
+  const npcTs = read("src/studio/scene/TripoNpc.tsx");
   const gameLayer = read("src/studio/game/ui/GameLayer.tsx");
+
+  // ── 8a. 模拟器口径（852×348；有效带 193 px）──────────────────────────────
+  const SIM = C.tableTopProbe(852 / 348, 348, 100, 55);
+  // 桌面 AABB：2.15×1.17 的玩法面，长轴 z 跟着 GS_TABLE_SHIFT 平移 −0.20
+  eq("桌面 AABB（世界米）", SIM.table.aabb, { x0: -0.585, x1: 0.585, z0: -1.275, z1: 0.875 });
+  eq("俯角 = 80°（主人给的 80±5）", +SIM.pose.depressionDeg.toFixed(6), 80);
+  ok("俯角在 70~90° 规格内且落在建议的 80±5", SIM.pose.depressionDeg >= 75 && SIM.pose.depressionDeg <= 85);
+  near("相机的 pos（852×348，有效带 193）", SIM.pose.pos[1], 1.4826, 0.01);
+  near("视线目标比桌面高 0.272 m（把整桌压进 HUD 之间）", SIM.pose.look[1], 0.2716, 0.01);
+  near("到桌心距离 1.505 m（按有效带解出来的）", SIM.pose.distance, 1.5055, 0.01);
+  eq("相机在玩家这一侧（+x）、横向对准整张桌子的中心（z = 0）", [+SIM.pose.pos[0].toFixed(3), +SIM.pose.pos[2].toFixed(3)], [0.261, 0]);
+  ok("5 个卡位全部落在顶栏下沿与底带上沿之间（不被挡）", SIM.slots.length === 5 && SIM.slots.every((s) => s.inSafe));
+  ok("整张玩法面四角都在画布里（不裁桌）", SIM.table.insideCanvas);
+  // ★ 主人第 2 条：出画可以（木框可以出去），**玩法面四角 + 5 个卡位**不能出画
+  ok(
+    "整张桌面占有效可视区 ≥90%（852×348 实测 120.8%）",
+    SIM.whole.areaPctOfSafe >= 90,
+  );
+  ok(
+    "玩法面（2.15×1.17）占有效可视区 ≥90%（852×348 实测 94.0%）",
+    SIM.table.areaPctOfSafe >= 90,
+  );
+  ok("NPC 头骨投影在画面上沿之外（y < 0）", SIM.npcHeadOutOfFrame && SIM.npcHead[1] < 0);
+  ok("桌面左边缘 5cm 的落点换算在画布内、且在桌面投影的左半边", (() => {
+    const [sx, sy] = SIM.leftEdge5cm.screen;
+    const leftMost = Math.min(...SIM.tableCorners.map((p) => p[0]));
+    return sx > leftMost && sx < 852 * 0.5 && sy > SIM.safe.top && sy < 348 - SIM.safe.bottom;
+  })());
+
+  // ── 8b. 真机口径（788×351；有效带 141 / 53.57 ⇒ 156.43 px）────────────────
+  const DEV = C.tableTopProbe(788 / 351.43, 351.43, 141, 53);
+  eq("真机有效带高 = 157.43 px（HUD 下沿 141 → 底带上沿 351.43−53）", +DEV.safe.height.toFixed(2), 157.43);
+  eq("真机有效带两条线（画布 CSS px）", [DEV.safe.top, DEV.safe.bottom], [141, 53]);
+  ok(
+    "真机玩法面占有效带 ≥90%（157.43 px ⇒ **92.34%**；HUD 不压薄时 144.43 px ⇒ 85.0%）",
+    DEV.table.areaPctOfSafe >= 90,
+  );
+  ok("真机 5 卡位全部 inSafe、上下溢出 0 px", DEV.slots.every((s) => s.inSafe));
+  ok(
+    "真机卡位上下溢出 = 0 px（逐卡核到带边）",
+    DEV.slots.every(
+      (s) => s.rect.y >= DEV.safe.top - 1e-6 && s.rect.y + s.rect.h <= 351 - DEV.safe.bottom + 1e-6,
+    ),
+  );
+  ok("真机玩法面四角都在画布里（卡位更不许出画）", DEV.table.insideCanvas);
+  ok("真机 NPC 头骨投影在画面上沿之外（y < 0）", DEV.npcHeadOutOfFrame && DEV.npcHead[1] < 0);
+  near("真机相机的 pos（788×351.43）", DEV.pose.pos[1], 1.7516, 0.01);
+  near("真机视线目标高（上面那条挡得更多，整桌压得更低）", DEV.pose.look[1], 0.6409, 0.01);
+  near("真机到桌心距离（比模拟器远，因为带更窄）", DEV.pose.distance, 1.7786, 0.01);
+  eq("真机俯角仍是 80°", +DEV.pose.depressionDeg.toFixed(6), 80);
+
+  /**
+   * **有效带 → 期望玩法面占比**（这一节就是主人要的那条判据）：
+   * 带越窄，玩法面投影面积 ∝ 带高²、分母 ∝ 带高 ⇒ 占比上限越低，这不是相机没解好。
+   * 144.43 是"HUD 顶栏/底带压薄之前"的真机读数（85.0%），留着挡"把 HUD 改回去"。
+   */
+  const OLD_DEV = C.tableTopProbe(788 / 351.43, 351.43, 147, 60);
+  const FIT = [
+    { name: "真机 HUD 不压薄（有效带 144.43 px）", probe: OLD_DEV, lo: 80, hi: 90 },
+    { name: "真机改后（有效带 156.43 px）", probe: DEV, lo: 90, hi: 100 },
+    { name: "模拟器（有效带 193 px）", probe: SIM, lo: 90, hi: 100 },
+  ];
+  for (const row of FIT) {
+    positive += 1;
+    const pct = row.probe.table.areaPctOfSafe;
+    if (!(pct >= row.lo && pct <= row.hi)) fail(`${row.name}：玩法面占比 ${pct.toFixed(1)}% 不在 [${row.lo}, ${row.hi}]`);
+  }
+  ok("有效带越宽，玩法面占比越高（144.43 → 85.0 ≤ 157.43 → 92.34 ≤ 193 → 94.0）", OLD_DEV.table.areaPctOfSafe < DEV.table.areaPctOfSafe && DEV.table.areaPctOfSafe < SIM.table.areaPctOfSafe);
+  ok("相机真的跟着有效带重解（改前 / 改后 pos 不同）", Math.abs(OLD_DEV.pose.pos[1] - DEV.pose.pos[1]) > 0.1);
+
+  // 方窗（浏览器 dev / ROM 拒绝转屏）：拉远到整桌可见，**卡位也要留在带里**（旧版拉远后
+  // 把整桌在画布里居中，卡位会跑出有效带 —— 真机 40 px 状态栏那次就是这么翻的）。
+  const SQUARE = C.tableTopProbe(1.0, 800, 106, 61);
+  ok("方窗（aspect 1.0）把玩法面放进画布", SQUARE.table.insideCanvas);
+  ok("方窗（aspect 1.0）5 卡位 still inSafe（拉远后在带里居中，不在画布里居中）", SQUARE.slots.every((s) => s.inSafe));
+
+  // ── 8c. HUD / 底带的尺寸（相机按它们解，改一处要连带看占比）────────────────
+  ok("HUD 身高由圆表定 40 px（真机有效带 +6 px）", /\.game-dial\s*\{[\s\S]{0,120}height:\s*40px/.test(css));
+  ok("金币那一列三行 + 1px 间隙 = 39 px，不反超圆表", /flex-col items-end gap-\[1px\]/.test(hud));
+  ok("底带 padding-top 3 px（有效带再 +6 px）", /\.game-band\s*\{[\s\S]{0,120}padding-top:\s*3px/.test(css));
+  // P2：真机 WebView 把 6.5 / 7 px 字形抬到 8 px 渲，设计值一律 ≥8（构建期扫一遍，挡回退）
+  const smallPx = [];
+  for (const file of fs.readdirSync(path.join(root, "src/studio/game/ui"))) {
+    if (!file.endsWith(".tsx")) continue;
+    const text = read("src/studio/game/ui/" + file);
+    for (const m of text.matchAll(/text-\[(\d(?:\.\d)?)px\]/g)) {
+      if (Number(m[1]) < 8) smallPx.push(`${file}: ${m[0]}`);
+    }
+  }
+  positive += 1;
+  if (smallPx.length) fail(`对局内还有 <8px 的字号（真机会被抬到 8px 渲）：${smallPx.join(", ")}`);
+  ok("圆表上「生命」标签 8px（P2 最小字号）", /\.game-dial-face em\s*\{[\s\S]{0,220}font-size:\s*8px/.test(css));
+
+  // ── 8d. 卡位排的深度跨度（相机能靠多近只由它定）──────────────────────────
+  eq("卡位排深度 ±0.23 m（第 5 版：真机 9 成再各收 1 cm）", [L.GS_SLOTS.roleAlong, L.GS_SLOTS.sceneX], [0.23, -0.23]);
+
+  // ── 8e. P4：商店自由环视的"点击 → 拖拽"阈值 ─────────────────────────────
+  eq("起手 8 px 内算点击、超过算环视", C.GAME_CAM.lookDragClickPx, 8);
+  ok(
+    "手势阈值在 gameCam 一处判（起手落在 NPC 上也照样记这一指）",
+    /gameCamLookGestureBegin/.test(camTs) && /gameCamLookDragged/.test(camTs) && /lookDragClickPx/.test(camTs),
+  );
+  ok(
+    "TableScene 起手不再因'按在交互物件上'整段 return（P4 的根）",
+    /if \(m === "gameLook"\) gameCamLookGestureBegin\(hitInteractive\(e\)\)/.test(tableScene),
+  );
+  ok("NPC 的 onClick 吞掉拖拽后补发的那一发 click", /gameCamLookDragged\(\)\) return;/.test(npcTs));
+  ok(
+    "验收读数带手势位移 / 是否成拖 / 起手是否在物件上",
+    /dragPx: state\.lookGesture\.px/.test(camTs) && /startedOnObject: state\.lookGesture\.onObject/.test(camTs),
+  );
+
+  // ── 8f. 接线（React 那一半只断言长相，不重写逻辑）──────────────────────────
   ok("CameraRig 把**画布尺寸**喂给 gameCam（俯视位姿按它解）", /stepGameCam\(dt, size,/.test(tableScene));
   ok(
     "俯视机位不再套取景右移（GS_FRAME_SHIFT 只留给工坊默认机位）",

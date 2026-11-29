@@ -274,7 +274,7 @@ export default function PhaseBar({
           <span className="game-num text-[8px] font-semibold leading-none text-[#f7e3ae]">
             <Trans>利息 +{view.hud.income.interest}</Trans>
           </span>
-          <span className="text-[5.5px] leading-none tracking-[0.3em] text-[#d8b26a]/75">
+          <span className="text-[8px] leading-none tracking-[0.3em] text-[#d8b26a]/75">
             <Trans>商店</Trans>
           </span>
         </button>

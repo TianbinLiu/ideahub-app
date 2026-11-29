@@ -137,7 +137,7 @@ export default function ScoringVoteStage() {
                 第 {segmentNoOf(round) || MATCH_PHASES} / {MATCH_PHASES} 段
               </Trans>
             </span>
-            <span className="text-[7px] tracking-[0.26em] text-[#a08a66]">
+            <span className="text-[8px] tracking-[0.26em] text-[#a08a66]">
               <Trans>每段 10 秒 · 6 段共 60 秒</Trans>
             </span>
             <span className="game-num ml-auto text-[10px] text-[#f7e3ae]" data-scoring-progress>
@@ -157,7 +157,7 @@ export default function ScoringVoteStage() {
                   <div className="flex items-baseline gap-2 text-[10px]">
                     <span className="font-semibold text-[#f7ecd8]">{playerName(current.playerId)}</span>
                     {current.mine && (
-                      <span className="rounded bg-[#d8b26a] px-1 text-[7px] font-bold tracking-[0.16em] text-ink">
+                      <span className="rounded bg-[#d8b26a] px-1 text-[8px] font-bold tracking-[0.16em] text-ink">
                         <Trans>我的</Trans>
                       </span>
                     )}
@@ -223,7 +223,7 @@ export default function ScoringVoteStage() {
                     <span className="text-[#f0e2c6]">
                       = <b className="text-[11px] text-[#f7e3ae]">{score.score.total}</b>
                     </span>
-                    <span className="ml-auto text-[7px] tracking-[0.16em]">
+                    <span className="ml-auto text-[8px] tracking-[0.16em]">
                       <Trans>段分（基础 100 · 人物 20 · 道具 6 · 赞 4 · 投 12）</Trans>
                     </span>
                   </div>

@@ -62,6 +62,12 @@ interface CamState {
   band: { top: number; bottom: number };
   /** 解出来的俯视位姿缓存（aspect/viewH/band 没变就不重解） */
   poseCache: { key: string; pose: { pos: [number, number, number]; look: [number, number, number] } } | null;
+  /**
+   * 商店里的**一指手势**（2026-11-28 真机 P4）：起手在哪、累计走了多少 px、有没有越过"点击 → 环视"阈值。
+   * · 起手落在 NPC / 卡上也照样记（旧写法在交互物件上直接不接，横拖 180 px 没有环视）；
+   * · 累计 > `GAME_CAM.lookDragClickPx` 才真的转视线；松手时 NPC 的 onClick 读 `active` 吞掉补发的 click。
+   */
+  lookGesture: { px: number; active: boolean; onObject: boolean };
 }
 
 const state: CamState = {
@@ -78,6 +84,7 @@ const state: CamState = {
   viewH: 348,
   band: { top: TABLE_TOP_CAM.safeTop, bottom: TABLE_TOP_CAM.safeBottom },
   poseCache: null,
+  lookGesture: { px: 0, active: false, onObject: false },
 };
 
 const _dir = new THREE.Vector3();
@@ -148,6 +155,8 @@ export function setGameCamStage(stage: MatchStage): void {
     resetGameCam();
     return;
   }
+  // 换格 = 上一场手势作废（商店 → 桌面 / 桌面 → 商店）；同一格重复调不动它（幂等）
+  if (state.mode !== mode) state.lookGesture = { px: 0, active: false, onObject: false };
   if (state.active && state.mode === mode) {
     state.free = free;
     return;
@@ -177,6 +186,7 @@ export function resetGameCam(): void {
   state.pitch = 0;
   state.distance = GAME_CAM.npcFrontDistance;
   state.distanceTarget = GAME_CAM.npcFrontDistance;
+  state.lookGesture = { px: 0, active: false, onObject: false };
 }
 
 /** 相机归这一套管着没有（TableScene 的手势层靠它把工坊原有的轨道 / 环视整段让位）。 */
@@ -194,10 +204,34 @@ export function freeLookEnabled(): boolean {
   return state.active && state.free;
 }
 
-/** 单指滑屏：小幅转视线（±6°/±3° 硬停；松手**不回中** —— 商店这一档是个临时的自由环视窗口，
- *  离开商店时由 exit 那一拍复位；工坊那套 gsLook 的回中行为不变）。 */
+/**
+ * 单指滑屏：小幅转视线（±6°/±3° 硬停；松手**不回中** —— 商店这一档是个临时的自由环视窗口，
+ * 离开商店时由 exit 那一拍复位；工坊那套 gsLook 的回中行为不变）。
+ *
+ * ★★ 2026-11-28 真机 P4（`feat/game-overhead-device-fit`）：**起手 8 px 内算点击、超过才算环视**。
+ *   真机上从 NPC 脸上起手横拖 180 px 时，旧的写法在 TableScene 的 onDown 里对"按在交互物件上"
+ *   直接 return —— 环视一寸没动，松手却被 R3F 补发的 click 判成"点 NPC"（拉近到 0.8 m）。
+ *   现在起手位置只记在 `lookGesture.onObject` 里（给 NPC 的 onClick 区分别的用途），
+ *   阈值在这里统一判；没过阈值之前的位移不转视线（点按的抖动量，8 px 与另外两处护栏同一个数）。
+ */
+export function gameCamLookGestureBegin(onObject: boolean): void {
+  state.lookGesture = { px: 0, active: false, onObject };
+}
+
+/** 本次手势越过"点击 → 环视"阈值没有（NPC 的 onClick 用它吞掉拖拽后补发的那一发 click）。 */
+export function gameCamLookDragged(): boolean {
+  return state.lookGesture.active;
+}
+
+/** 单指滑屏：小幅转视线（±6°/±3° 硬停；松手**不回中**）。 */
 export function gameCamLookDrag(dx: number, dy: number): void {
   if (!freeLookEnabled()) return;
+  const g = state.lookGesture;
+  g.px += Math.hypot(dx, dy);
+  if (!g.active) {
+    if (g.px <= GAME_CAM.lookDragClickPx) return;
+    g.active = true;
+  }
   const next = clampFreeLook(
     state.yaw + dx * GAME_CAM.freeLookYawPerPx,
     state.pitch + dy * GAME_CAM.freeLookPitchPerPx,
@@ -295,7 +329,18 @@ export interface GameCamSnapshot {
   tableTop: { pos: [number, number, number]; look: [number, number, number] };
   npcFront: { pos: [number, number, number]; look: [number, number, number] };
   npcClose: { pos: [number, number, number]; look: [number, number, number] };
-  freeLook: { yawDeg: number; pitchDeg: number; maxYawDeg: number; maxPitchDeg: number };
+  freeLook: {
+    yawDeg: number;
+    pitchDeg: number;
+    maxYawDeg: number;
+    maxPitchDeg: number;
+    /** 本次一指手势累计位移（CSS px） */
+    dragPx: number;
+    /** 本次手势已越过"点击 → 环视"阈值（= 松手时 NPC 的 click 会被吞掉） */
+    dragging: boolean;
+    /** 起手是否落在 3D 可交互物件（NPC / 卡）上 —— 验收"从 NPC 脸起手横拖"用 */
+    startedOnObject: boolean;
+  };
   distance: { shown: number; target: number; min: number; max: number; click: number };
   npcHead: GameCamPos;
   aspect: number;
@@ -324,6 +369,9 @@ export function gameCamSnapshot(): GameCamSnapshot {
       pitchDeg: deg.pitch,
       maxYawDeg: GAME_CAM.freeLookMaxYawDeg,
       maxPitchDeg: GAME_CAM.freeLookMaxPitchDeg,
+      dragPx: state.lookGesture.px,
+      dragging: state.lookGesture.active,
+      startedOnObject: state.lookGesture.onObject,
     },
     distance: {
       shown: state.distance,
