@@ -6145,6 +6145,10 @@ msgstr "Couldn’t pick up the previous set: {why}"
 msgid "上一页"
 msgstr "Previous page"
 
+#: src/studio/game/ui/BagBar.tsx
+msgid "上一页手牌"
+msgstr "Previous cards"
+
 #: src/components/guide/tours.tsx
 msgid "上下滑换下一支，划到哪支就自动播。<0>单击暂停</0>、<1>双击点赞</1>（连点只会点亮、不会取消）。"
 msgstr "Swipe up or down for the next video; whatever you land on plays. <0>Tap to pause</0>, <1>double-tap to like</1> (repeated taps only turn the like on, never off)."
@@ -6585,6 +6589,10 @@ msgstr "Next segment (this one isn't rendered yet)"
 #: src/studio/StudioPage.tsx
 msgid "下一页"
 msgstr "Next page"
+
+#: src/studio/game/ui/BagBar.tsx
+msgid "下一页手牌"
+msgstr "Next cards"
 
 #: src/data/videoDownload.ts
 msgid "下下来的大小对不上（{gotSize} / 应为 {wantSize}），这一份已经删掉。再点一次。"
@@ -14995,6 +15003,10 @@ msgstr "Expand"
 msgid "展开各段 ▾"
 msgstr "Show segments ▾"
 
+#: src/studio/game/ui/BagBar.tsx
+msgid "展开手牌"
+msgstr "Show hand"
+
 #: src/components/support/SafetyCard.tsx
 msgid "展开求助卡"
 msgstr "Expand help card"
@@ -19316,6 +19328,10 @@ msgstr "Close market"
 #: src/studio/game/ui/GameSettings.tsx
 msgid "收起手势说明"
 msgstr "Hide gestures"
+
+#: src/studio/game/ui/BagBar.tsx
+msgid "收起手牌"
+msgstr "Hide hand"
 
 #: src/components/FeedActionSheet.tsx
 msgid "收起按钮和文字"

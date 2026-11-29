@@ -335,6 +335,16 @@ console.log("8) 俯视桌面机位（tableTop / TABLE_AABB / 拖拽落点换算�
     "有效带跟着底带真实高度走（入场 1.8s 取最低 / 之后手牌增减都重量）",
     /settling/.test(gameLayer) && /setTimeout\(/.test(gameLayer) && /ResizeObserver/.test(gameLayer),
   );
+  // ★ 2026-11-28 第 2 版：手牌改紧凑横条 —— 底带不再被塔罗手牌撑到 100 px（那样带牌时玩法面只有
+  //   70.2% 有效带）。牌高必须 ≤ 44 px（右侧按钮高度），否则底带又会长高、相机又得拉远。
+  const bagBar = read("src/studio/game/ui/BagBar.tsx");
+  ok("手牌是紧凑横条（牌高 40 px、一行最多 5 张）", /h-\[2\.5rem\]/.test(bagBar) && /HAND_PAGE = 5/.test(bagBar));
+  ok("手牌超过一页给 ‹ › 翻页", bagBar.includes("上一页手牌") && bagBar.includes("下一页手牌"));
+  ok(
+    "名字 / 卖 +1 / 大图在点开的浮层里（absolute，不撑底带）",
+    /absolute bottom-full/.test(bagBar) && bagBar.includes("GameCardTile") && /卖 \+/.test(bagBar),
+  );
+  ok("拖起一张卡时展开面板自动收起（不挡桌子）", /if \(dragging\) setExpanded\(false\)/.test(bagBar));
   const tableComp = read("src/studio/scene/WorkshopTable.tsx");
   ok("木框/端板换成能接光的哑光木色（材质走 WOOD 一处）", tableComp.includes("const WOOD") && tableComp.includes("color={WOOD.color}"));
   ok("米制毡面暗角 0.42 → 0.16（老场景不动）", /metric \? "rgba\(0,0,0,0\.16\)" : "rgba\(0,0,0,0\.42\)"/.test(tableComp));

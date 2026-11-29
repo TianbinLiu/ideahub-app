@@ -6149,6 +6149,10 @@ msgstr "上一组的画面没接回来：{why}"
 msgid "上一页"
 msgstr "上一页"
 
+#: src/studio/game/ui/BagBar.tsx
+msgid "上一页手牌"
+msgstr "上一页手牌"
+
 #: src/components/guide/tours.tsx
 msgid "上下滑换下一支，划到哪支就自动播。<0>单击暂停</0>、<1>双击点赞</1>（连点只会点亮、不会取消）。"
 msgstr "上下滑换下一支，划到哪支就自动播。<0>单击暂停</0>、<1>双击点赞</1>（连点只会点亮、不会取消）。"
@@ -6589,6 +6593,10 @@ msgstr "下一段（本段还没出片）"
 #: src/studio/StudioPage.tsx
 msgid "下一页"
 msgstr "下一页"
+
+#: src/studio/game/ui/BagBar.tsx
+msgid "下一页手牌"
+msgstr "下一页手牌"
 
 #: src/data/videoDownload.ts
 msgid "下下来的大小对不上（{gotSize} / 应为 {wantSize}），这一份已经删掉。再点一次。"
@@ -15003,6 +15011,10 @@ msgstr "展开"
 msgid "展开各段 ▾"
 msgstr "展开各段 ▾"
 
+#: src/studio/game/ui/BagBar.tsx
+msgid "展开手牌"
+msgstr "展开手牌"
+
 #: src/components/support/SafetyCard.tsx
 msgid "展开求助卡"
 msgstr "展开求助卡"
@@ -19324,6 +19336,10 @@ msgstr "收起市场"
 #: src/studio/game/ui/GameSettings.tsx
 msgid "收起手势说明"
 msgstr "收起手势说明"
+
+#: src/studio/game/ui/BagBar.tsx
+msgid "收起手牌"
+msgstr "收起手牌"
 
 #: src/components/FeedActionSheet.tsx
 msgid "收起按钮和文字"
