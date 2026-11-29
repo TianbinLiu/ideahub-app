@@ -410,6 +410,10 @@ AI 那边：`bots.aiLikes` 先滤掉自己那条（否则 `toScreening` 会撞 `
   **没写 `gsAcceptDebug=1` 时**真机读回 `typeof window.__onlineAccept === "undefined"`（record.json 的 `gate`，
   同一拍页面已经渲染出工坊首页）；写了键、刷新之后它才出现。正式包 2.85(97) 是这次改动之前构建的，
   不含这段代码；真机上写不了这个键（正式包没开 WebView 调试）。
+- **构建产物核对**：debug 包里这段编译成
+  `const OAe = typeof localStorage < "u" && localStorage.getItem("gsAcceptDebug") === "1"; OAe && (window.__game = Oe, MAe(Oe));`
+  （`MAe` = 压缩后的 `installDevOnlineAccept`）—— `import.meta.env.DEV` 在生产构建里恒假、被折掉；
+  解包正式包 2.85(97) 的 `assets/public/assets/App-*.js`，`__onlineAccept` / `installDevOnlineAccept` 出现 **0 次**。
 - 钩子全程**零 fetch**：`roundsStore` 没有 session，`ui/useOnlineRounds` 的轮询 / 推流都早退；
   验收时还额外用 CDP `Network.setBlockedURLs` 把 `api.ideahubs.org` 挡掉（8 个请求被 block、
   0 个 api 响应），App 退回 debug 包自己的本地账号 —— 不碰正式包登录态、不花 token / 券。
