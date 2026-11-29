@@ -1,33 +1,36 @@
-// 短视频 App 式底栏：首页 / 分区 / ➕创作 / 创意工坊 / 我的。
-// 中间 ➕ 直接进 /create，**登录与否由路由那层的 RequireAuth 一处说了算**：
-// 这里原来写的是 `navigate(user ? "/create" : "/login?next=/create")`，等于把同一道
-// 登录门禁判了两遍，而这一遍还判得更早 —— 冷启动后会话还在水合时 `user` 是 null，
-// 于是登录着的用户被弹去登录页，读起来就是"我被登出了"（2026-08-20 真机）。
-// RequireAuth 未登录时同样带 next=/create 回跳，用户看到的东西一点没少（铁律六）。
-// 创作岔路口：工坊 / 工作流 / 简约三种方式差别足够大
-// ——工坊要摆卡推演剧情，简约是一句话出片——直接把人扔进其中一种都是错的默认。
-// （main 上曾是「➕ 直达卡片工坊、不做选择面板」，三模式落地后那个前提不再成立）
+// 短视频 App 式底栏：**首页 / 分区**两格。
+//
+// ★★ 2026-11-29（App 转向 · 底栏收窄，feat/navbar-scope）：底栏从五格收成两格。
+//   中间那三样（➕ 创作 / 工坊 / 我的）现在都由**大厅入口**承担 —— 大厅底下那三颗 44×54
+//   方钮就是「看视频 / 创意工坊 / 我的」；底栏再留一遍等于同一件事有两个入口。
+//   而且创意工坊与我的这两页已经是横屏独立页：竖屏底栏挂在那儿既白占 56px，点一下还要转屏。
+//   ⇒ 底栏只挂「首页」「分区」两条竖屏路由（App.tsx 的 TabLayout 只包这两条）。
+//
+// ★ 两项**不再用 flex-1 摊满**：那样两项会落在 1/4、3/4，正中空出一大块。
+//   现在是一个居中的一对（每格 w-28 = 112px、gap-2），左右留白对称 —— 这就是"重新居中"。
+//   高度仍然是 h-14（56px）：首页底缘那串进度条 / 时长 / 操作栏全都按 --tabbar-h 算，
+//   底栏高度一变，那一片的几何全要重量（CLAUDE.md「动了首页底缘任何一个元素」那条）。
+//
+// ★ 原来中间 ➕ 直达 /create，登录与否由路由那层的 RequireAuth 一处说了算（不在底栏判 ——
+//   冷启动会话还在水合时判一次会把已登录的人弹去登录页，2026-08-20 真机上踩过）。
+//   创作入口现在在大厅里，这条历史取舍保留在这里，免得有人再在别处写第二道门。
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { NavLink, useLocation, useNavigate } from "react-router";
+import { NavLink, useLocation } from "react-router";
 import Icon, { type IconName } from "./Icon";
 import CharacterPerch, { usePerchBurst, type PerchPose } from "./CharacterPerch";
-import CreatePerch from "./CreatePerch";
 
 // pose 决定激活时角色的姿势【和】动效（见 CharacterPerch）。
-// 每个 Tab 各不相同：挥手 / 张望 / 欢呼 / 托下巴 ——
-// 四个 Tab 共用一套的话，切 Tab 的反馈就完全分不出切到了哪。
-const TABS: ReadonlyArray<{ to: string; icon: IconName; label: MessageDescriptor; pose: PerchPose } | null> = [
+// 两个 Tab 各不相同：挥手 / 张望 ——
+// 共用一套的话，切 Tab 的反馈就完全分不出切到了哪。
+const TABS: ReadonlyArray<{ to: string; icon: IconName; label: MessageDescriptor; pose: PerchPose }> = [
   { to: "/", icon: "home", label: msg`首页`, pose: "home" },
-  // 分区 / 工坊用启梦自己的两枚字形（2026-10-21，Icon 的 "discover" / "workshop"）；首页 / 我的是通用概念，照旧用通用图形
+  // 分区用启梦自己的那枚字形（2026-10-21，Icon 的 "discover"）；首页是通用概念，照旧用通用图形
   { to: "/discover", icon: "discover", label: msg`分区`, pose: "explore" },
-  null, // 中间 ➕ 占位
-  { to: "/workshop", icon: "workshop", label: msg`工坊`, pose: "studio" },
-  { to: "/me", icon: "user", label: msg`我的`, pose: "mine" },
 ];
 
-type Tab = NonNullable<(typeof TABS)[number]>;
+type Tab = (typeof TABS)[number];
 
 /** 单个 Tab 的内容。
  *  ★ 必须拆成独立组件：usePerchBurst 是 Hook，而 NavLink 的 children 是
@@ -52,16 +55,12 @@ function TabInner({ tab, isActive }: { tab: Tab; isActive: boolean }) {
 }
 
 export default function TabBar() {
-  const { t } = useLingui();
-  const navigate = useNavigate();
   const path = useLocation().pathname;
   // 首页是全出血视频，底栏浮在渐变上而不是压一条实心板（对标抖音/TikTok/Reels）
   const onFeed = path === "/";
-  // ➕ 上那只宠物的动作由它自己的定时器驱动（见 CreatePerch），这里只把当前路径递给它
-  // ——切 Tab 时立刻演一个。
-  // ★ TabLayout 是常驻布局，切 Tab 时 TabBar 不重挂载，所以宠物的定时器不会被打断。
-  //   （若哪天把 TabBar 挪进各个页面里，每次切换都会重挂载，自发动作的节奏就没了，
-  //     而且"上一次在哪一页"也会丢，变成进任何页面都演一遍。）
+  // ★ 两项居中是一段**固定宽度**的一对（见文件头）：w-28 × 2 + gap-2 = 232px，在 412 宽的
+  //   竖屏上是左右各留 90px 的对称留白，不再有 50% 的空缺。
+  // ★ TabBar 挂在 TabLayout 上、切首页/分区时不重挂载，角色挂件的定时器不会被打断。
 
   return (
     <nav
@@ -76,71 +75,23 @@ export default function TabBar() {
     >
       {/* 固定 h-14：内容区的 padding-bottom 用同一个 --tabbar-h 计算，
           否则底栏（带安全区）比内容让出的高度更高，每页最后一行会被系统手势条盖住 */}
-      <div className="mx-auto flex h-14 max-w-lg items-stretch justify-around px-2">
-        {TABS.map((tab) =>
-          tab ? (
-            <NavLink
-              key={tab.to}
-              to={tab.to}
-              end={tab.to === "/"}
-              className={({ isActive }) =>
-                // 激活态用「描边→实心」而不是换色：品牌色留给 ➕ 和主 CTA，
-                // 否则青蓝同时出现在激活 Tab、关注按钮、互动角标三处，➕ 的视觉权重被稀释
-                `flex min-h-[44px] flex-1 flex-col items-center justify-center gap-0.5 text-[10px] transition ${
-                  isActive ? "text-white" : onFeed ? "text-white/70" : "text-slate-500"
-                }`
-              }
-            >
-              {({ isActive }) => <TabInner tab={tab} isActive={isActive} />}
-            </NavLink>
-          ) : (
-            <button
-              key="create"
-              onClick={() => navigate("/create")}
-              className="flex min-h-[44px] flex-1 items-center justify-center"
-              aria-label={t`创作`}
-            >
-              {/* ★★ 她和按钮是**并排**，不再是"她站在按钮背后、手搭在按钮上沿"。
-                  改的原因是实测出来的一个硬伤：叠着放时她要从按钮上沿再往上探出一截，
-                  整只角色的顶沿落在离屏幕底约 98px 处，而首页的进度条在 50px、
-                  时长文字在 72–86px —— 她**正好压在进度条和时长上**，
-                  看视频时被一个装饰挡住播放进度，代价远大于那点萌感。
-                  并排之后整组高 40px，完整收在 56px 的底栏里，一点都不往上戳。
-
-                  isolate 仍然要：她用负 z-index 沉到按钮下面（并排也留了一点重叠，
-                  见 -mr-2），不给独立层叠上下文兜住的话负 z-index 会一路穿到整条底栏背后。
-                  items-end：两者底沿对齐，读作"站在同一层地板上"。 */}
-              <span className="relative isolate flex items-end">
-                {/* ★ 她需要一个**属于自己的定位盒**，不能直接用 left/right 贴到按钮边上：
-                    CreatePerch 内部是 left-1/2 + translateX(-50%) 居中的，而
-                    index.css 的 prefers-reduced-motion 分支把 `.perch-pop` 的
-                    transform 写死成了 translateX(-50%) —— 换成贴边定位，
-                    开了"减少动态效果"的机器上她会整体右移半个身位。
-                    盒子高 40px = 38 × (209/200)，取 idle 那张最高的贴图，
-                    换成矮一点的姿势（cheer 195）时她仍然站在同一条地板线上。 */}
-                <span className="relative -mr-2 block h-10 w-[38px]">
-                  {/* 常驻宠物：一直轻轻呼吸，每隔几秒自己演一个动作，切 Tab 也立刻演一个。
-                      -mr-2（8px）的重叠是量的：她的手画在贴图横向 35%–65% 处，
-                      38px 宽下就是 13–25px。重叠 8px 时按钮左沿落在 30px，
-                      刚好压住她的右袖口 —— 有接触感，又没把手盖掉。
-                      再多（≥14px）按钮就骑到手上，等于退回"藏在按钮后面"那一版。 */}
-                  <CreatePerch pathKey={path} width={38} bottom={0} />
-                </span>
-                {/* ★ 按钮本身按工坊主题重画：品牌青渐变 + 一圈金色符文环 + 青色辉光。
-                    原来是一颗纯青蓝的实心圆钮（安卓 FAB 的默认长相），和 app 里
-                    "魔法书房 / 金色符文法阵 / 塔罗牌"那套视觉没有任何关系。
-                    34 → 28 是这次再缩的一档：并排之后两者横向要一起塞进
-                    五分之一条底栏（390px 屏上约 75px），38 + 28 − 8 = 58px 正好；
-                    加号仍是矢量，15px 下依然锐利。 */}
-                <span className="relative flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-brand to-cyan-400 text-ink shadow-[0_0_14px_rgba(34,211,238,0.5)] ring-1 ring-gold/70 transition active:scale-90">
-                  {/* 内圈高光：让实心圆读成"一枚有厚度的印记"，而不是一块色卡 */}
-                  <span className="pointer-events-none absolute inset-[2px] rounded-full bg-gradient-to-b from-white/35 to-transparent" />
-                  <Icon name="plus" size={15} strokeWidth={3} className="relative" />
-                </span>
-              </span>
-            </button>
-          ),
-        )}
+      <div className="mx-auto flex h-14 max-w-lg items-stretch justify-center gap-2 px-2">
+        {TABS.map((tab) => (
+          <NavLink
+            key={tab.to}
+            to={tab.to}
+            end={tab.to === "/"}
+            className={({ isActive }) =>
+              // 激活态用「描边→实心」而不是换色：品牌青留给主 CTA 与互动角标，
+              // 否则同一条底栏里出现两种强调色，谁都不像"当前这一页"
+              `flex min-h-[44px] w-28 flex-none flex-col items-center justify-center gap-0.5 text-[10px] transition ${
+                isActive ? "text-white" : onFeed ? "text-white/70" : "text-slate-500"
+              }`
+            }
+          >
+            {({ isActive }) => <TabInner tab={tab} isActive={isActive} />}
+          </NavLink>
+        ))}
       </div>
     </nav>
   );
