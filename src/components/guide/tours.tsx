@@ -1412,41 +1412,39 @@ export const TOURS: GuideTour[] = [
     //   一份串到底的话，跨过开局那一刻"下一步"就指着一个已经卸载的面板说话了。
     id: "lobby",
     title: msg`对局大厅`,
-    version: 1,
+    version: 2,
     skippable: true,
     steps: [
       {
-        // ★ 锚点挂在那**一排**三张卡上（Lobby 的 lobby-modes），不挂 4 人那张：三张都是"选一种开局方式"，
-        //   挂某一张 = 教人点它。卡上那颗 ✓ 就是"选中"的回执（aria-pressed 同步）。
-        title: msg`先选一种开局方式`,
-        anchor: "lobby-modes",
+        // ★ 2026-11-29 阶段 3A：首屏从"三张模式卡 + 主键"变成**两张玩法主卡**（经典对局那三张卡与主键
+        //   收进「经典对局」子屏，MatchLobbyB 一个字段没改）。这一份仍由**首屏**弹，所以三颗锚点全部
+        //   落在首屏：两张主卡 + 它们各自去哪 —— 子屏里的锚点在这里永远量不到。
+        // ★ 锚点挂在那**一排**两张卡上（LobbyModeSelect 的 lobby-mode-cards），不挂其中一张：
+        //   两张都是"选一个玩法"，挂某一张 = 教人只点它。
+        title: msg`先选一个玩法`,
+        anchor: "lobby-mode-cards",
         body: (
           <Trans>
-            三张卡：<b className="font-bold text-slate-100">4 人 / 8 人 / 自定义房间</b>。点一下只是<b className="font-bold text-slate-100">选中</b>（右上角亮起 ✓），不会当场开局。
+            两张主卡：<b className="font-bold text-slate-100">创意对对碰</b>（新玩法：用自己的卡组 6 段逐段出片竞争）与{" "}
+            <b className="font-bold text-slate-100">经典对局</b>（原来的 4 / 8 人匹配、自定义房间、凭码加入）。点一下是进那个玩法的下一屏，不会当场开局。
           </Trans>
         ),
       },
       {
-        // 正文里的键名是那颗主键**随选中卡变的那一句话**（Lobby 的 primaryLabel：匹配 4 人局 / 匹配 8 人局 / 创建房间），
-        // 所以这里写成"匹配 N 人局"，不写死一个数（文件头 ★★：数字一律插值，这里干脆不给数）。
-        title: msg`这颗键才真的开局`,
-        anchor: "lobby-start",
+        title: msg`创意对对碰：先选卡组`,
+        anchor: "lobby-duel-card",
         body: (
           <Trans>
-            选中之后点<b className="font-bold text-slate-100">底部这颗实心键</b>：匹配 N 人局（人不够由 AI 补位）或创建房间。键盘上按 Enter 也是它。
+            这一桌要先准备一套 <b className="font-bold text-slate-100">40~50 张</b> 的卡组（人物 ≥3、场景 ≥1）：下一屏左边挑卡组，右边看卡组内容、违规原因与抽牌预览。
           </Trans>
         ),
       },
       {
-        // ★ 不承诺"没连上房间服务会怎样"（那是**条件触发的故障解释**，文件头 ❌ 那一类）：
-        //   底栏那句当下自己会说。这里只讲"有房号怎么进来"这一条常驻用法。
-        // ★ 也**不引号引那颗开局键**：房主那颗键在两处叫「开始对局」/「用 AI 补位开局」（lobby.hostStartLabelOf），
-        //   引「开始」就是在引一句屏幕上没有的字样（本仓栽过这种错）。改成指路。
-        title: msg`凭房间码进去`,
-        anchor: "lobby-join",
+        title: msg`经典对局：四样入口没动`,
+        anchor: "lobby-classic-card",
         body: (
           <Trans>
-            有人建了房：把这 <b className="font-bold text-slate-100">6 位房间码</b>输进这一格，点「加入房间」就进他那间。房间里由房主按开局那颗键。
+            原来那些都在这张卡后面：<b className="font-bold text-slate-100">4 人 / 8 人匹配、自定义房间、凭码加入</b>，房间屏里的公开房与「公开这间房」开关也照旧。
           </Trans>
         ),
       },

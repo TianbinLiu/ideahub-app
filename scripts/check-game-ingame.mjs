@@ -634,9 +634,10 @@ console.log("8) 新手引导：大厅（lobby）+ 对局（ingame）");
   const anchorsOf = (block) => [...block.matchAll(/anchor: "([^"]+)"/g)].map((m) => m[1]);
   const phasesOf = (block) => [...block.matchAll(/phase: "([^"]+)"/g)].map((m) => m[1]);
 
-  eq("大厅那份 3 步（选模式 → 主键 → 凭码加入）", stepCount(lobbyBlock), 3);
+  eq("大厅那份 3 步（两张主卡 → 对对碰先选卡组 → 经典四样没动）", stepCount(lobbyBlock), 3);
   eq("对局那份 6 步（买卡 / 摆卡 / 写提示词交片 / 展映点赞 / 投票 / 看结算）", stepCount(ingameBlock), 6);
-  eq("大厅那三处锚点", anchorsOf(lobbyBlock), ["lobby-modes", "lobby-start", "lobby-join"]);
+  // ★ 2026-11-29 阶段 3A：首屏改成两张主卡（创意对对碰 / 经典对局），三颗锚点全部落在首屏。
+  eq("大厅那三处锚点（阶段 3A 的新首屏）", anchorsOf(lobbyBlock), ["lobby-mode-cards", "lobby-duel-card", "lobby-classic-card"]);
   eq("对局那六处锚点", anchorsOf(ingameBlock), [
     "game-shop",
     "game-bag",
@@ -796,10 +797,11 @@ console.log("8) 新手引导：大厅（lobby）+ 对局（ingame）");
 
   /** 800×363 实测的九个锚点（top / bottom；横向不参与摆放判据，只记宽度） */
   const MEASURED = [
-    // 大厅（2026-11-27 B 案重排后实测：三张厚卡 / 黄铜主键 / 右列票根）
-    { name: "lobby-modes", top: 134.6, bottom: 274.6 },
-    { name: "lobby-start", top: 280.6, bottom: 328.6 },
-    { name: "lobby-join", top: 176.6, bottom: 349 },
+    // 大厅（2026-11-29 阶段 3A 重测：首屏 = 左列两张主卡；800×363、无安全区、CDP 864/800 两档量过，
+    // 这里取 check 的 fixture 视口 800×363 的值。量法 = Emulation.setDeviceMetricsOverride + getBoundingClientRect）
+    { name: "lobby-mode-cards", top: 168.6, bottom: 326.6 },
+    { name: "lobby-duel-card", top: 168.6, bottom: 244.6 },
+    { name: "lobby-classic-card", top: 250.6, bottom: 326.6 },
     // 对局（2026-11-28 feat/ui-game-hud-a 重测：底带并成一条之后五个锚点都往下挪了；
     // 量法 = CDP `Emulation.setDeviceMetricsOverride(800×363)` + `getBoundingClientRect`，
     // 手牌买满 4 张（底带最高那一档）时才量 —— 详情见 docs/game-hud-a.md §7）
@@ -841,7 +843,10 @@ console.log("8) 新手引导：大厅（lobby）+ 对局（ingame）");
   // ★ 先把注释剥掉再数：这几个文件里我自己就在注释里引了锚点名（"data-guide=…"），不剥会把注释一起数进去
   const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
   const anchorIn = (file, name) => {
-    const hits = stripComments(read(file)).match(new RegExp(`data-guide="${name}"`, "g")) ?? [];
+    const src = stripComments(read(file));
+    // 两种落地写法都认：`data-guide="x"` 与组件 props `guide="x"`（后者在子组件里落成 data-guide）——
+    // 与 check-guides 的四种写法同一口径（2026-11-29 阶段 3A：两张主卡抽成子组件，锚点名从 props 传）。
+    const hits = src.match(new RegExp(`data-guide="${name}"|\\bguide[A-Za-z]*=[\"']${name}[\"']`, "g")) ?? [];
     return hits.length;
   };
   eq("商店栏（顶部那一条）", anchorIn("src/studio/game/ui/ShopPanel.tsx", "game-shop"), 1);
@@ -856,10 +861,14 @@ console.log("8) 新手引导：大厅（lobby）+ 对局（ingame）");
   // 结算屏有四个正式分支（联机结算 / 联机结束 / 本机结算 / 本机结束），每个根都挂：少挂一个那一支的圈就没了
   eq("结算屏的**四个**分支根都挂了锚点", anchorIn("src/studio/game/ui/RoundResultPanel.tsx", "game-result"), 4);
   // ★ 2026-11-27（feat/ui-match-b-c）：大厅首屏拆成 B 案组件（MatchLobbyB.tsx），三处锚点跟着搬过去。
-  //   这里把两份文件都算上：既认「Lobby 自己摆」，也认「Lobby 交给 B 案摆」。
+  // ★ 2026-11-29（阶段 3A）：首屏又拆成两张主卡（LobbyModeSelect.tsx）—— 经典那三张收进子屏，它们自己的
+  //   锚点（lobby-modes / lobby-start / lobby-join）**还在 MatchLobbyB 里、行为没变**，只是不再被 lobby 这份
+  //   tour 使用。这里钉的是**这一份 tour 的三颗锚点**落在哪三个文件里，所以三个宿主都算上。
   const lobbyAnchor = (name) =>
-    anchorIn("src/studio/game/ui/Lobby.tsx", name) + anchorIn("src/studio/game/ui/MatchLobbyB.tsx", name);
-  eq("大厅三处都在 Lobby.tsx / MatchLobbyB.tsx", [lobbyAnchor("lobby-modes"), lobbyAnchor("lobby-start"), lobbyAnchor("lobby-join")], [1, 1, 1]);
+    anchorIn("src/studio/game/ui/Lobby.tsx", name) +
+    anchorIn("src/studio/game/ui/MatchLobbyB.tsx", name) +
+    anchorIn("src/studio/game/ui/LobbyModeSelect.tsx", name);
+  eq("大厅三处都在 LobbyModeSelect.tsx / Lobby.tsx / MatchLobbyB.tsx", [lobbyAnchor("lobby-mode-cards"), lobbyAnchor("lobby-duel-card"), lobbyAnchor("lobby-classic-card")], [1, 1, 1]);
 
   // ── ⑩ 不写死坐标：锚点一律从 DOM 量（任务点名"用 ref / data-tour 锚点"）──
   ok("高亮圈的位置来自 getBoundingClientRect", overlay.includes("getBoundingClientRect("));
