@@ -1,3 +1,15 @@
+启梦 2.86
+
+· 联机对局的结算验证与加固：服务端结算回包带上每段分数账本时，实时排行榜在联机对局里也会弹出，名次与分数按服务端下发的各段累计；同一份结算重复送达（轮询、重连、双方同时结算）不会重复计分，也不会重复弹窗。
+· 老服务端不带这份账本时自动退回原来的联机结算屏，本机已累计的分数原样保留，一局都不会丢。
+· 内部诊断只在调试环境中启用，正式安装包里不含任何调试开关（已解包核对）。
+
+QiMeng 2.86
+
+· Online-match settlement is verified: when the server's settlement carries a per-round score ledger, the live leaderboard opens in online matches too, ranked by each round's totals; duplicates (polling, reconnect) no longer double-count or re-open it.
+· If an older server omits the ledger, the app falls back to the previous settlement screen and keeps accumulated scores.
+· Internal diagnostics only run in debug builds; the production package has no debug switch (verified by unpacking it).
+
 启梦 2.85
 
 · 对局内的俯视机位改为按设备真实可视区现场解算：真机玩法面占比 80.5% → 92.34%，5 个卡位全部落在可视带内、上下溢出 0px；顶栏与底带各压薄 6px 换取可视区。
