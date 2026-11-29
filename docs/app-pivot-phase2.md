@@ -396,8 +396,9 @@
   验收时用 `.env.production.local` 把 `VITE_API_BASE` 置空 = **离线包**（生产服务端还没部署
   `guestPlay` 等四位，在线游客没有端到端证据；见 §12.8）。
   `dumpsys package com.ideahub.branchvideo.debug | grep lastUpdateTime` 实测：
-  **装前 `2026-11-29 02:58:04` → 装后 `2026-11-29 03:31:45`**（首版）→ **`2026-11-29 03:37:02`**（只改两句旧文案后重出的一版；
-  六张截图除 06 外都取自 03:31:45 那一版，06 取自 03:37:02 那一版 —— 两版之间只差绑定面板的两句文案）。
+  **装前 `2026-11-29 02:58:04` → 装后 `2026-11-29 03:31:45`**（首版）→ **`03:37:02`**（改两句旧文案后重出）
+  → **`03:51:10`**（合完 #585 底栏收窄后的最终版）。**六张截图都取自 `03:51:10` 这一版**（即 main `f874fd44` 的代码）；
+  前两版只用来确认落点与提示文案，行为与最终版一致。
 - **真机 `3C15CJ00C8V00000`**：本轮**没有用**（上面是 release 2.86，debug 包会覆盖它）⇒ 真机未验，如实记。
 - **语言**：中文。
 - **交互方式**：WebView CDP（`adb forward tcp:9340 localabstract:webview_devtools_remote_<pid>`）
@@ -456,5 +457,12 @@
   ★ 在**独立 worktree** 里提交（`app-guest-browse`），并行的 navbar 那位的
   `TabBar.tsx` / `index.css` / `Workshop*` / `CreatePerch` 改动**一个都没进这一次提交**。
 - `npm run build` / `npm run check:all`：绿（`check-guest.mjs` 71 条；`check-i18n` en 缺译 0）。
-- PR / CI / merge：`npm run land` 自动开 PR（远端 main 受保护，走 `land/feat/guest-browse-only`），
-  CI 绿后 `gh pr merge --merge`；merge 后的 main commit 以 PR 页面为准。
+- PR：[#587](https://github.com/TianbinLiu/ideahub-app/pull/587)（head `land/feat/guest-browse-only`，base main `d86a897a`）
+- CI：`build` ✅ 1m23s / `android` ✅ 1m50s（run 46258889865）
+- merge：`f874fd44`（2026-11-29 11:48:42Z，`gh pr merge --merge`）—— 合并时与 #585（底栏收窄）冲突两处，
+  已按"App.tsx 的 /workshop 路由闸跟到新位置 + 游客这一节改成 §12"解掉。
+- 复验：合并后的代码重新出包（`lastUpdateTime 03:51:10`）在模拟器 5554 上把六张截图**重拍了一遍**，
+  行为与合并前一致（大厅锁定态 / 提示卡 / 券闸 / 视频流 / 关注闸 / 绑定窗口）。
+- 截图证据：`C:\Users\tliu7\ideahub\_agent92_evidence\`（01~06 六张 + `07-guest-video-detail-read-only.png`
+  与 `08-guest-create-blocked.png` 两张补充）。
+
