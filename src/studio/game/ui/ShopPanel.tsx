@@ -50,7 +50,7 @@ function Good({
       {price !== undefined && (
         <span className="game-num absolute bottom-0 text-[9px] font-semibold leading-none text-[#f7e3ae]">
           {price}
-          <small className="ml-0.5 text-[6px] font-normal tracking-[0.16em] text-[#d8b26a]/60">{t`金`}</small>
+          <small className="ml-0.5 text-[8px] font-normal tracking-[0.16em] text-[#d8b26a]/60">{t`金`}</small>
         </span>
       )}
     </div>
@@ -77,7 +77,7 @@ export default function ShopPanel({ view }: { view: GameView }) {
           <div className="lobby-serif text-[15px] leading-none tracking-[0.22em] text-[#f4e8d0]">
             <Trans>商店</Trans>
           </div>
-          <div className="mt-2 flex flex-col gap-[5px] text-[7px] leading-none tracking-[0.08em] text-[#a08a66]">
+          <div className="mt-2 flex flex-col gap-[5px] text-[8px] leading-none tracking-[0.08em] text-[#a08a66]">
             <span className="flex items-center gap-1">
               {t`第 ${view.hud.round} 回合`}
               <span aria-hidden className="text-[#d8b26a]/30">
@@ -91,7 +91,7 @@ export default function ShopPanel({ view }: { view: GameView }) {
           </div>
           <div className="mt-2 flex items-baseline gap-1.5">
             <b className="game-num text-[21px] font-semibold leading-none text-[#f7e3ae]">{view.hud.gold}</b>
-            <em className="text-[7px] not-italic leading-none tracking-[0.08em] text-[#a08a66]">
+            <em className="text-[8px] not-italic leading-none tracking-[0.08em] text-[#a08a66]">
               {t`金币 · 利息 +${view.hud.income.interest}`}
             </em>
           </div>
@@ -110,7 +110,7 @@ export default function ShopPanel({ view }: { view: GameView }) {
               return (
                 <Good key={`slot-${slot}`}>
                   <div
-                    className={`game-stitch flex aspect-[2/3] ${CARD_W} items-center justify-center text-[6.5px] tracking-[0.16em] text-[#d8b26a]/40`}
+                    className={`game-stitch flex aspect-[2/3] ${CARD_W} items-center justify-center text-[8px] tracking-[0.16em] text-[#d8b26a]/40`}
                   >
                     <Trans>已买走</Trans>
                   </div>
@@ -163,7 +163,7 @@ export default function ShopPanel({ view }: { view: GameView }) {
             </span>
             <em aria-hidden>✕</em>
           </button>
-          <span className="mt-1.5 text-[6.5px] leading-[1.5] tracking-[0.04em] text-[#a08a66]/75">
+          <span className="mt-1.5 text-[8px] leading-[1.5] tracking-[0.04em] text-[#a08a66]/75">
             <Trans>点栏外也能收起</Trans>
           </span>
         </div>

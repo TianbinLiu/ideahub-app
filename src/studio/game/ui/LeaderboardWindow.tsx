@@ -48,7 +48,7 @@ export default function LeaderboardWindow() {
               第 {segmentNo} / {MATCH_PHASES} 段
             </Trans>
           </span>
-          <span className="ml-auto text-[7px] tracking-[0.22em] text-[#a08a66]">
+          <span className="ml-auto text-[8px] tracking-[0.22em] text-[#a08a66]">
             <Trans>累计段分 = 已结算各期相加</Trans>
           </span>
         </div>
@@ -67,7 +67,7 @@ export default function LeaderboardWindow() {
                 <span className="min-w-0 flex-1 truncate text-[11px] font-semibold text-[#f7ecd8]">
                   {nameOf(row.playerId)}
                   {mine && (
-                    <span className="ml-1 rounded bg-[#d8b26a] px-1 text-[7px] font-bold text-ink">
+                    <span className="ml-1 rounded bg-[#d8b26a] px-1 text-[8px] font-bold text-ink">
                       <Trans>我</Trans>
                     </span>
                   )}
@@ -92,7 +92,7 @@ export default function LeaderboardWindow() {
         </div>
 
         <div className="mt-1 flex items-center gap-2 pt-1" style={{ borderTop: "1px solid rgb(216 178 106 / 0.22)" }}>
-          <span className="text-[7.5px] leading-snug text-[#a08a66]">
+          <span className="text-[8px] leading-snug text-[#a08a66]">
             <Trans>同分同名次；顺序按票、赞、座位定死（同一局永远同一张榜）。</Trans>
           </span>
           <button type="button" data-leaderboard-close className="game-primary ml-auto flex-none" onClick={() => useGame.getState().dismissLeaderboard()}>

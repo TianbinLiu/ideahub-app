@@ -1,4 +1,4 @@
-﻿// 对局三机位的**纯参数 + 纯位姿数学**（2026-11-28，相机与流程机这一轮）。
+// 对局三机位的**纯参数 + 纯位姿数学**（2026-11-28，相机与流程机这一轮）。
 //
 // 为什么把这一半单独拆出来：
 //   ① 三机位的数（过渡时长 / 距离上下限 / 环视角度上限 / 点 NPC 拉近距离）是主人要验收的**事实**，
@@ -16,9 +16,14 @@
 //      ① 桌面 AABB（`TABLE_AABB`，跟着 `GS_TABLE_SHIFT` 平移的 2.15×1.17 玩法面）；
 //      ② 5 个卡位在深度方向（世界 x）的**最远/最近沿**（场景位远沿 → 角色位近沿）；
 //      ③ HUD 顶栏下沿 / 底带上沿（CSS px，GameLayer 实测后喂进来，见 `setGameCamSafeBand`）。
-//    为什么要解而不是拍脑袋写死：本仓真机有 852×348 与 800×363 两种画布，HUD 又是**固定 CSS px**，
+//    为什么要解而不是拍脑袋写死：本仓真机有 852×348 与 788×351.43 两种画布，HUD 又是**固定 CSS px**，
 //    写死一台机位在另一种画布上不是卡位钻进顶栏就是桌面缩水。纯数学这一段在 Node 里可跑
-//    （`check-game-matchflow.mjs` 用 852×348 实算并核对卡位/桌面/占比），改 HUD 高度或桌面尺寸只改输入。
+//    （`check-game-matchflow.mjs` 拿模拟器 + 真机两套有效带实算并核对卡位/桌面/占比），
+//    改 HUD 高度或桌面尺寸只改输入。
+// ★★ 2026-11-28 第 3 版（`feat/game-overhead-device-fit`）：真机 `3C15CJ00C8V00000`（800×363 dp、
+//    画布 788×351.43、40 px 状态栏）量到有效带只有 144.43 px（模拟器 181），玩法面只有 80.5%。
+//    相机这一半把"贴两头解"换成"卡位排在带里居中 + 画布装不下时在带里居中"（见 tableTopPose 的 ★★），
+//    同时 HUD 顶栏 / 底带各让 6 px、卡位排再收 1 cm —— 真机 92.34%（有效带 157.43 px）、5 卡位 inSafe。数在文档 §9.7。
 import { GS_LOOK } from "./gsLook.ts";
 import { GS_CARD, GS_DECK_POS, GS_PAD, GS_SLOTS, GS_TABLE, GS_TABLE_SHIFT } from "./layout.ts";
 
@@ -45,6 +50,13 @@ export const GAME_CAM = {
   freeLookPitchPerPx: GS_LOOK.pitchPerPx,
   /** 捏合 / 滚轮的距离灵敏度（m/px）：手指横向挪 200 px = 0.8 m（0.8 ↔ 1.6 的整段）。 */
   zoomPerPx: 0.004,
+  /**
+   * 商店里一指起手，多少 px 之内算**点击**（点 NPC 拉近到 0.8 m），超过才算**自由环视**。
+   * ★ 2026-11-28 真机 P4：起手落在 NPC 脸上时旧写法直接不接手势 ⇒ 横拖 180 px 没有环视，
+   *   松手却被 R3F 补发的那一发 click 判成"点 NPC"。8 px = 手指点按的抖动上限
+   *   （与 GameLayer「点栏外收起」、TableCatcher 的 click 护栏同一个数）。
+   */
+  lookDragClickPx: 8,
   /** 距离跟随的平滑时间常数（1/s）：点 NPC 不是瞬移到脸上，约 0.2 s 贴过去。 */
   distanceEasePerSec: 12,
 } as const;
@@ -162,9 +174,15 @@ export const TABLE_TOP_CAM = {
   fov: 50,
   /** 俯角：相机 → 桌心（度）。80° = 主人给的 80±5 的中心。 */
   depressionDeg: 80,
-  /** HUD 顶栏下沿（从画布上沿量的 CSS px）兜底 */
+  /**
+   * HUD 顶栏下沿（从画布上沿量的 CSS px）兜底。
+   * ★ 兜底值 = 模拟器 852×348 的读数（106 / 61）。真机 788×351.43 是 141 / 53
+   *   （40 px 状态栏把顶栏整体推低 35 px，底带压薄后 53）—— 真机绝不能读这两个数：
+   *   GameLayer 在 table/shop 每次换阶段都重量，量到就覆盖；量不到（HUD 还没挂）时
+   *   相机先用兜底值，等 ResizeObserver 把顶栏/底带挂上后再重解（poseCache 按 band 失效）。
+   */
   safeTop: 106,
-  /** HUD 底带上沿到底画布下沿的距离（CSS px）兜底 */
+  /** HUD 底带上沿到底画布下沿的距离（CSS px）兜底（同上，真机 53） */
   safeBottom: 61,
   /** 卡位与 HUD 带之间至少留的像素（卡位不许被顶栏/底带压住） */
   margin: 1,
@@ -269,16 +287,34 @@ export function projectToCanvas(
 }
 
 /**
- * 俯视机位的**位姿求解**：给定画布宽高比与 HUD 有效带，解出"卡位刚好占满有效带、
- * 桌面四角都在画面内"的那一台相机。
+ * 俯视机位的**位姿求解**：给定画布宽高比与 HUD 有效带，解出"5 个卡位刚好占满有效带、
+ * 玩法面四角都在画面内"的那一台相机。
  *
  * 未知量只有两个：相机高 `h` 与视线目标高 `ly`（位姿 = 相机在 (h/tanθ, h, 桌心 z)、看向
- * (0, ly, 桌心 z)，俯角对桌心恒为 θ）。
- *   ① 给定 h，二分 `ly` 让**角色位近沿**（世界 x = `roleNear`）落在有效带下沿；
- *   ② 再二分 h，让**场景位远沿**（世界 x = `sceneFar`）落在有效带上沿。
- * 两个都单调（ly 变大 = 内容整体下移；h 变大 = 内容整体缩小、两端往中间收），二分 48 次绰绰有余。
- * ★ `ly` 会比桌面高 0.3 m 左右（852×348 上 0.29 m）—— 这是**构图**：HUD 上面那条比下面这条挡得多，
- *   整张桌子必须整体往下压一点才不钻进顶栏。俯角仍然是对桌心量的 80°。
+ * (0, ly, 桌心 z)，俯角对桌心恒 80°）。
+ *
+ * ★★ 2026-11-28 第 3 版（`feat/game-overhead-device-fit`，真机 80.5% → 92.4%）：
+ *   第 2 版有两处只在模拟器上才对的假设，40 px 状态栏的真机上（有效带只有 144.43 px）踩到：
+ *   ① **贴两头解**：把角色位近沿钉在带下沿、场景位远沿钉在上沿。带一窄就只能把相机拉远，
+ *      玩法面只剩 80.5%；更糟的是旧代码的"拉远"是 1.06 倍一步的粗搜，一旦触发，
+ *      还会把整桌在**画布**里重新居中 —— 卡位当场离开有效带（真机读数：场景位 y=107 px，
+ *      带上沿 141 px）。**"拉远之后卡位比带矮"时该在带里居中，不是在画布里居中**。
+ *   ② 拉远量粗搜最后停在"多拉 6%"那一档，白丢一截占比。
+ *   ⇒ 现在把约束写成两条各自单调的线，各自二分到底、取更严的一条：
+ *      · `hBand`：卡位排的深度跨度刚好等于有效带高（再近就压 HUD）；
+ *      · `hCanvas`：玩法面四角都在画布内（再近桌沿出画）。
+ *      `h = max(hBand, hCanvas)`；`ly` 不"贴下沿"，而是把**卡位排在有效带里居中**
+ *      （hBand 那档与旧的贴两头等价；hCanvas 那档卡位比带矮，居中自然不会跑出带）。
+ *   真机（画布 788×351.43、有效带 141/53 ⇒ 157.43 px、卡位排 ±0.23 m）实测：玩法面 **92.34%**
+ *   有效带（画布 41.4%）、5 卡位全部 inSafe、玩法面四角在画布内（y 99.1~347.4）；
+ *   模拟器 852×348 那组读数逐字节不变（94.2% / pos (0.270, 1.529, 0) / look (0, 0.282, 0)）。
+ *
+ * ★ 设备无关：有效带由 GameLayer 用 DOM 实测（顶栏下沿 / 底带上沿，相对画布 CSS px）后
+ *   `setGameCamSafeBand` 喂进来；状态栏 / 刘海只体现在"顶栏下沿更靠下"这一件事上，
+ *   相机这边一个机型常量都不读。量不到时用 TABLE_TOP_CAM.safeTop/safeBottom 兜底。
+ * ★ 有效带越窄，玩法面占比的几何上限越低（投影面积 ∝ 带高²，分母 ∝ 带高）；
+ *   所以"≥90%"不是相机这一侧单独能保的，构建期 `check-game-matchflow` 拿真机有效带实算断言，
+ *   HUD 再长高 / 底带再变厚会当场红。
  */
 export function tableTopPose(
   aspect: number,
@@ -297,6 +333,7 @@ export function tableTopPose(
   // 有效带（画布 CSS px）：顶栏下沿 / 底带上沿，各留 margin
   const topTarget = Math.min(Math.max(bandTop, 0), H * 0.5) + TABLE_TOP_CAM.margin;
   const botTarget = Math.min(Math.max(H - bandBottom, H * 0.5), H) - TABLE_TOP_CAM.margin;
+  const bandMid = (topTarget + botTarget) / 2;
   // 卡位在深度方向的两个极端沿（牌在桌上转 90°：世界 x 方向占的是卡高 GS_CARD.h）
   const roleNear = GS_SLOTS.roleAlong + (GS_CARD.h / 2) * GS_SLOTS.roleScale;
   const sceneFar = GS_SLOTS.sceneX - (GS_CARD.h / 2) * GS_SLOTS.sceneScale;
@@ -306,81 +343,76 @@ export function tableTopPose(
     const p = projectToCanvas({ pos, look: [0, ly, zc] }, W, H, [x, 0, zc]);
     return p ? p[1] : Number.POSITIVE_INFINITY;
   };
-  /** 给定 h，解 ly 让 roleNear 落在有效带下沿 */
+  /**
+   * 给定 h，解 ly 把**两排卡位的中线**压在有效带中线上。
+   * · 卡位跨度 == 带高时，等价于旧的"近沿贴下沿 / 远沿贴上沿"；
+   * · 拉远之后（h = hCanvas > hBand）跨度 < 带高，卡位在带里居中 —— 这是修 ① 的那一下。
+   * 单调：ly 越大内容整体越往下（screenY 越大），二分 60 次。
+   */
   const fitLy = (h: number): number => {
-    let lo = -4;
-    let hi = 4;
-    for (let i = 0; i < 48; i++) {
+    let lo = -8;
+    let hi = 8;
+    for (let i = 0; i < 60; i++) {
       const mid = (lo + hi) / 2;
-      if (screenY(roleNear, h, mid) > botTarget) hi = mid;
+      if ((screenY(roleNear, h, mid) + screenY(sceneFar, h, mid)) / 2 > bandMid) hi = mid;
       else lo = mid;
     }
     return (lo + hi) / 2;
   };
-  /** 给定 h，看场景位远沿落在哪（h 越大内容整体越小、远沿越往下 ⇒ 单调递增） */
-  let lo = 0.35;
-  let hi = 6;
-  for (let i = 0; i < 48; i++) {
+  /** 给定 h 时两排卡位在画布上占多高（h 越大越小 ⇒ 单调） */
+  const slotSpan = (h: number): number => {
+    const ly = fitLy(h);
+    return screenY(roleNear, h, ly) - screenY(sceneFar, h, ly);
+  };
+  /** hBand：卡位跨度刚好等于有效带高（再近就压 HUD）。带太窄时跨度封顶在带高。 */
+  let lo = 0.2;
+  let hi = 80;
+  for (let i = 0; i < 60; i++) {
     const mid = (lo + hi) / 2;
-    if (screenY(sceneFar, mid, fitLy(mid)) > topTarget) hi = mid;
-    else lo = mid;
+    if (slotSpan(mid) > botTarget - topTarget) lo = mid;
+    else hi = mid;
   }
   const hBand = (lo + hi) / 2;
-  let h = hBand;
-  let ly = fitLy(h);
   /**
-   * 横向：整张桌子（长轴 2.15）也要在画面里。卡位带只约束"深"，不约束"长" ——
-   * 宽画幅（电话横屏 aspect ≈ 2.4）上深度先到极限，宽度还剩很多，永远走不到这一段；
-   * 方窗 / 竖屏（浏览器 dev、ROM 拒绝转屏）上按深度解出来的距离会让桌子两端出画，
-   * 这时把相机往后拉，直到四角都进画。
+   * hCanvas：玩法面四角都在画布内（横竖各留 edgePad）。
+   * 横屏电话上深/宽都够，永远在 hBand 那一档；方窗 / 竖屏（浏览器 dev、ROM 拒绝转屏）
+   * 与"真机带窄到必须贴近桌面"时才由它说话 —— 相机往后拉，直到四角进画。
    */
-  const tableCornersWorld = (): GameCamPos[] => [
+  const tableCornersWorld: GameCamPos[] = [
     [TABLE_AABB.x0, 0, TABLE_AABB.z0],
     [TABLE_AABB.x1, 0, TABLE_AABB.z0],
     [TABLE_AABB.x0, 0, TABLE_AABB.z1],
     [TABLE_AABB.x1, 0, TABLE_AABB.z1],
   ];
-  /** 四角都在画布内（含 edgePad） */
-  const cornersInside = (): boolean => {
+  const cornersInside = (h: number): boolean => {
+    const ly = fitLy(h);
     const pos: GameCamPos = [h / tanDep, h, zc];
-    return tableCornersWorld().every((p) => {
+    // 1e-6 容差：二分出来的 h 是"刚好贴住 edgePad"的那一档，两次投影的浮点误差
+    // 会让同一台相机在验收读数里差出 1e-9 px、被判成出画（方窗实测踩到过）。
+    return tableCornersWorld.every((p) => {
       const q = projectToCanvas({ pos, look: [0, ly, zc] }, W, H, p);
       return (
         !!q &&
-        q[0] >= TABLE_TOP_CAM.edgePad &&
-        q[0] <= W - TABLE_TOP_CAM.edgePad &&
-        q[1] >= TABLE_TOP_CAM.edgePad &&
-        q[1] <= H - TABLE_TOP_CAM.edgePad
+        q[0] >= TABLE_TOP_CAM.edgePad - 1e-6 &&
+        q[0] <= W - TABLE_TOP_CAM.edgePad + 1e-6 &&
+        q[1] >= TABLE_TOP_CAM.edgePad - 1e-6 &&
+        q[1] <= H - TABLE_TOP_CAM.edgePad + 1e-6
       );
     });
   };
-  for (let i = 0; i < 40 && !cornersInside(); i++) {
-    h *= 1.06;
-    ly = fitLy(h);
-  }
-  /**
-   * 只有"宽度受限"（h 被拉过 hBand）时才把整张桌子在画布里上下居中：
-   * 竖直受限那一刻卡位必须贴满有效带（桌上东西最大），而拉远之后卡位比带矮，
-   * 再把内容钉在带的下沿就会整桌偏下 —— 居中之后上下各留一圈，观感才是"俯视整桌"。
-   */
-  if (h > hBand * 1.001) {
-    const pos: GameCamPos = [h / tanDep, h, zc];
-    const centerY = (v: number): number => {
-      const ys = tableCornersWorld()
-        .map((p) => projectToCanvas({ pos, look: [0, v, zc] }, W, H, p))
-        .filter((q): q is [number, number] => !!q)
-        .map((q) => q[1]);
-      return ys.length ? (Math.min(...ys) + Math.max(...ys)) / 2 : 0;
-    };
-    let lo2 = -8;
-    let hi2 = 8;
-    for (let i = 0; i < 48; i++) {
-      const mid = (lo2 + hi2) / 2;
-      if (centerY(mid) > H / 2) hi2 = mid;
-      else lo2 = mid;
+  let hCanvas = 0.2;
+  if (!cornersInside(hCanvas)) {
+    let a = 0.2;
+    let b = 80;
+    for (let i = 0; i < 60; i++) {
+      const mid = (a + b) / 2;
+      if (cornersInside(mid)) b = mid;
+      else a = mid;
     }
-    ly = (lo2 + hi2) / 2;
+    hCanvas = (a + b) / 2;
   }
+  const h = Math.max(hBand, hCanvas);
+  const ly = fitLy(h);
   const pos: GameCamPos = [h / tanDep, h, zc];
   const look: GameCamPos = [0, ly, zc];
   return {
@@ -531,10 +563,10 @@ export function tableTopProbe(
       widthPct: (rect.w / W) * 100,
       heightPct: (rect.h / H) * 100,
       insideCanvas:
-        rect.x >= TABLE_TOP_CAM.edgePad &&
-        rect.x + rect.w <= W - TABLE_TOP_CAM.edgePad &&
-        rect.y >= 0 &&
-        rect.y + rect.h <= H,
+        rect.x >= TABLE_TOP_CAM.edgePad - 1e-3 &&
+        rect.x + rect.w <= W - TABLE_TOP_CAM.edgePad + 1e-3 &&
+        rect.y >= -1e-3 &&
+        rect.y + rect.h <= H + 1e-3,
     },
     slots,
     props: { deck, pad, deckInside: insideRect(deck), padInside: insideRect(pad) },

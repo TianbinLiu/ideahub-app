@@ -129,16 +129,21 @@ export default function GameLayer() {
   useEffect(() => () => resetGameCam(), []);
 
   /**
-   * HUD 有效带实测（2026-11-28，`feat/game-overhead-table`）：俯视机位要把"桌面 + 5 个卡位"
-   * 摆进顶栏下沿与底带上沿之间，那两条线是 **DOM 的位置**（不同机型安全区不同），相机侧不许
-   * 自己猜一个数。这里量一次（每次换阶段 / 尺寸变化都重量）交给 `setGameCamSafeBand`。
+   * HUD 有效带实测（2026-11-28，`feat/game-overhead-table`；`feat/game-overhead-device-fit` 加固）：
+   * 俯视机位要把"桌面 + 5 个卡位"摆进顶栏下沿与底带上沿之间，那两条线是 **DOM 的位置**
+   * （不同机型安全区不同：真机 40 px 状态栏把顶栏整体推下 41 px），相机侧不许自己猜一个数。
+   * 这里把「可视区 − 上 HUD − 下底带」量成两条内缩量（相对**画布**，不是视口——
+   * 画布在窗口里还有 p-1.5 的边距）交给 `setGameCamSafeBand`，相机再按它解 80° 俯视位姿。
+   *
    * ★ 商店阶段 HUD 与底带整条不挂（那一格是 NPC 正前，不用这条带）→ 退回兜底值；
    *   离开商店回到桌面时阶段又变，这个 effect 会再跑一遍，量到的就是真实位置。
-   * ★ 量的是**相对画布**的像素（画布在窗口里有 p-1.5 的边距，别拿 innerHeight 算）。
    * ★★ 第一次模拟器验收踩到的坑（852×348 实测）：底带入场有一个向上的位移动画，**第一帧量到的
    *   带比落定位置高 45 px**（bottom 61 → 106），相机于是白拉远一档、桌面只占有效带的 63%。
-   *   所以这里不是"量一次就完"：2.5 秒内每 120 ms 重量一遍，**顶栏取最大、底带取最小**
+   *   所以这里不是"量一次就完"：1.8 秒内每 120 ms 重量一遍，**顶栏取最大、底带取最小**
    *   （入场之后这两条只会往回收），落定值才是真值。
+   * ★ 设备无关的那几路都接上：画布 / HUD / 底带的 ResizeObserver（手牌增减、字体换行、转屏）、
+   *   window resize、visualViewport resize（状态栏收起 / 弹出、地址栏）、orientationchange。
+   *   量不到的阶段（HUD 没挂）用 TABLE_TOP_CAM 的兜底值，挂上后任何一路触发都会覆盖。
    */
   useEffect(() => {
     let bestTop = 0;
@@ -146,7 +151,8 @@ export default function GameLayer() {
     /** 入场窗口（0~1.8 s）内取"顶栏最低 / 底带最低"，之后按**当前真实值**跟（手牌增减会改底带高度） */
     let settling = true;
     const measure = () => {
-      const cv = document.querySelector("canvas");
+      // 舞台里那块画布：从这一层的父节点找，别拿 document 里第一块（工作流画布也在页面上）
+      const cv = rootRef.current?.parentElement?.querySelector("canvas") ?? document.querySelector("canvas");
       if (!cv) return;
       const cr = cv.getBoundingClientRect();
       const hud = document.querySelector("[data-game-hud]");
@@ -179,13 +185,18 @@ export default function GameLayer() {
       const el = document.querySelector(sel);
       if (el) ro?.observe(el);
     }
+    const vv = typeof window !== "undefined" ? window.visualViewport : null;
     window.addEventListener("resize", measure);
+    window.addEventListener("orientationchange", measure);
+    vv?.addEventListener("resize", measure);
     return () => {
       cancelAnimationFrame(raf);
       clearInterval(timer);
       clearTimeout(stop);
       ro?.disconnect();
       window.removeEventListener("resize", measure);
+      window.removeEventListener("orientationchange", measure);
+      vv?.removeEventListener("resize", measure);
     };
   }, [stage]);
   /**

@@ -1195,14 +1195,18 @@ body[data-immersive="1"] [data-tabbar] {
        DOM，针脚画在 canvas 纹理里（cardTexture.stitchSlotTexture）；DOM 那一侧
        （右侧道具栏）用下面的 .game-stitch / .game-stitch-x，两处视觉参数对着写。
    ★ 尺寸口径：852×348 画布（模拟器 emulator-5554：864×360 视口 / dpr 2.625 实测），
-     真机 800×363（dpr 3.5）同一条 clamp 公式；安全区一律读 --safe-float-top。
+     真机 788×351 画布（800×363 dp 视口 − p-1.5 / dpr 3.5）。安全区一律读 --safe-float-top。
+   ★★ 2026-11-28（`feat/game-overhead-device-fit`）：**字号下限 8px** —— 真机 WebView 把
+     设计稿的 6.5 / 7 px 字形抬到 8 px 渲染（读数与设计值对不上、压 1px 铜线更糊），
+     对局内的小标签一律按 8px 写；构建期 check-game-matchflow 扫 `text-[<8px]` 挡回退。
    ═══════════════════════════════════════════════════════════════════════════ */
 :root {
   /* 顶栏那一排圆键（44×44）占掉安全区下沿约 44px：HUD 让到它下面一行（+52 = 44 键 + 8 间隙）。
      ★ 模拟器实测（864×360，env 顶=0）：圆键 22~66，HUD 62~108 —— +48 时金币那一格与 ⚙ 底部压 4px，
        补到 +52 之后 66~112，留 4px。
      ★ 真机读数（800×363，env 顶=41）：--safe-float-top = 49，顶栏圆键 57~101 → HUD 落在
-       107~153（比模拟器整体低 41px，因为安全区更大）。 */
+       107~**147**（HUD 身高 40 由圆表定，比上一版 46 矮 6 px；整体低 41 px 因为安全区更大）。
+     ★ 相机只认 GameLayer 量出的「HUD 下沿 → 底带上沿」，这些绝对位置不写进相机。 */
   --game-hud-top: calc(var(--safe-float-top) + 52px);
   /* HUD 的起点 = 左上角玩家面板的右沿（面板 clamp(7.5rem,17.5vw,12rem) + 左 6 + 间隙 8）。
      面板展开时也在这一列里，所以这不是"可选的留白"：HUD 让位，否则展开就压在圆表上。 */
@@ -1226,11 +1230,15 @@ body[data-immersive="1"] [data-tabbar] {
 
 /* 黄铜圆表（B）：conic 弧 + 12 道刻线 + 压印牌面。
    --p 是弧的占比（0~100%），由组件按 hp/START_HP 写进 style。
-   ★ 弧用 conic-gradient + 径向 mask 画（比 SVG 少一层 DOM，截图里也没有矢量抗锯齿差）。 */
+   ★ 弧用 conic-gradient + 径向 mask 画（比 SVG 少一层 DOM，截图里也没有矢量抗锯齿差）。
+   ★★ 2026-11-28（`feat/game-overhead-device-fit`）：46 → **40 px** —— 顶栏身高就是它，
+      HUD 下端整体上移 6 px，把真机有效带从 144.43 抬到 150.43（另一半靠底带 padding 3，实测落到 **157.43 px**）。
+      盘面 inset 7 → 6（内径仍 26 px：15 px 数字 + 8 px 标签 + 1 px 间隙，够放）。
+      盘上的「生命」原来 5.5 px，真机把它抬到 8 px 渲（P2），设计值直接写 8。 */
 .game-dial {
   position: relative;
-  width: 46px;
-  height: 46px;
+  width: 40px;
+  height: 40px;
   flex: none;
 }
 .game-dial-ring {
@@ -1252,7 +1260,7 @@ body[data-immersive="1"] [data-tabbar] {
 }
 .game-dial-face {
   position: absolute;
-  inset: 7px;
+  inset: 6px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1272,9 +1280,10 @@ body[data-immersive="1"] [data-tabbar] {
 }
 .game-dial-face em {
   font-style: normal;
-  font-size: 5.5px;
+  /* ★ 8px = 下限（真机 WebView 把 <8px 抬到 8px 渲；见 §9.7 与 ui/GameHud 文件头） */
+  font-size: 8px;
   line-height: 1;
-  letter-spacing: 0.22em;
+  letter-spacing: 0.18em;
   color: #a08a66;
 }
 
@@ -1414,10 +1423,12 @@ body[data-immersive="1"] [data-tabbar] {
   border-bottom-color: rgb(216 178 106 / 0.44);
 }
 
-/* 底带（A）：手牌在左、主操作在右；上沿一条从中间淡出的铜线，不铺底板。 */
+/* 底带（A）：手牌在左、主操作在右；上沿一条从中间淡出的铜线，不铺底板。
+   ★★ 2026-11-28（`feat/game-overhead-device-fit`）：padding-top **9 → 3 px** ——
+      底带上沿下移 6 px，真机有效带从 150.43 再抬到 156.43。手牌 / 主键的尺寸一点不动。 */
 .game-band {
   position: relative;
-  padding-top: 9px;
+  padding-top: 3px;
 }
 .game-band::before {
   content: "";

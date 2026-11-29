@@ -554,13 +554,18 @@ export const GS_ROWS = {
  *    （= 一排 4 张的中心距，与 `GS_ROWS.zs` 逐位相同：−0.36/−0.12/+0.12/+0.36）。
  *    场景位在 z=+0.72 —— 比角色排长 0.36（那一头留给"卡组堆"在对面、不撞）。
  *  ★ 第 4 版（2026-11-28 `feat/game-overhead-table`）：roleAlong/sceneX **0.26 → 0.24**
- *    —— 俯视机位要玩法面 ≥9 成，卡位排的深度跨度是唯一可调量（见 GS_ROWS 那段 ★★）。 */
+ *    —— 俯视机位要玩法面 ≥9 成，卡位排的深度跨度是唯一可调量（见 GS_ROWS 那段 ★★）。
+ *  ★ 第 5 版（2026-11-28 `feat/game-overhead-device-fit`）：**0.24 → 0.23**（两侧各 1 cm）。
+ *    真机 40 px 状态栏下有效带只有 144.43 px，光靠"相机按实测带解 + HUD 顶栏/底带各压薄
+ *    6 px"只能到 87.4%~90% 边缘；卡位排深度跨度再从 0.75 m 收到 **0.73 m**，相机可以再近
+ *    一档，真机玩法面 **92.35%**、5 个卡位仍全部 inSafe（构建期 check-game-matchflow 实算）。
+ *    1 cm 在 788 px 画幅上 ≈ 5 px，两排到中线仍有 0.09 / 0.11 m 净空，看不到位移。 */
 export const GS_SLOTS: SlotLayout = {
   axis: "z",
-  roleAlong: 0.24,
+  roleAlong: 0.23,
   roleDx: 0.24,
   roleScale: 1,
-  sceneX: -0.24,
+  sceneX: -0.23,
   // 场景位与角色排一起跟着桌子平移（§18.2 的 GS_TABLE_SHIFT）
   sceneZ: 0.72 + GS_TABLE_SHIFT.z,
   sceneScale: 0.8,

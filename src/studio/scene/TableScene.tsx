@@ -75,6 +75,7 @@ import {
   freeLookEnabled,
   gameCamActive,
   gameCamLookDrag,
+  gameCamLookGestureBegin,
   gameCamMode,
   gameCamTransitioning,
   gameCamZoomBy,
@@ -1909,8 +1910,11 @@ function TableCatcher() {
         if (hitInteractive(e)) return;
         gsLookDown();
       }
-      // 商店这一档：按在 NPC / 卡上不偷手势（NPC 的点击是"拉近"，见 TripoNpc 的 onClick）
-      if (m === "gameLook" && hitInteractive(e)) return;
+      // 商店这一档：**起手落在 NPC / 卡上也照样记下这一指** —— 8 px 内算点击（NPC 拉近），
+      // 超过 8 px 才算环视（阈值在 gameCamLookDrag 里判，松手时 NPC 的 onClick 读同一个标志）。
+      // ★★ 2026-11-28 真机 P4：旧写法 `if (m === "gameLook" && hitInteractive(e)) return;`
+      //   让"从 NPC 脸上起手横拖 180 px"完全没有环视，松手还被补发的 click 判成点 NPC（拉近到 0.8 m）。
+      if (m === "gameLook") gameCamLookGestureBegin(hitInteractive(e));
       g.current.pointers.set(e.pointerId, [e.clientX, e.clientY]);
       g.current.lastPinch = null;
       g.current.moved = 0;
