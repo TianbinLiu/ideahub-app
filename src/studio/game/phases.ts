@@ -16,15 +16,18 @@ import {
   applyEventChoice,
   beginRound,
   buyShopCard,
+  closeEventRound,
   createGame,
-  drawEventAfterRound,
+  drawRoundEvent,
   enterCreation,
   enterScreening,
   enterVoting,
   entryOfPlayer,
   equipItem,
   eventOptionsFor,
+  eventPicksComplete,
   likeEntry,
+  ONLINE_EVENT_AFTER_ROUNDS,
   pickStyleCard,
   placeOnTable,
   settleRoundFromVotes,
@@ -79,13 +82,22 @@ export function aiPickStyles(state: GameState, aiIds: readonly string[], rng: Rn
 // ────────────────────────────── 商店（§2.3） ──────────────────────────────
 
 /**
- * 开一回合：rules.beginRound（发收入 + 刷 5 张）→ 每个 AI 按 bots 的启发式买卡。
+ * 开一回合：rules.beginRound（发收入 + 刷 5 张 / 事件回合抽事件）→ AI 那一步。
  * ★ 第一回合（phase ready）也走这里：AI 的钱与人一样是 4 金起手（§2.1 / 规则层的 START_GOLD）。
  * ★ AI 买卡在**进商店的那一刻**就买完：真人是这一回合里随时买，单机版不等（等的话真人得盯着空桌子）。
+ * ★★ 2026-11-28（事件回合）：第 1、2 回合是纯事件回合（rules.EVENT_ROUNDS）—— 这两格不进商店，
+ *   AI 在开回合这一拍把三选一选掉（真人那一屏由事件屏摆出来）。事件回合不出片、不计段分。
+ * ★ `skipEventRounds` 只给联机：联机的回合号是服务端回合号，服务端没有事件回合（见 rules.beginRound 的 ★）。
  */
-export function openRound(state: GameState, aiIds: readonly string[], rng: Rng): PhaseResult {
-  const began = beginRound(state, rng);
+export function openRound(
+  state: GameState,
+  aiIds: readonly string[],
+  rng: Rng,
+  opts?: { skipEventRounds?: boolean },
+): PhaseResult {
+  const began = beginRound(state, rng, opts);
   if (!began.ok) return began;
+  if (began.state.phase === "event") return aiEventChoices(began.state, aiIds, rng);
   return aiShop(began.state, aiIds);
 }
 
@@ -257,7 +269,8 @@ export function beginOnlineRound(state: GameState, serverRound: number, rng: Rng
   for (let guard = 0; next.round < serverRound && guard < 32; guard += 1) {
     const atEnd: GameState = next.phase === "round-end" ? next : { ...next, phase: "round-end" };
     // allowPastLimit：服务端没有 8 回合上限（见 rules.beginRound 的 ★）
-    const began = beginRound(atEnd, rng, { allowPastLimit: true });
+    // skipEventRounds：联机的回合号是服务端回合号，服务端没有事件回合（见 rules.beginRound 的 ★）
+    const began = beginRound(atEnd, rng, { allowPastLimit: true, skipEventRounds: true });
     if (!began.ok) return began;
     next = began.state;
   }
@@ -282,7 +295,7 @@ export function resumeOnlineRound(state: GameState, serverRound: number, rng: Rn
   if (!Number.isFinite(serverRound) || serverRound < 1) return { ok: false, reason: "wrong-phase" };
   if (serverRound <= state.round) return { ok: true, state };
   const atEnd: GameState = { ...state, round: serverRound - 1, phase: "round-end" };
-  const began = beginRound(atEnd, rng, { allowPastLimit: true });
+  const began = beginRound(atEnd, rng, { allowPastLimit: true, skipEventRounds: true });
   if (!began.ok) return began;
   return { ok: true, state: began.state };
 }
@@ -295,11 +308,14 @@ export function resumeOnlineRound(state: GameState, serverRound: number, rng: Rn
  *   走到这里只有三种情况：老服务端没有事件端点、能力位为假、或者那一发不可用（超时 / 5xx / 形状不认识 /
  *   `GAME_EVENTS_OFF`）—— 这时事件**只改本机的金币 / 档位**，不改服务端记的 hp，界面也明写
  *   「事件只在本机生效（不会影响别人）」（`store.onlineLocalEvents`）。
+ * ★ 回合表读 `rules.ONLINE_EVENT_AFTER_ROUNDS`（服务端事件契约 [2,4,6]），**不是**单机的 EVENT_ROUNDS：
+ *   联机的回合号是服务端回合号，拿单机那张 [1,2] 去判会在两个出片回合里多塞事件。
  * ★ 被淘汰的人不再弹事件（他已经不在这一局里了，选什么都影响不到后面）。
  */
 export function onlineEventPhase(state: GameState, aiIds: readonly string[], rng: Rng): PhaseResult {
   if (state.phase !== "round-end") return { ok: true, state };
-  const drawn = drawEventAfterRound(state, rng);
+  if (!ONLINE_EVENT_AFTER_ROUNDS.includes(state.round)) return { ok: true, state };
+  const drawn = drawRoundEvent(state, rng);
   if (drawn.phase !== "event") return { ok: true, state: drawn };
   return aiEventChoices(drawn, aiIds, rng);
 }
@@ -417,6 +433,13 @@ export function playOutAiOnly(
       const chosen = aiEventChoices(next, aiIds, rng);
       if (!chosen.ok) return chosen;
       next = chosen.state;
+      // 真人已经出局（这一节只在出局后跑）：存活的全是 AI，选完就把事件回合收掉。
+      // ★ 真人还在打的时候不走这里 —— 事件屏要等真人自己按「回桌面」（rules.closeEventRound）。
+      if (eventPicksComplete(next)) {
+        const closed = closeEventRound(next);
+        if (!closed.ok) return closed;
+        next = closed.state;
+      }
       continue;
     }
     if (next.phase === "round-end") {

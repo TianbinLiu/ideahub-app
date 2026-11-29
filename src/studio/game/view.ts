@@ -21,6 +21,7 @@ import {
   entryById,
   entryOfPlayer,
   eventOptionsFor,
+  eventPicksComplete,
   gameEventById,
   incomeFor,
   itemLimitOf,
@@ -376,6 +377,13 @@ export interface EventView {
   gold: number;
   /** 我这一期已经选过的选项 id（"skip" = 跳过） */
   picked: string | null;
+  /**
+   * 全员（还活着的）都表过态了吗（2026-11-28 事件回合）。
+   * ★ 单机：AI 在开回合那一拍已选好，我这一下选完就为真 → 事件屏摆出「回桌面」。
+   * ★ 联机：这一格只反映**本机**这台机器（本机 AI 座位不算联机的"全员"）——联机的收屏判据是
+   *   服务端的 allChosen（见 ui/OnlineEventPanel / store.markOnlineEventChosen），不用这一格。
+   */
+  allPicked: boolean;
 }
 
 export function eventViewOf(state: GameState, playerId: string): EventView | null {
@@ -391,5 +399,6 @@ export function eventViewOf(state: GameState, playerId: string): EventView | nul
     options: options.ok ? options.options : [],
     gold: player.gold,
     picked: state.eventPicks[playerId] ?? null,
+    allPicked: eventPicksComplete(state),
   };
 }

@@ -274,7 +274,7 @@ export function phaseName(phase: GamePhase): string {
     case "voting":
       return t`投票`;
     case "event":
-      return t`事件`;
+      return t`事件回合`;
     case "round-end":
       return t`回合结算`;
     case "over":

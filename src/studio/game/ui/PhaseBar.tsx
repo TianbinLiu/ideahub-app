@@ -15,6 +15,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useGame } from "../store";
 import { useRounds } from "../roundsStore";
 import { phaseKeyOf } from "../onlineHost";
+import { EVENT_ROUNDS, eventNoOf, isEventRound } from "../rules";
 import { roundViewOf } from "../view";
 import type { GameView } from "../view";
 import { quitGameToLobby } from "./quitGame";
@@ -161,6 +162,19 @@ export default function PhaseBar({
         hint = onlineLocalEvents
           ? t`这一期的事件：三选一，拿不准可以跳过（事件只在本机生效）`
           : t`这一期的事件由服务端出题：同一房间同一回合，所有人是同一道题`;
+        // ★ 2026-11-28（事件回合 · 联机）：我先选完、别人还没提交时屏留着等人（store.markOnlineEventChosen）。
+        //   服务端刻意不拿 allChosen 拦 next —— 房主给一颗「下一回合」，等不到人也不会把整桌卡死；
+        //   非房主只等（下面那句 waitingForHost），不摆一颗点不动的灰键。
+        if (key === "next" || session.isHost) {
+          action = {
+            label: t`➡ 下一回合`,
+            onClick: () => void useRounds.getState().next(),
+            tone: "primary",
+            disabled: roundsBusy,
+          };
+        } else {
+          waitingForHost = t`等其他人选完 / 等房主开下一回合`;
+        }
         break;
       case "shop":
         hint = t`买卡、换卡、把卡拖到桌面卡位、把道具从右侧栏拖到角色上，然后开始创作`;
@@ -199,10 +213,13 @@ export default function PhaseBar({
         }
         break;
       case "event":
-        hint = t`这一期的事件：三选一，拿不准可以跳过`;
+        // 事件回合（第 1、2 回合）独占一整回合：不出片、不计段分、不弹排行榜。
+        hint = t`事件回合 ${eventNoOf(state.round)} / ${EVENT_ROUNDS.length}：三选一，全员选完回桌面（本回合不出片、不计段分）`;
         break;
       case "round-end":
-        hint = t`第 ${state.round} 回合结束`;
+        hint = isEventRound(state.round)
+          ? t`第 ${state.round} 回合（事件回合）结束——回桌面，进下一回合`
+          : t`第 ${state.round} 回合结束`;
         action = { label: t`➡ 下一回合`, onClick: () => useGame.getState().nextRound(), tone: "primary" };
         break;
       case "over":
@@ -237,27 +254,31 @@ export default function PhaseBar({
       )}
       {extra}
       {/* 商店键：只显示利息图案 + 数字（施工单点名），"商店"只在 title / aria-label 里。
-          44×44 起（与主键同一档命中区），开着的商店描边变亮 —— 键面就是状态。 */}
-      <button
-        type="button"
-        data-game-shopkey
-        onClick={() => useGame.getState().toggleShop()}
-        aria-label={t`商店`}
-        title={t`商店 · 本回合利息 +${view.hud.income.interest}`}
-        className={`pointer-events-auto game-chip h-11 w-[3.15rem] flex-none flex-col gap-[2px] ${
-          shopOpen ? "border-[#f7e3ae]/70" : ""
-        }`}
-      >
-        <span aria-hidden className="text-[13px] leading-none opacity-85">
-          🛒
-        </span>
-        <span className="game-num text-[8px] font-semibold leading-none text-[#f7e3ae]">
-          <Trans>利息 +{view.hud.income.interest}</Trans>
-        </span>
-        <span className="text-[5.5px] leading-none tracking-[0.3em] text-[#d8b26a]/75">
-          <Trans>商店</Trans>
-        </span>
-      </button>
+          44×44 起（与主键同一档命中区），开着的商店描边变亮 —— 键面就是状态。
+          ★ 2026-11-28（事件回合）：事件屏这一格商店根本开不了（rules 只允许 table / shop），
+            摆一颗点了没反应的键比不摆更糟 —— 事件阶段整颗收起。 */}
+      {state.phase !== "event" && (
+        <button
+          type="button"
+          data-game-shopkey
+          onClick={() => useGame.getState().toggleShop()}
+          aria-label={t`商店`}
+          title={t`商店 · 本回合利息 +${view.hud.income.interest}`}
+          className={`pointer-events-auto game-chip h-11 w-[3.15rem] flex-none flex-col gap-[2px] ${
+            shopOpen ? "border-[#f7e3ae]/70" : ""
+          }`}
+        >
+          <span aria-hidden className="text-[13px] leading-none opacity-85">
+            🛒
+          </span>
+          <span className="game-num text-[8px] font-semibold leading-none text-[#f7e3ae]">
+            <Trans>利息 +{view.hud.income.interest}</Trans>
+          </span>
+          <span className="text-[5.5px] leading-none tracking-[0.3em] text-[#d8b26a]/75">
+            <Trans>商店</Trans>
+          </span>
+        </button>
+      )}
       {action && (
         // 主键：全案唯一一处实心键（黄铜渐变、深字、44px 高）
         <button

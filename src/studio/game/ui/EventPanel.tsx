@@ -31,7 +31,7 @@
 import { useState } from "react";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { eventName, eventOptionName, eventOptionText, playerName } from "../labels";
-import { EVENT_SKIP_PICK } from "../rules";
+import { EVENT_ROUNDS, EVENT_SKIP_PICK, eventNoOf, isEventRound } from "../rules";
 import { useGame } from "../store";
 import { eventViewOf } from "../view";
 import type { GameView } from "../view";
@@ -71,8 +71,9 @@ export default function EventPanel({ view }: { view: GameView }) {
           : // 认不出的 id（规则层加了新选项、界面还没跟上）：只借它把 effects 念成句子。
             // `art` 给空串 —— 这条合成选项只进 eventOptionText，不会被画到卡上（卡只画 eventView.options）。
             eventOptionText({ id: picked, cost: 0, effects: [], art: "" });
-  // 上一期的结算就压在事件屏上：事件是"结算之后、下一回合之前"出现的（§2.3b），
-  // 玩家在这个屏上必须先看见自己扣了多少、谁被打出局了 —— 否则淘汰提示只闪一下结算屏就没了。
+  // 上一期结算那一句只可能在**联机退回本机事件**这条路上出现（事件压在结算之后）；
+  // ★ 2026-11-28（事件回合）：单机的事件是整回合独立的一屏（第 1、2 回合，之前没有结算），
+  //   所以 report 恒为 null、这一块不出现 —— 不再把它当成"事件是结算之后那一屏"的证据。
   const mineDamage = report?.summary.damages.find((damage) => damage.playerId === meId) ?? null;
   const eliminatedNames = report?.summary.eliminated.map((id) => playerName(id)).join(" / ") ?? "";
   /** 现在选中的那张（null = 还没挑）与它要花多少金 / 确认之后剩多少 */
@@ -84,7 +85,9 @@ export default function EventPanel({ view }: { view: GameView }) {
    *   （铁律六：失败的话只在一处说），这里只是按确认**之前**的账。
    */
   const footerHint = picked
-    ? t`选好了：${pickedLabel}`
+    ? eventView.allPicked
+      ? t`全员选完了——按「回桌面」收这一回合`
+      : t`你已选好，等其他人`
     : chosen === null
       ? t`先点一张卡，再按确认`
       : chosen.cost === 0
@@ -94,7 +97,10 @@ export default function EventPanel({ view }: { view: GameView }) {
           : t`还差 ${chosen.cost - gold} 金`;
 
   return (
-    <div className="pointer-events-auto relative w-full max-w-[52rem] overflow-hidden rounded-2xl bg-panel/95 p-1.5 ring-1 ring-white/10 backdrop-blur">
+    <div
+      data-event-round={isEventRound(view.hud.round) ? "1" : undefined}
+      className="pointer-events-auto relative w-full max-w-[52rem] overflow-hidden rounded-2xl bg-panel/95 p-1.5 ring-1 ring-white/10 backdrop-blur"
+    >
       {/* 顶上那道发光线：参照图的面板是"一整块亮边"，实心描边太重，一道渐变细线就够 */}
       <div aria-hidden className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-brand-300/60 to-transparent" />
 
@@ -103,16 +109,29 @@ export default function EventPanel({ view }: { view: GameView }) {
         <span className="flex-none text-[clamp(0.72rem,1.75vw,0.88rem)] font-semibold text-slate-100">
           <Trans>事件 · {title}</Trans>
         </span>
-        {/* 第几回合：HUD 在事件阶段让位（见 ui/GameLayer），这一句把它带回来 */}
-        <span className="flex-none rounded bg-white/[0.07] px-1.5 text-[clamp(0.52rem,1.3vw,0.64rem)] text-slate-300">
-          <Trans>第 {view.hud.round} 回合</Trans>
+        {/* 2026-11-28（事件回合）：HUD 在事件阶段让位，这一屏自己把"这是事件回合"说清楚 */}
+        <span
+          data-event-round-badge
+          className="flex-none rounded bg-[#d8b26a]/20 px-1.5 text-[clamp(0.52rem,1.3vw,0.64rem)] font-semibold text-[#f7e3ae] ring-1 ring-[#d8b26a]/40"
+        >
+          {isEventRound(view.hud.round) ? (
+            <Trans>
+              事件回合 {eventNoOf(view.hud.round)} / {EVENT_ROUNDS.length}
+            </Trans>
+          ) : (
+            <Trans>第 {view.hud.round} 回合</Trans>
+          )}
         </span>
         <span className="min-w-0 flex-1 truncate text-[clamp(0.55rem,1.35vw,0.66rem)] text-slate-400">
           {online && onlineLocalEvents ? (
             // ★ 联机局里走的是"退回本机事件"这条路：**必须写明只在本机生效**（不清不楚比不说更坏）
             <Trans>事件只在本机生效（不会影响别人）</Trans>
+          ) : eventView.allPicked ? (
+            <Trans>全员选完了：按「回桌面」收这一回合</Trans>
+          ) : picked ? (
+            <Trans>你已选好：{pickedLabel} · 等其他人</Trans>
           ) : (
-            <Trans>三选一（拿不准可以跳过）</Trans>
+            <Trans>三选一（拿不准可以跳过）· 本回合不出片、不计段分</Trans>
           )}
         </span>
         <span className="flex flex-none items-center gap-2 text-[clamp(0.62rem,1.55vw,0.76rem)] font-semibold">
@@ -164,26 +183,42 @@ export default function EventPanel({ view }: { view: GameView }) {
         )}
       </div>
 
-      {/* ── 底部：确认键**正中**（grid 三格 —— 左右两格等宽，中间那颗才真的居中）── */}
+      {/* ── 底部：确认键**正中**（grid 三格 —— 左右两格等宽，中间那颗才真的居中）──
+          ★ 2026-11-28（事件回合）：全员选完之后中间那颗换成「回桌面」—— 事件屏只有这一个出口，
+            按下去才收起这一回合（下面就是桌面，阶段条的「下一回合」才亮）。 */}
       <div className="mt-1.5 grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-1">
         <span className="min-w-0 truncate text-[clamp(0.55rem,1.35vw,0.66rem)] text-slate-400">{footerHint}</span>
-        <button
-          type="button"
-          onClick={() => chosen && useGame.getState().chooseEvent(chosen.id)}
-          // 没选就是按不动（点不动的理由写在左边那句里 —— 手机上 title 看不见）
-          disabled={!chosen}
-          className="flex items-center gap-1 rounded-full bg-brand px-7 py-2 text-[clamp(0.66rem,1.55vw,0.78rem)] font-semibold text-ink transition-colors active:bg-brand-300 disabled:bg-white/10 disabled:text-slate-400 disabled:active:bg-white/10"
-        >
-          <span aria-hidden className="text-[0.9em] font-bold">
-            ✓
-          </span>
-          <Trans>确认</Trans>
-        </button>
+        {eventView.allPicked ? (
+          <button
+            type="button"
+            data-event-close
+            onClick={() => useGame.getState().closeEvent()}
+            className="flex items-center gap-1 rounded-full bg-brand px-7 py-2 text-[clamp(0.66rem,1.55vw,0.78rem)] font-semibold text-ink transition-colors active:bg-brand-300"
+          >
+            <span aria-hidden className="text-[0.9em] font-bold">
+              ↩
+            </span>
+            <Trans>回桌面</Trans>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => chosen && useGame.getState().chooseEvent(chosen.id)}
+            // 没选就是按不动（点不动的理由写在左边那句里 —— 手机上 title 看不见）
+            disabled={!chosen || Boolean(picked)}
+            className="flex items-center gap-1 rounded-full bg-brand px-7 py-2 text-[clamp(0.66rem,1.55vw,0.78rem)] font-semibold text-ink transition-colors active:bg-brand-300 disabled:bg-white/10 disabled:text-slate-400 disabled:active:bg-white/10"
+          >
+            <span aria-hidden className="text-[0.9em] font-bold">
+              ✓
+            </span>
+            <Trans>确认</Trans>
+          </button>
+        )}
         <span className="flex justify-end">
           <button
             type="button"
             onClick={() => useGame.getState().skipEvent()}
-            disabled={Boolean(picked)}
+            disabled={Boolean(picked) || eventView.allPicked}
             className="rounded-full px-2.5 py-1.5 text-[clamp(0.55rem,1.35vw,0.66rem)] text-slate-400 ring-1 ring-white/10 active:bg-white/10 disabled:opacity-40"
           >
             <Trans>这次不要（跳过）</Trans>

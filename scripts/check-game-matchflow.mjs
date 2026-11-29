@@ -41,9 +41,10 @@ const near = (label, got, want, eps = 1e-6) => {
 // ── 1. 阶段名与顺序（主人给的那条链）─────────────────────────────────────────
 console.log("1) 流程阶段（MATCH_STAGES / INITIAL_MATCH_FLOW）");
 {
-  eq("阶段顺序逐字是主人给的那条链", M.MATCH_STAGES, [
+  eq("阶段顺序逐字是主人给的那条链（事件回合在选风格之后、桌面之前）", M.MATCH_STAGES, [
     "matching",
     "stylePick",
+    "event",
     "table",
     "shop",
     "placing",
@@ -55,10 +56,16 @@ console.log("1) 流程阶段（MATCH_STAGES / INITIAL_MATCH_FLOW）");
   ]);
   eq("一开始是 matching（还没建局，镜头归大厅）", M.INITIAL_MATCH_FLOW, { stage: "matching", phaseIndex: 0 });
   eq("匹配完成 → stylePick（全屏浮层）", M.matchFlowAfterStart(), { stage: "stylePick", phaseIndex: 0 });
-  eq("round 1 → phaseIndex 0（1 起始减 1）", M.phaseIndexOf(1), 0);
-  eq("round 2 → phaseIndex 1", M.phaseIndexOf(2), 1);
-  eq("坏值（NaN）不把 NaN 传给镜头", M.phaseIndexOf(Number.NaN), 0);
-  eq("负数也夹到 0", M.phaseIndexOf(-3), 0);
+  eq("round 1（事件回合）→ phaseIndex 0（出片回合还没开始）", M.phaseIndexOf(1, 2), 0);
+  eq("round 2（事件回合）→ phaseIndex 0", M.phaseIndexOf(2, 2), 0);
+  eq("round 3（第 1 个出片回合）→ phaseIndex 0", M.phaseIndexOf(3, 2), 0);
+  eq("round 4（第 2 个出片回合）→ phaseIndex 1", M.phaseIndexOf(4, 2), 1);
+  eq("round 8（第 6 个出片回合）→ phaseIndex 5", M.phaseIndexOf(8, 2), 5);
+  eq("联机（没有事件回合）：round 2 → phaseIndex 1（与接这一轮之前一致）", M.phaseIndexOf(2, 0), 1);
+  eq("坏值（NaN）不把 NaN 传给镜头", M.phaseIndexOf(Number.NaN, 2), 0);
+  eq("负数也夹到 0", M.phaseIndexOf(-3, 2), 0);
+  eq("事件回合判定：第 1、2 回合是", [M.isEventRoundOf(1, 2), M.isEventRoundOf(2, 2), M.isEventRoundOf(3, 2)], [true, true, false]);
+  eq("联机没有事件回合", [M.isEventRoundOf(1, 0), M.isEventRoundOf(2, 0)], [false, false]);
 }
 
 // ── 2. 第 1 轮不开商店（★★ 主人点名）──────────────────────────────────────
@@ -80,12 +87,12 @@ console.log("3) 商店开关（setShopOpen / canToggleShop）");
   const back = M.setShopOpen(shop, false);
   eq("商店 → 桌面", back.stage, "table");
   ok("已经是桌面再关：同一个对象", M.setShopOpen(table, false) === table);
-  for (const stage of ["matching", "stylePick", "placing", "generating", "waiting", "voting", "leaderboard", "nextPhase"]) {
+  for (const stage of ["matching", "stylePick", "event", "placing", "generating", "waiting", "voting", "leaderboard", "nextPhase"]) {
     const flow = { stage, phaseIndex: 3 };
     eq(`${stage} 里商店开关是空操作`, M.setShopOpen(flow, true).stage, stage);
   }
   eq("table / shop 两格可以开", [M.canToggleShop("table"), M.canToggleShop("shop")], [true, true]);
-  eq("其余格不许开", ["placing", "generating", "waiting", "voting", "leaderboard"].map(M.canToggleShop), [false, false, false, false, false]);
+  eq("其余格不许开", ["event", "placing", "generating", "waiting", "voting", "leaderboard"].map(M.canToggleShop), [false, false, false, false, false, false]);
 }
 
 // ── 4. 规则阶段 → 流程阶段（store 的唯一同步点）──────────────────────────────
@@ -100,8 +107,10 @@ console.log("4) reconcileMatchFlow（规则阶段 → 流程阶段）");
   eq("rules create → placing", at("create"), "placing");
   eq("rules screening → voting（两屏合一，投票页下一轮做）", at("screening"), "voting");
   eq("rules voting → voting", at("voting"), "voting");
-  eq("rules event → leaderboard（结算占位）", at("event"), "leaderboard");
-  eq("rules round-end → leaderboard", at("round-end"), "leaderboard");
+  eq("rules event → event（事件独占一回合，不再挂在排行榜上）", at("event"), "event");
+  eq("rules round-end（出片回合）→ leaderboard（结算屏）", M.reconcileMatchFlow({ stage: "voting", phaseIndex: 0 }, { phase: "round-end", shopOpen: false, round: 3, eventRoundCount: 2 }).stage, "leaderboard");
+  eq("rules round-end（事件回合）→ **回桌面**（主人流程：关闭事件屏回桌面，不弹排行）", M.reconcileMatchFlow({ stage: "event", phaseIndex: 0 }, { phase: "round-end", shopOpen: false, round: 1, eventRoundCount: 2 }).stage, "table");
+  eq("联机（没有事件回合）round-end 照旧 → leaderboard", M.reconcileMatchFlow({ stage: "event", phaseIndex: 0 }, { phase: "round-end", shopOpen: false, round: 2, eventRoundCount: 0 }).stage, "leaderboard");
   eq("rules over → leaderboard（结束屏也在这一格）", at("over"), "leaderboard");
   // generating / waiting 在 rules.phase 里看不出来（都属 create），必须保留现场
   eq("create 里正在出片：保留 generating", at("create", false, "generating"), "generating");
@@ -131,10 +140,21 @@ console.log("5) 流程转移（generating / waiting / voting / leaderboard / nex
   eq("全员就绪 → voting", M.enterVoting({ stage: "waiting", phaseIndex: 0 }).stage, "voting");
   eq("投票完 → leaderboard", M.openLeaderboard({ stage: "voting", phaseIndex: 0 }).stage, "leaderboard");
   eq("关排行榜 → nextPhase", M.closeLeaderboard({ stage: "leaderboard", phaseIndex: 0 }).stage, "nextPhase");
-  eq("nextPhase（第 2 期）→ shop（自动开商店）", M.advancePhase({ stage: "nextPhase", phaseIndex: 0 }, 1), { stage: "shop", phaseIndex: 1 });
-  eq("nextPhase（第 1 期，理论上走不到）→ table（不开商店）", M.advancePhase({ stage: "nextPhase", phaseIndex: 0 }, 0), { stage: "table", phaseIndex: 0 });
+  eq("nextPhase（第 2 个出片回合）→ shop（自动开商店）", M.advancePhase({ stage: "nextPhase", phaseIndex: 0 }, 1), { stage: "shop", phaseIndex: 1 });
+  eq("nextPhase（第 1 个出片回合，理论上走不到）→ table（不开商店）", M.advancePhase({ stage: "nextPhase", phaseIndex: 0 }, 0), { stage: "table", phaseIndex: 0 });
   eq("不在 nextPhase 调 advancePhase 是空操作", M.advancePhase({ stage: "table", phaseIndex: 0 }, 1).stage, "table");
   eq("不在 leaderboard 调 close 是空操作", M.closeLeaderboard({ stage: "voting", phaseIndex: 0 }).stage, "voting");
+  // ★ 2026-11-28（事件回合）：event 与 voting / leaderboard 同层，能进能出；出口是**回桌面**。
+  eq("stylePick → event（第 1 回合就是事件回合）", M.enterEvent({ stage: "stylePick", phaseIndex: 0 }).stage, "event");
+  eq("table → event（下一回合是事件回合）", M.enterEvent({ stage: "table", phaseIndex: 0 }).stage, "event");
+  eq("nextPhase → event", M.enterEvent({ stage: "nextPhase", phaseIndex: 0 }).stage, "event");
+  eq("已经在 event：同一个对象（不抖）", (() => {
+    const f = { stage: "event", phaseIndex: 0 };
+    return M.enterEvent(f) === f;
+  })(), true);
+  eq("出片中途不能弹事件（placing 进来按不动）", M.enterEvent({ stage: "placing", phaseIndex: 0 }).stage, "placing");
+  eq("event 收尾 → table（回桌面，不是排行榜）", M.closeEvent({ stage: "event", phaseIndex: 0 }).stage, "table");
+  eq("不在 event 调 closeEvent 是空操作", M.closeEvent({ stage: "table", phaseIndex: 0 }).stage, "table");
 }
 
 // ── 6. 相机：三机位 / 限幅 / 拉近 ──────────────────────────────────────────
@@ -142,8 +162,9 @@ console.log("6) 三机位（cameraModeOf / freeLookOf / gameCamSpec）");
 {
   eq("matching 镜头不归对局这一套", M.cameraModeOf("matching"), "off");
   eq("商店 = NPC 正前", M.cameraModeOf("shop"), "npcFront");
-  eq("桌面 / 摆卡 / 生成 / 等待 / 投票 / 排行榜 = 固定俯视", [
+  eq("桌面 / 事件 / 摆卡 / 生成 / 等待 / 投票 / 排行榜 = 固定俯视", [
     "stylePick",
+    "event",
     "table",
     "placing",
     "generating",
@@ -151,10 +172,11 @@ console.log("6) 三机位（cameraModeOf / freeLookOf / gameCamSpec）");
     "voting",
     "leaderboard",
     "nextPhase",
-  ].map(M.cameraModeOf), ["tableTop", "tableTop", "tableTop", "tableTop", "tableTop", "tableTop", "tableTop", "tableTop"]);
+  ].map(M.cameraModeOf), ["tableTop", "tableTop", "tableTop", "tableTop", "tableTop", "tableTop", "tableTop", "tableTop", "tableTop"]);
   eq("自由环视只有商店这一格", M.MATCH_STAGES.map((s) => [s, M.freeLookOf(s)]), [
     ["matching", false],
     ["stylePick", false],
+    ["event", false],
     ["table", false],
     ["shop", true],
     ["placing", false],
@@ -199,8 +221,8 @@ console.log("7) 接线（store / GameLayer / TableScene / TripoNpc / StudioPage�
   const store = read("src/studio/game/store.ts");
   ok("store 有流程机状态", /match:\s*MatchFlowState/.test(store) && /match:\s*INITIAL_MATCH_FLOW/.test(store));
   ok("每个动作写完 state 都经 reconcileMatchFlow 同步（唯一同步点）", /reconcileMatchFlow\(prev\.match/.test(store));
-  ok("finishStyle 的商店开关走 shopAutoOpen（不再硬写 true）", /shopOpen:\s*shopAutoOpen\(phaseIndexOf\(advanced\.state\.round\)\)/.test(store));
-  ok("nextRound 的商店开关也走 shopAutoOpen", /shopOpen:\s*shopAutoOpen\(phaseIndexOf\(opened\.state\.round\)\)/.test(store));
+  ok("finishStyle 的商店开关走 shopAutoOpen（不再硬写 true）", /shopAutoOpen\(phaseIndexOf\(advanced\.state\.round, eventRoundCount\)\)/.test(store));
+  ok("nextRound 的商店开关也走 shopAutoOpen", /shopAutoOpen\(phaseIndexOf\(opened\.state\.round, eventRoundCount\)\)/.test(store));
   ok("toggleShop 用 setShopOpen（幂等）+ 同一目标态不写", /setShopOpen\(match, desired\)/.test(store) && /if \(next === match\) return/.test(store));
   ok("交片显式把阶段推到 waiting", /match:\s*markSubmitted\(get\(\)\.match\)/.test(store));
   ok("生成 / 结束生成两个动作在 store 里", /beginGenerating:/.test(store) && /endGenerating:/.test(store));
@@ -211,19 +233,32 @@ console.log("7) 接线（store / GameLayer / TableScene / TripoNpc / StudioPage�
   ok("结算按账本弹实时排行榜（leaderboardPhasesOf，不再是写死 true）", /leaderboardOpen:\s*leaderboardPhasesOf\(next\.phaseScores\)\s*!==\s*null/.test(store));
   ok("联机结算也走同一道闸门（账本换了才弹）", /leaderboardOpen:\s*ledger\.changed\s*\?\s*leaderboardPhasesOf\(ledger\.ledger\)\s*!==\s*null/.test(store));
   ok("关闭排行榜回下一期（dismissLeaderboard → nextRound，单机才推）", /dismissLeaderboard:[\s\S]{0,900}!online && state\.phase === "round-end"[\s\S]{0,120}nextRound\(\)/.test(store));
-  ok("每阶段回桌面发利息并留提示（nextRound）", /kind:\s*"interest"/.test(store) && /interestFor\(goldBefore\)/.test(store));
+  // ★★ 2026-11-28（事件回合）：事件回合不结算 → 账本不长 → 排行榜自然不弹；旧顺序必须删干净。
+  ok("事件回合不往账本里写段分（结算拍才会写）", /phaseScores:\s*\[\.\.\.\(state\.phaseScores/.test(read("src/studio/game/rules.ts")));
+  ok("事件回合有收口动作（closeEvent → rules.closeEventRound）", /closeEventRound\(/.test(store) && /closeEvent:\s*\(\)/.test(store));
+  ok("联机推进回合带 skipEventRounds（服务端没有事件回合）", /skipEventRounds/.test(store) && /skipEventRounds/.test(read("src/studio/game/phases.ts")));
 
   const layer = read("src/studio/game/ui/GameLayer.tsx");
   ok("GameLayer 从 store.match 读阶段", /useGame\(\(s\) => s\.match\.stage\)/.test(layer));
   ok("商店栏 = 流程机的 shop 格（不再 phase + shopOpen 两处拼）", /const shopVisible = stage === "shop"/.test(layer));
   ok("GameLayer 挂计分全屏页与排行榜小窗（计分链两屏）", layer.includes("ScoringVoteStage") && layer.includes("LeaderboardWindow"));
   ok("风格屏 = stylePick（浮层）", /if \(stage === "stylePick"\)/.test(layer));
+  ok("事件屏 = 流程机的 event 格（事件独立一回合，不再看 phase）", /const inEvent = stage === "event"/.test(layer));
   ok("阶段喂给 gameCam", /setGameCamStage\(stage\)/.test(layer));
   ok("卸载时 resetGameCam（相机是模块单例，不能带进下一局）", /resetGameCam\(\)/.test(layer));
   ok(
     "不再调工坊的 enterShopCam / exitShopCam（相机归 gameCam）",
     !/getState\(\)\.(enter|exit)ShopCam\(/.test(layer),
   );
+
+  // 事件屏上的「回桌面」与阶段条的文案（事件回合在 UI 上看得出来）
+  const eventPanel = read("src/studio/game/ui/EventPanel.tsx");
+  ok("事件屏写明这是事件回合（回合 x/2）", /事件回合 \{eventNoOf\(view\.hud\.round\)\} \/ \{EVENT_ROUNDS\.length\}/.test(eventPanel));
+  ok("事件屏全员选完有「回桌面」出口（store.closeEvent）", /data-event-close/.test(eventPanel) && /closeEvent\(\)/.test(eventPanel));
+  const phaseBar = read("src/studio/game/ui/PhaseBar.tsx");
+  ok("阶段条在事件回合写明不出片 / 不计段分", /本回合不出片、不计段分/.test(phaseBar));
+  ok("事件回合结束回桌面（不再弹排行）", /事件回合）结束——回桌面/.test(phaseBar));
+  ok("事件回合里商店键收起（不是灰着）", /state\.phase !== "event" && \(/.test(phaseBar) && /data-game-shopkey/.test(phaseBar));
 
   const table = read("src/studio/scene/TableScene.tsx");
   ok("CameraRig 每帧问 gameCam 要位姿", /stepGameCam\(dt/.test(table));

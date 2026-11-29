@@ -52,7 +52,13 @@ console.log("1) 规格常量（SEGMENT_SECONDS / MATCH_PHASES / MATCH_SECONDS）
   eq("一局 6 个阶段", S.MATCH_PHASES, 6);
   eq("每人一局 60 秒", S.MATCH_SECONDS, 60);
   eq("规则层的占位视频时长 = 10 秒（转发 scoring，不另写）", R.VIDEO_SECONDS, 10);
-  eq("规则层的回合上限 = 6（6 段）", R.MAX_ROUNDS, 6);
+  // ★ 2026-11-28（事件回合）：MAX_ROUNDS 不再是 MATCH_PHASES —— 8 = 2 个事件回合 + 6 个出片回合。
+  //   段数仍由 scoring.MATCH_PHASES 一处说了算；rules 从它推回合上限（见 rules.ts 的 EVENT_ROUNDS 头 ★）。
+  eq("规则层的回合上限 = 8（2 个事件回合 + 6 个出片回合）", R.MAX_ROUNDS, 8);
+  eq("事件回合 = 第 1、2 回合", R.EVENT_ROUNDS, [1, 2]);
+  eq("出片回合 = 第 3~8 回合（正好 6 段）", R.SEGMENT_ROUNDS, [3, 4, 5, 6, 7, 8]);
+  eq("段号与回合号分开：第 3 回合 = 第 1 段、第 8 回合 = 第 6 段", [R.segmentNoOf(3), R.segmentNoOf(8)], [1, 6]);
+  eq("事件回合没有段号 / 段分", [R.segmentNoOf(1), R.segmentNoOf(2)], [0, 0]);
   eq("段分系数：基础 100 / 人物 20 / 道具 6 / 赞 4 / 投 12", [
     S.BASE_SEGMENT_SCORE,
     S.ROLE_CARD_SCORE,
@@ -238,6 +244,16 @@ console.log("7) 规则接线（likeEntry / voteEntry / settleRoundFromVotes / 6 
 {
   const IDS = ["p1", "p2"];
   const entryId = (state, playerId) => R.roundEntryId(state.round, playerId);
+  /** 事件回合全员跳过 + 关闭事件屏（计分这一节不关心事件收益，金币也不影响段分）。 */
+  const closeEventRound = (state) => {
+    let next = state;
+    while (next.phase === "event") {
+      const picker = next.players.find((p) => !p.eliminated && next.eventPicks[p.id] === undefined);
+      if (!picker) break;
+      next = must(`${picker.id} 跳过事件`, R.skipEventChoice(next, picker.id)).state;
+    }
+    return must("关闭事件屏回桌面", R.closeEventRound(next)).state;
+  };
   const toScreening = () => {
     const rng = R.createRng(21);
     let state = R.createGame(IDS, rng);
@@ -245,9 +261,14 @@ console.log("7) 规则接线（likeEntry / voteEntry / settleRoundFromVotes / 6 
       const player = state.players.find((p) => p.id === id);
       state = must(`选风格 ${id}`, R.pickStyleCard(state, id, player.styleChoices[0])).state;
     }
-    state = must("开第一回合", R.beginRound(state, rng)).state;
+    // 单机第 1、2 回合是事件回合：跳过 + 关屏，第 3 回合才是商店 / 出片回合。
+    state = must("开第 1 回合（事件回合）", R.beginRound(state, rng)).state;
+    state = closeEventRound(state);
+    state = must("开第 2 回合（事件回合）", R.beginRound(state, rng)).state;
+    state = closeEventRound(state);
+    state = must("开第 3 回合（第 1 个出片回合）", R.beginRound(state, rng)).state;
     state = must("进创作", R.enterCreation(state)).state;
-    for (const id of IDS) state = must(`交片 ${id}`, R.submitRoundEntry(state, id, { prompt: `${id} round 1` })).state;
+    for (const id of IDS) state = must(`交片 ${id}`, R.submitRoundEntry(state, id, { prompt: `${id} round 3` })).state;
     state = must("进第一期的展映", R.enterScreening(state)).state;
     return { state, rng };
   };
@@ -268,7 +289,8 @@ console.log("7) 规则接线（likeEntry / voteEntry / settleRoundFromVotes / 6 
 }
 
 {
-  // 一整局 2 人 × 6 期：每期两人互相点赞 / 投票，段分应恒为 116，账本 6 条、每人 60 秒。
+  // 一整局 2 人 × 6 段（第 1、2 回合是事件回合，第 3~8 回合出片）：每段两人互相点赞 / 投票，
+  // 段分应恒为 116，账本 6 条、每人 60 秒。
   const rng = R.createRng(31);
   const IDS = ["p1", "p2"];
   let state = R.createGame(IDS, rng);
@@ -276,9 +298,20 @@ console.log("7) 规则接线（likeEntry / voteEntry / settleRoundFromVotes / 6 
     const player = state.players.find((p) => p.id === id);
     state = must(`整局选风格 ${id}`, R.pickStyleCard(state, id, player.styleChoices[0])).state;
   }
-  state = must("整局开第一回合", R.beginRound(state, rng)).state;
   const phaseTotals = [];
-  for (let round = 1; round <= 6; round += 1) {
+  for (let round = 1; round <= R.MAX_ROUNDS; round += 1) {
+    state = must(`第 ${round} 回合开张`, R.beginRound(state, rng)).state;
+    if (state.phase === "event") {
+      // 事件回合：只选事件、不加段分（账本这一拍不许长）。
+      eq(`第 ${round} 回合（事件回合）不记段分`, state.phaseScores.length, phaseTotals.length);
+      while (state.phase === "event") {
+        const picker = state.players.find((p) => !p.eliminated && state.eventPicks[p.id] === undefined);
+        if (!picker) break;
+        state = must(`第 ${round} 期 ${picker.id} 跳过事件`, R.skipEventChoice(state, picker.id)).state;
+      }
+      state = must(`第 ${round} 回合关闭事件屏`, R.closeEventRound(state)).state;
+      continue;
+    }
     state = must(`第 ${round} 期创作`, R.enterCreation(state)).state;
     for (const id of IDS) state = must(`第 ${round} 期交片 ${id}`, R.submitRoundEntry(state, id, { prompt: `${id} round ${round}` })).state;
     state = must(`第 ${round} 期展映`, R.enterScreening(state)).state;
@@ -294,22 +327,13 @@ console.log("7) 规则接线（likeEntry / voteEntry / settleRoundFromVotes / 6 
     const settled = must(`第 ${round} 期结算`, R.settleRoundFromVotes(state, rng));
     state = settled.state;
     phaseTotals.push(state.phaseScores[state.phaseScores.length - 1]);
-    // 事件期：两人各选一个免费项，选完进 round-end。
-    while (state.phase === "event") {
-      const picker = state.players.find((p) => !p.eliminated && state.eventPicks[p.id] === undefined);
-      if (!picker) break;
-      const options = must(`第 ${round} 期事件选项`, R.eventOptionsFor(state, picker.id)).options;
-      const free = options.find((option) => option.cost === 0) ?? options[0];
-      state = must(`第 ${round} 期选事件`, R.applyEventChoice(state, picker.id, free.id, rng)).state;
-    }
-    if (state.phase === "round-end" && round < 6) state = must(`第 ${round + 1} 期开商店`, R.beginRound(state, rng)).state;
   }
-  eq("一局结算满 6 期账本", state.phaseScores.length, 6);
-  eq("账本回合号 1..6", state.phaseScores.map((p) => p.round), [1, 2, 3, 4, 5, 6]);
-  eq("每期两人各一条", state.phaseScores.map((p) => p.entries.map((e) => e.playerId)), Array.from({ length: 6 }, () => ["p1", "p2"]));
+  eq("一局结算满 6 段账本（事件回合一条都不记）", state.phaseScores.length, 6);
+  eq("账本回合号 3..8（事件回合 1/2 没有段分）", state.phaseScores.map((p) => p.round), [3, 4, 5, 6, 7, 8]);
+  eq("每段两人各一条", state.phaseScores.map((p) => p.entries.map((e) => e.playerId)), Array.from({ length: 6 }, () => ["p1", "p2"]));
   eq("互相赞 + 互相投 ⇒ 每段 100 + 4 + 12 = 116", phaseTotals.map((p) => p.entries.map((e) => e.total)), Array.from({ length: 6 }, () => [116, 116]));
   eq("每段记 10 秒", phaseTotals.map((p) => p.entries.map((e) => e.seconds)), Array.from({ length: 6 }, () => [10, 10]));
-  eq("一局结束在 over（第 6 期打满）", state.phase, "over");
+  eq("一局结束在 over（第 8 回合打满 = 2 事件 + 6 段）", [state.round, state.phase], [8, "over"]);
   const board = S.matchLeaderboardOf(state.phaseScores, IDS);
   eq("最终排行：两人同分同名次（每人 6×116=696）", board.map((r) => [r.playerId, r.total, r.rank, r.seconds]), [
     ["p1", 696, 1, 60],
@@ -455,14 +479,27 @@ console.log("9) 接线（gen / store / view / UI / 构建串 / 依赖方向）")
   ok("真出片那一发按 VIDEO_SECONDS 下单（10 秒，不再是写死的 5）", /durationSec:\s*VIDEO_SECONDS/.test(gen));
   ok("gen.ts 不写死 5 秒", !/durationSec:\s*5\b/.test(gen));
   const rulesSrc = read("src/studio/game/rules.ts");
-  ok("rules 的 MAX_ROUNDS / VIDEO_SECONDS 从 scoring 取（不另写 6 / 10）", /MAX_ROUNDS = MATCH_PHASES/.test(rulesSrc) && /VIDEO_SECONDS = SEGMENT_SECONDS/.test(rulesSrc));
+  ok(
+    "rules 的 MAX_ROUNDS / VIDEO_SECONDS 从 scoring 取（8 = 2 事件回合 + MATCH_PHASES 段）",
+    /MAX_ROUNDS = EVENT_ROUNDS\.length \+ MATCH_PHASES/.test(rulesSrc) && /VIDEO_SECONDS = SEGMENT_SECONDS/.test(rulesSrc),
+  );
+  ok("事件回合表与出片回合表各自只有一份", /EVENT_ROUNDS: readonly number\[\] = \[1, 2\]/.test(rulesSrc) && /SEGMENT_ROUNDS/.test(rulesSrc));
   ok("rules 结算时写 phaseScores 账本", /phaseScores:\s*\[\.\.\.\(state\.phaseScores/.test(rulesSrc));
+  ok("结算不再抽事件（旧顺序删干净）", !/drawEventAfterRound/.test(rulesSrc) && !/export const EVENT_AFTER_ROUNDS/.test(rulesSrc));
+  ok("事件回合靠 closeEventRound 收口（选完不自动走）", /export function closeEventRound/.test(rulesSrc) && /export function eventPicksComplete/.test(rulesSrc));
   ok("rules 的点赞 / 投票合法性问 scoring（不各写一遍 if）", rulesSrc.includes("likeRejectionOf(") && rulesSrc.includes("voteRejectionOf("));
   const store = read("src/studio/game/store.ts");
   ok("store 的结算走 rules.settleRoundFromVotes", /settleRoundFromVotes\(state, rng\)/.test(store));
+  ok("排行榜只在出片回合结算那一拍置真（事件回合不结算、不弹榜）", /leaderboardOpen:\s*leaderboardPhasesOf\(next\.phaseScores\)/.test(store));
   const view = read("src/studio/game/view.ts");
   ok("view 的累计排行问 scoring.matchLeaderboardOf", /matchLeaderboardOf\(/.test(view) && /scoreboardOf/.test(view));
   ok("view 的按钮禁用态问 scoring.likeStateOf / voteStateOf", /likeStateOf\(/.test(view) && /voteStateOf\(/.test(view));
+  ok("事件屏的读数带上全员选完（allPicked）", /allPicked: eventPicksComplete\(state\)/.test(view));
+  // 界面把"回合号"换成"段号"念（账本里记的是 3~8，屏上不能印 8/6）
+  const leaderboardSrc = read("src/studio/game/ui/LeaderboardWindow.tsx");
+  ok("实时排行榜念段号（rules.segmentNoOf，不拿 round 直接印）", /segmentNoOf\(/.test(leaderboardSrc) && !/last\?\.round \?\? state\.round\} \/ \{MATCH_PHASES\} 期/.test(leaderboardSrc));
+  const scoreStageSrc = read("src/studio/game/ui/ScoringVoteStage.tsx");
+  ok("投票页念段号（第 X / 6 段）", /segmentNoOf\(round\)/.test(scoreStageSrc));
 
   // 构建串 + 零依赖表
   const pkg = JSON.parse(read("package.json"));

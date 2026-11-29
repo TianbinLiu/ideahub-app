@@ -12,6 +12,7 @@
 // ★ 小窗立起来 / 收起只看 store.leaderboardOpen 一个布尔（结算置真、nextRound / dismiss 置假）。
 import { Trans } from "@lingui/react/macro";
 import { MATCH_PHASES } from "../scoring";
+import { segmentNoOf } from "../rules";
 import { useGame } from "../store";
 import { leaderboardViewOf } from "../view";
 
@@ -30,6 +31,9 @@ export default function LeaderboardWindow() {
   const { rows, last, nextRoundOnClose, nameOf } = view;
   const lastTotal = new Map((last?.entries ?? []).map((entry) => [entry.playerId, entry.total]));
   const myRowId = online ? online.myUserId : meId;
+  // ★ 2026-11-28（事件回合）：账本里记的是**回合号**（单机 3~8；联机是服务端回合号），
+  //   这里念的是**段号**（1~6）——段号只从 rules.segmentNoOf 取；事件回合没有段号，退回总段数。
+  const segmentNo = segmentNoOf(last?.round ?? state.round) || MATCH_PHASES;
 
   return (
     <div data-leaderboard className="pointer-events-auto absolute inset-0 z-50 flex items-center justify-center bg-black/55 p-2">
@@ -41,7 +45,7 @@ export default function LeaderboardWindow() {
           </span>
           <span className="game-num text-[9px] text-[#d8b26a]">
             <Trans>
-              第 {last?.round ?? state.round} / {MATCH_PHASES} 期
+              第 {segmentNo} / {MATCH_PHASES} 段
             </Trans>
           </span>
           <span className="ml-auto text-[7px] tracking-[0.22em] text-[#a08a66]">

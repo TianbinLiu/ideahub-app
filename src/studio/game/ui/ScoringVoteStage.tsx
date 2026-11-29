@@ -17,6 +17,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { gameCardArt, placeholderColors, placeholderHue } from "../art";
 import { gameCardName, playerName } from "../labels";
 import { MATCH_PHASES, SEGMENT_SECONDS, segmentScoreOf } from "../scoring";
+import { segmentNoOf } from "../rules";
 import { useGame } from "../store";
 import { scoringViewOf } from "../view";
 import type { ScoringEntryView } from "../view";
@@ -131,8 +132,9 @@ export default function ScoringVoteStage() {
               <Trans>投票 / 点赞</Trans>
             </span>
             <span className="game-num text-[10px] text-[#d8b26a]">
+              {/* ★ 2026-11-28（事件回合）：账本 / state.round 是**回合号**（3~8），这里念的是段号（1~6） */}
               <Trans>
-                第 {round} / {MATCH_PHASES} 期
+                第 {segmentNoOf(round) || MATCH_PHASES} / {MATCH_PHASES} 段
               </Trans>
             </span>
             <span className="text-[7px] tracking-[0.26em] text-[#a08a66]">

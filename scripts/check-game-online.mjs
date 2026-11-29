@@ -69,7 +69,7 @@ function freshGame(seed = 20261124) {
   state = must("AI 选风格", P.aiPickStyles(state, aiIds, rng)).state;
   state = must("我选风格", R.pickStyleCard(state, "me", state.players[0].styleChoices[0])).state;
   eq("夹具：选完风格进 ready", state.phase, "ready");
-  state = must("开第一回合", P.openRound(state, aiIds, rng)).state;
+  state = must("开第一回合", P.openRound(state, aiIds, rng, { skipEventRounds: true })).state;
   eq("夹具：第一回合在商店", state.phase, "shop");
   return { state, rng };
 }
@@ -192,9 +192,10 @@ function toVoting(state, rng) {
   eq("第 1 回合没抽事件", event1.state.currentEventId, null);
 
   // 第 2 回合：结算后抽一张事件 + AI 选掉
-  const round2 = must("开第 2 回合", P.openRound(settled1.state, aiIds, rng)).state;
+  const round2 = must("开第 2 回合", P.openRound(settled1.state, aiIds, rng, { skipEventRounds: true })).state;
   const settled2 = must("第 2 回合结算", R.settleRoundFromVotes(toVoting(round2, rng), rng));
-  eq("单机第 2 回合结算进事件", settled2.state.phase, "event");
+  // ★ 2026-11-28（事件回合）：单机结算不再抽事件；联机退回本机事件这一条路由 onlineEventPhase
+  //   按服务端事件表（ONLINE_EVENT_AFTER_ROUNDS = 2/4/6）出屏 —— 所以这里自己把 round-end 造出来喂它。
   const event2 = P.onlineEventPhase({ ...settled2.state, phase: "round-end", currentEventId: null, eventPicks: {} }, aiIds, rng);
   must("联机第 2 回合结算后的本机事件", event2);
   eq("联机第 2 回合也抽到事件", event2.state.phase, "event");
@@ -320,15 +321,16 @@ function toVoting(state, rng) {
 //      一次回 15 会变成回 30（下一次结算又被服务端的 hp 盖回去，屏幕上闪一下像亏了）。
 //    ★ 这里断言的就是那条分界：server 那一半**只念不用**，client 那一半原样落，金币由 App 扣。
 {
-  const { state, rng } = freshGame();
-  const settled1 = must("第 1 回合结算", R.settleRoundFromVotes(toVoting(state, rng), rng));
-  const round2 = must("开第 2 回合", P.openRound(settled1.state, aiIds, rng)).state;
-  const settled2 = must("第 2 回合结算", R.settleRoundFromVotes(toVoting(round2, rng), rng));
-  eq("夹具：第 2 回合结算之后就在事件屏", settled2.state.phase, "event");
-  // 这个夹具只改事件屏要用的那两格（钱 / 血）—— 规则照样是线上那一份
+  const { state } = freshGame();
+  const rng = R.createRng(20261124);
+  // ★ 2026-11-28（事件回合）：单机结算不再抽事件；联机事件由服务端出题 / 退回本机事件时抽，
+  //   这里只验"事件选择的落地那一半"，所以按事件屏要用的那几格直接造夹具（规则仍是线上那一份）。
   const atEvent = {
-    ...settled2.state,
-    players: settled2.state.players.map((player) =>
+    ...state,
+    phase: "event",
+    currentEventId: "supply-drop",
+    eventPicks: {},
+    players: state.players.map((player) =>
       player.id === "me" ? { ...player, gold: 20, hp: 60, modelLevel: 1 } : player,
     ),
   };
@@ -346,9 +348,11 @@ function toVoting(state, rng) {
   eq("hp 一点没动（回血由服务端落库，本机不再加一次）", afterHeal.hp, 60);
   eq("金币照扣（花费由 App 扣，服务端没有金币账户）", afterHeal.gold, 17);
   eq("本机记下这次表态", healed.state.eventPicks["me"], "heal");
-  eq("联机事件选完就进 round-end（服务端刻意不拦 allChosen，也不等我）", healed.state.phase, "round-end");
+  // ★ 2026-11-28（事件回合）：选完**不自动**收屏 —— 联机要等服务端 allChosen（store.chooseOnlineEvent
+  //   按回包那一格收屏）；rules 这一层只记表态，所以这里仍是 event。
+  eq("联机事件选完仍停在事件屏（等 allChosen 收屏）", healed.state.phase, "event");
 
-  // ③ client 那一半真的落（金币 + 档位），且落完还在 round-end
+  // ③ client 那一半真的落（金币 + 档位），且落完仍在事件屏
   const gained = must("选「金币大使」", R.applyOnlineEventChoice(atEvent, "me", H.onlineChoiceOf(freeGold), rng, R.MODEL_GATE_OPEN));
   eq("client 的金币效果真落了", gained.state.players.find((player) => player.id === "me").gold, 24);
   eq("这条不动血", gained.state.players.find((player) => player.id === "me").hp, 60);

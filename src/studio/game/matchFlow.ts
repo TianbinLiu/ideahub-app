@@ -7,24 +7,28 @@
  * 任何一处改口径（比如第 1 轮不自动开商店）另外两处就继续按老规矩走，界面上表现为"相机进了商店、
  * 商店栏没开"或"商店栏开了、相机还在俯视"。这一轮把**所有阶段判断**收进这一个文件：
  *
- *   matching → stylePick → table → shop → placing → generating → waiting → voting → leaderboard → nextPhase
+ *   matching → stylePick → event → table → shop → placing → generating → waiting → voting → leaderboard → nextPhase
  *
  * ★ 与 rules 的 `GamePhase` 是两层，不是替换：`GamePhase` 是**规则闸**（卖卡只能在 shop、交片只能在
  *   create……；见 types.GamePhase 的 ★），这一份是**流程/镜头**（哪一屏、相机在哪）。
  *   两层一一对应由 `reconcileMatchFlow` 一处翻译，组件不再自己拼条件。
- *   继承关系：`table` = rules.phase "shop" 且商店栏收起；`placing` = rules.phase "create"；
- *   `voting` 含老界面的 screening + voting 两屏（投票页是下一轮的事，这里先占位）；
- *   `leaderboard` 含老界面的 round-end / event / over（结算小窗是下一轮的事，这里先占位）。
+ *   继承关系：`event` = rules.phase "event"（纯事件回合，第 1/2 回合）；`table` = rules.phase "shop"
+ *   且商店栏收起；`placing` = rules.phase "create"；`voting` 含老界面的 screening + voting 两屏；
+ *   `leaderboard` 含结算屏 / 结束屏（出片回合的 round-end / over）。
+ * ★★ 2026-11-28 第二轮（事件回合）：规则层的 "event" 原来被翻译成 leaderboard（"事件是结算之后弹出的
+ *   一屏"）；现在事件**独占一个回合**，所以有了自己的 `event` 格 —— 事件屏不再是排行榜的附属。
+ *   事件回合结束后 rules.phase 是 round-end，但它**回桌面**（table）而不是弹出排行榜（见 reconcile）。
  * ★ 零运行时依赖：只 `import type` 规则层的 GamePhase。scripts/check-game-matchflow.mjs 直接 import
  *   这一份跑正反例（与 rules / phases 同一条纪律：检查脚本用的就是线上那一份，不另写一遍）。
  * ★ 界面**不许**再自己写 `phase === "shop" && shopOpen` 这种组合：要阶段就问 `stage`，要开关就问
  *   store.toggleShop / matchFlow.setShopOpen。
  */
 
-/** 一局从匹配到下一阶段的全过程。顺序与主人给的那条链严格一致。 */
+/** 一局从匹配到下一阶段的全过程。顺序与主人给的那条链严格一致（事件回合插在选风格之后、桌面之前）。 */
 export type MatchStage =
   | "matching"
   | "stylePick"
+  | "event"
   | "table"
   | "shop"
   | "placing"
@@ -36,12 +40,14 @@ export type MatchStage =
 
 /**
  * 阶段顺序的唯一一份（检查脚本与文档都读它）。
- * ★ 它**不是**"只能沿这个方向走"：商店可以从 table 打开、也可以回到 table；生成失败可以回 placing。
- *   允许的转移在下面每个函数里逐条写（不写一个万能 transition 表 —— 那样错误转移会被静默吞掉）。
+ * ★ 它**不是**"只能沿这个方向走"：商店可以从 table 打开、也可以回到 table；生成失败可以回 placing；
+ *   事件回合结束可以从 event 回 table。允许的转移在下面每个函数里逐条写（不写一个万能 transition 表
+ *   —— 那样错误转移会被静默吞掉）。
  */
 export const MATCH_STAGES: readonly MatchStage[] = [
   "matching",
   "stylePick",
+  "event",
   "table",
   "shop",
   "placing",
@@ -54,13 +60,14 @@ export const MATCH_STAGES: readonly MatchStage[] = [
 
 /**
  * 流程机的全部状态。
- * ★ `phaseIndex` 是**0 起始的第几期**（第 1 回合 = 0）。规则层的 `GameState.round` 是 1 起始，
- *   两者差 1 —— 第 1 轮不开商店这条判据必须拿 0 起始来判（`shopAutoOpen(phaseIndex)`），
- *   拿 round 直接判会变成"第 2 轮起才不开"，线上表现是"第一轮自动开了商店"。
+ * ★ `phaseIndex` 是**0 起始的第几个出片回合**（第 1 个出片回合 = 0）。单机一局第 1、2 回合是事件回合，
+ *   所以第 3 回合 = 第 1 段 = 0、第 4 回合 = 1……（规则层的 `GameState.round` 是 1 起始的**回合号**，
+ *   两者差的不再固定是 1 —— 差多少取决于前面有几个事件回合，见 `phaseIndexOf`）。
+ *   第 1 个出片回合不开商店这条判据必须拿这个 0 起始值来判（`shopAutoOpen(phaseIndex)`）。
  */
 export interface MatchFlowState {
   stage: MatchStage;
-  /** 0 起始：第 1 回合 = 0，第 2 回合 = 1…… */
+  /** 0 起始：第几个出片回合（第 1 个 = 0，第 2 个 = 1……） */
   phaseIndex: number;
 }
 
@@ -72,18 +79,42 @@ export function matchFlowAfterStart(): MatchFlowState {
   return { stage: "stylePick", phaseIndex: 0 };
 }
 
-/** rules.round（1 起始）→ phaseIndex（0 起始）。坏值按第 1 期算，不把 NaN 传给镜头。 */
-export function phaseIndexOf(round: number): number {
-  return Number.isFinite(round) ? Math.max(0, Math.floor(round) - 1) : 0;
+/**
+ * 规则层的回合号（1 起始）→ **出片回合的序号**（0 起始）—— 只数"已经打过的出片回合"，事件回合不算。
+ *
+ * ★★ 2026-11-28（事件回合）：单机一局 8 回合里有 2 个纯事件回合（rules.EVENT_ROUNDS = 第 1、2 回合），
+ *   出片回合是第 3~8 回合。`phaseIndex` 的语义是**第几段**（不是第几回合）：第 3 回合 = 第 1 段 = 0。
+ *   拿回合号直接减 1 会让第 4 回合变成 "phaseIndex 3"，`shopAutoOpen(3)` 又是 true —— 看上去没坏，
+ *   但第 4 回合本来该是第 2 段，利息 / 商店自动开这些"第几段"的判断会把事件回合也算进去。
+ * ★ `eventRoundCount` 由调用方给（单机 = rules.EVENT_ROUNDS.length，联机 = 0）：
+ *   联机的回合号就是服务端回合号，没有事件回合，语义退化成"回合号 − 1"（与接这一轮之前一致）。
+ * ★ 坏值按第 1 段算，不把 NaN 传给镜头。
+ */
+export function phaseIndexOf(round: number, eventRoundCount = 0): number {
+  if (!Number.isFinite(round)) return 0;
+  const events = Number.isFinite(eventRoundCount) ? Math.max(0, Math.floor(eventRoundCount)) : 0;
+  return Math.max(0, Math.floor(round) - events - 1);
 }
 
 /**
- * ★★ 第 1 轮**不**自动开商店（主人点名，2026-11-28）。
+ * 这一回合是不是**事件回合**（按"事件回合排在最前面"的排布数）。
+ * ★ 单机传 rules.EVENT_ROUNDS.length = 2；联机传 0（服务端没有事件回合）。
+ * ★ 判据放在这一份里是为了让 reconcile 不必值 import rules（流程机保持零运行时依赖、Node 直接 import）。
+ */
+export function isEventRoundOf(round: number | null | undefined, eventRoundCount: number): boolean {
+  if (round === null || round === undefined || !Number.isFinite(round)) return false;
+  const events = Number.isFinite(eventRoundCount) ? Math.max(0, Math.floor(eventRoundCount)) : 0;
+  return Math.floor(round) >= 1 && Math.floor(round) <= events;
+}
+
+/**
+ * ★★ 第 1 个出片回合**不**自动开商店（主人点名，2026-11-28；原来判的是"第 1 回合"）。
  *
  * 原来 finishStyle / nextRound 都无条件 `shopOpen: true`，第一轮一进来就是商店栏 + 相机贴着铸卡师 ——
  * 而这一轮要的是"先看桌子、选完风格回桌面，玩家手上没有卡，自己点商店才开"。
- * 判据只在**这一个函数**里：`phaseIndex === 0` = 第一轮 = 不开；第 2 轮起照旧自动开
+ * 判据只在**这一个函数**里：`phaseIndex === 0` = 第 1 个出片回合 = 不开；第 2 个出片回合起照旧自动开
  * （回合间要发利息、要买卡，跳过商店等于让玩家多按一次键）。
+ * ★ 事件回合（第 1、2 回合）根本进不到商店，调用方传的 phaseIndex 对它们恒为 0，也就不会误开。
  */
 export function shopAutoOpen(phaseIndex: number): boolean {
   return phaseIndex > 0;
@@ -141,6 +172,27 @@ export function enterVoting(flow: MatchFlowState): MatchFlowState {
   return { ...flow, stage: "voting" };
 }
 
+/**
+ * 事件回合开始（规则层 beginRound 抽到事件 / 联机退回本机事件）→ event 格。
+ * ★ 能进的两格：`stylePick`（第 1 回合就是事件回合）与 `table` / `nextPhase`（下一回合是事件回合）。
+ *   其他阶段（出片、投票、结算）进来是坏状态，按不动处理 —— 事件屏不许从出片中途弹出来。
+ * ★ 与 reconcile 是两条路：正常推进由 reconcile 从 rules.phase 翻译过来（唯一同步点）；
+ *   这个函数给显式转移 / 检查脚本用，语义与 reconcile 的 `event` 分支逐条一致（进出同一格）。
+ */
+export function enterEvent(flow: MatchFlowState): MatchFlowState {
+  if (flow.stage === "event") return flow;
+  if (flow.stage !== "stylePick" && flow.stage !== "table" && flow.stage !== "nextPhase") return flow;
+  return { ...flow, stage: "event" };
+}
+
+/**
+ * 事件回合结束 → **回桌面**（不是排行榜：事件回合没有段分、不弹排行榜）。
+ * ★ 这是主人那条流程里的"关闭事件屏 → 回桌面"；之后由 PhaseBar 的「下一回合」进下一格。
+ */
+export function closeEvent(flow: MatchFlowState): MatchFlowState {
+  return flow.stage === "event" ? { ...flow, stage: "table" } : flow;
+}
+
 /** 投票页全部投完 → 当前分数排行榜小窗（下一轮做；先占位）。 */
 export function openLeaderboard(flow: MatchFlowState): MatchFlowState {
   if (flow.stage === "leaderboard") return flow;
@@ -154,8 +206,8 @@ export function closeLeaderboard(flow: MatchFlowState): MatchFlowState {
 }
 
 /**
- * nextPhase → 下一期的桌面 / 商店。
- * ★ 第 2 期起自动开商店（`shopAutoOpen(1) === true`）；第一期的 nextPhase 理论上走不到，
+ * nextPhase → 下一期的桌面 / 商店（事件回合由 reconcile 从 rules.phase 翻到 event 格）。
+ * ★ 第 2 个出片回合起自动开商店（`shopAutoOpen(1) === true`）；第 1 个出片回合理论上走不到 nextPhase，
  *   但真走到也只会回到桌面（不开商店）—— 判据与 finishStyle 同一条，不另写。
  */
 export function advancePhase(flow: MatchFlowState, nextPhaseIndex: number): MatchFlowState {
@@ -173,12 +225,25 @@ export function advancePhase(flow: MatchFlowState, nextPhaseIndex: number): Matc
  *   原样保留；一旦离开 create（进 screening / 下一期商店），它们被下面这张表覆盖掉 —— 不会残留。
  * ★ `style` 与 `ready` 都算 stylePick：ready 是"我选完了、AI 还没选完"，那一屏仍旧是风格卡
  *   （StylePick 自己有"接着开局"的兜底），切换到一个空白对局桌面反而像是卡住了。
+ * ★★ 2026-11-28（事件回合）：`event` 翻成自己的 `event` 格（不再是 leaderboard）。事件回合结束那一拍
+ *   rules.phase 是 round-end，但**要回桌面**（主人流程：关闭事件屏 → 回桌面 → 下一回合）——
+ *   判据是"这一回合是不是事件回合"（`round` + `eventRoundCount` 两格，见 phaseIndexOf 的 ★）。
+ *   出片回合的 round-end / over 仍翻 leaderboard（结算屏 / 结束屏）。
  */
 export function reconcileMatchFlow(
   flow: MatchFlowState,
-  input: { phase: import("./types").GamePhase | null; shopOpen: boolean },
+  input: {
+    phase: import("./types").GamePhase | null;
+    shopOpen: boolean;
+    /** 规则层的回合号（1 起始）；不传 = 不判事件回合（老调用方，round-end 仍落排行榜）。 */
+    round?: number | null;
+    /** 事件回合有几个（单机 = rules.EVENT_ROUNDS.length，联机 = 0）。 */
+    eventRoundCount?: number;
+  },
 ): MatchFlowState {
   const { phase, shopOpen } = input;
+  const round = input.round ?? null;
+  const eventRoundCount = input.eventRoundCount ?? 0;
   if (phase === null) return INITIAL_MATCH_FLOW;
   let stage: MatchStage;
   switch (phase) {
@@ -186,8 +251,12 @@ export function reconcileMatchFlow(
     case "ready":
       stage = "stylePick";
       break;
+    case "event":
+      // 纯事件回合：整屏（事件屏）盖住桌面，相机停在桌面机位。
+      stage = "event";
+      break;
     case "shop":
-      // 商店栏开着 = shop；收起 = 桌面（第 1 轮不自动开商店就落在这里：phase 是 shop、shopOpen 是 false）
+      // 商店栏开着 = shop；收起 = 桌面（第 1 个出片回合不自动开商店就落在这里：phase 是 shop、shopOpen 是 false）
       stage = shopOpen ? "shop" : "table";
       break;
     case "create":
@@ -198,8 +267,10 @@ export function reconcileMatchFlow(
     case "voting":
       stage = "voting";
       break;
-    case "event":
     case "round-end":
+      // ★ 事件回合收尾 → 回桌面；出片回合收尾 → 结算屏 / 实时排行榜。
+      stage = isEventRoundOf(round, eventRoundCount) ? "table" : "leaderboard";
+      break;
     case "over":
       stage = "leaderboard";
       break;
