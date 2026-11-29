@@ -1,3 +1,15 @@
+启梦 2.85
+
+· 对局内的俯视机位改为按设备真实可视区现场解算：真机玩法面占比 80.5% → 92.34%，5 个卡位全部落在可视带内、上下溢出 0px；顶栏与底带各压薄 6px 换取可视区。
+· 对局内标签字号统一最小 8px，修掉真机上被 WebView 抬字号后的不一致；构建期加扫描防回退。
+· 商店里从铸卡师身上起手拖动不再被误判为点击：起手 8px 内才算点击，超过按环视处理（实测横拖 180px ⇒ yaw 6°，轻点仍拉近到 0.8m）。
+
+QiMeng 2.85
+
+· The in-match overhead camera is now solved live against the device's real visible area: play-area share on a real phone went 80.5% → 92.34%, all 5 card slots sit inside the visible band with 0px overflow top and bottom; the top bar and bottom band are each 6px thinner to win that space.
+· In-match label text now has an 8px minimum everywhere, fixing the mismatch caused by WebView font inflation on real devices, with a build-time scan that stops it from regressing.
+· In the shop, starting a drag on the card smith is no longer misread as a tap: only 8px of movement still counts as a tap, anything beyond orbits the view (measured: a 180px horizontal drag ⇒ yaw 6°; a light tap still zooms to 0.8m).
+
 启梦 2.84
 
 · 创意工坊的对局换成了实景房间：3D 房间改为高斯泼溅实拍（约 160 万点）；大厅与房间拆成两个场景，进大厅不再加载 24.8MB 的房间资产。
