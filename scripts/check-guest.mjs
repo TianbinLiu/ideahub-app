@@ -89,25 +89,56 @@ ok("带空格不收", !G.GUEST_KEY_RE.test("AAAA BBBB CCCC DDDD"));
 ok("带 = 不收（base64 填充不是 base64url）", !G.GUEST_KEY_RE.test("A".repeat(15) + "="));
 ok("中文不收", !G.GUEST_KEY_RE.test("这是十六个字的游客身份键啊"));
 
-// ── ③ 能力矩阵 ────────────────────────────────────────────────────
-eq("游客能玩", G.guestAllows("play"), true);
+// ── ③ 能力矩阵（2026-11-29 主人收紧：游客只能浏览视频 + 存本机）──────
+eq("游客能浏览视频", G.guestAllows("browse"), true);
 eq("游客能存本机", G.guestAllows("localSave"), true);
+eq("游客不能游玩（收紧后的规则）", G.guestAllows("play"), false);
+eq("游客不能生成内容", G.guestAllows("ai"), false);
+eq("游客没有游戏券", G.guestAllows("tickets"), false);
+eq("游客没有 token 额度 / 钱包", G.guestAllows("wallet"), false);
+eq("游客不能进创意工坊", G.guestAllows("workshop"), false);
 eq("游客不能发布", G.guestAllows("publish"), false);
 eq("游客不能社交写", G.guestAllows("social"), false);
 eq("游客不能购买充值", G.guestAllows("purchase"), false);
 eq("游客不能跨设备", G.guestAllows("crossDevice"), false);
 eq(
-  "需要正式账号的四项就是提示卡里列的那四项",
-  [...G.GUEST_FORMAL_ONLY].sort(),
-  ["crossDevice", "publish", "purchase", "social"],
+  "白名单就是浏览视频 + 存本机两项",
+  [...G.GUEST_ALLOWED].sort(),
+  ["browse", "localSave"],
 );
 eq(
-  "白名单就是玩 + 存本机两项",
-  [...G.GUEST_ALLOWED].sort(),
-  ["localSave", "play"],
+  "需要正式账号的那几项（提示卡按这个顺序列）",
+  [...G.GUEST_FORMAL_ONLY],
+  ["play", "ai", "tickets", "wallet", "workshop", "publish", "social", "purchase", "crossDevice"],
 );
 // ★ 反向：白名单里出现任何 formal-only 的一项都要红（这正是最难发现的回归）
 ok("白名单里不含任何需要正式账号的能力", G.GUEST_FORMAL_ONLY.every((f) => !G.GUEST_ALLOWED.includes(f)));
+
+// ── ③b 两个来源一处判据：在线游客以服务端为准 / 离线按本机规则 ──────
+eq("服务端能力位只覆盖这四项", [...G.SERVER_GUEST_FEATURES], ["play", "ai", "tickets", "wallet"]);
+eq("没问到（离线 / 老服务端）时手上是空的", G.guestServerCaps(), null);
+
+// 服务端说能玩（老服务端还没收紧）：在线游客**以它为准**
+G.setGuestServerCaps({ play: true });
+eq("服务端 guestPlay:true → 游客能玩（在线以服务端为准）", G.guestAllows("play"), true);
+eq("服务端没说 ai → 回到本机规则（不能生成）", G.guestAllows("ai"), false);
+eq("服务端不归它管的位仍然按本机规则（不能发布）", G.guestAllows("publish"), false);
+
+// 服务端明确说不能（本轮契约里的 guestPlay:false）→ 与本机规则同结论
+G.setGuestServerCaps({ play: false, ai: false, tickets: false, wallet: false });
+for (const f of ["play", "ai", "tickets", "wallet"]) eq(`服务端 ${f}:false → 不能`, G.guestAllows(f), false);
+eq("服务端四位之外仍按本机规则（不能进创意工坊）", G.guestAllows("workshop"), false);
+
+// 服务端放行券 / 额度（部分开）：只影响对应那一位
+G.setGuestServerCaps({ tickets: true });
+eq("服务端 guestTickets:true → 券放行", G.guestAllows("tickets"), true);
+eq("但额度没放行 → 仍然不能", G.guestAllows("wallet"), false);
+
+// 作废（换账号 / 断网）：回到本机规则，不留上一场的结论
+G.setGuestServerCaps(null);
+eq("作废后回到本机规则：不能玩", G.guestAllows("play"), false);
+eq("作废后回到本机规则：不能看券", G.guestAllows("tickets"), false);
+eq("作废后仍然能浏览视频", G.guestAllows("browse"), true);
 
 // ── ④ 启动入口开关（优先级：地址栏 > 本机存储 > 构建期 > 缺省） ──────
 eq("缺省入口是 game（新启动）", B.DEFAULT_BOOT_ENTRY, "game");

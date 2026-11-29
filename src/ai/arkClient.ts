@@ -16,6 +16,7 @@ import { i18n } from "@lingui/core";
 import { t } from "@lingui/core/macro";
 import { API_BASE, API_ON, getToken, withAppVersion } from "../api/client";
 import { frozenLine, planRequiredLine, regionDeniedLine, syncRemoteWallet } from "../data/account";
+import { guestBlocksAi } from "../data/guestGate";
 import { probeServerCaps } from "../data/serverCaps";
 import { noteRegionDenied } from "../data/videoZone";
 import { isMinimaxV2VideoUrl } from "../data/upstreamVideo";
@@ -43,6 +44,22 @@ export function syncWalletFromHeaders(h: Headers): void {
 }
 
 declare const __AI_REAL__: boolean;
+
+/**
+ * 游客硬闸（2026-11-29，主人收紧游客权限：「游客不可游玩、不给券和 AI 额度」）。
+ *
+ * ★★ 为什么在**这一层**还要再拦一次：界面入口已经在十几处调 blockedForGuest("ai")，
+ *   但生成请求不只有"人点按钮"这一条路 —— 回执重试、自动重启的取回、深链、以及将来漏接的入口。
+ *   这是前端最后一道死闸：只要它不是正式账号，一发生成请求都不许发出去（抛错、见铁律八）。
+ *   服务端还有第三道（对游客 403 GUEST_FORBIDDEN），前后端双闸。
+ * ★ 判据只有 data/guest.guestAllows("ai")（在线游客以服务端 guestAi 为准，离线按本机规则 false）。
+ * ★ 只加在**新建内容 / 新花一笔钱**的入口上；读状态、取回已付过钱的成片、转存不算。
+ */
+function guestStop(): void {
+  if (guestBlocksAi()) {
+    throw new Error(t`游客不能生成内容：升级为正式账号后才能出片、铸卡、用 AI。`);
+  }
+}
 
 /**
  * 「这台机器上 AI 到底是真的吗」。
@@ -939,6 +956,7 @@ export async function generateImage(
   prompt: string,
   opts?: { size?: string; imageRefs?: string[]; model?: string },
 ): Promise<string> {
+  guestStop();
   const model = opts?.model ?? MODELS.image;
   const body: Record<string, unknown> = {
     model,
@@ -1069,6 +1087,7 @@ function groupOf(g: Record<string, unknown>): ImageGroupState {
  * ★ 受理那一发**没收到回包**（ArkNoReply）≠ 没受理：服务端可能已经扣了钱、开画了 —— 调用方先问 listImageGroups 接回来，别直接再发一组。
  */
 export async function startImageGroup(req: ImageGroupRequest): Promise<{ id: string; prepaid: number; unitCost: number }> {
+  guestStop();
   // 请求体带着参考图（可能是几 MB 的 dataURL），慢网上行要给足；但别超过 Cloudflare 的 125 秒（超了也是白等）
   const res = await fetch(`${BASE}/image-groups`, {
     method: "POST",
@@ -1729,6 +1748,7 @@ export async function generateVideo(
     payWithTicket?: boolean;
   },
 ): Promise<string> {
+  guestStop();
   const model = opts?.model ?? MODELS.video;
   const refs = opts?.refImages ?? [];
   const refVideoUrl = opts?.refVideoUrl;
@@ -1983,6 +2003,7 @@ export async function generate3dModel(
   /** 一次轮询的状态 + 已等秒数；句子由调用方按界面语言写（同 ArkProgress 的 ★） */
   onProgress?: (ev: { status: string; sec: number }) => void,
 ): Promise<string> {
+  guestStop();
   const created = await arkFetch<{ id: string }>(
     "/contents/generations/tasks",
     {
@@ -2028,6 +2049,7 @@ export async function generate3dModel(
  *  images 是抽帧的 dataURL；帧数越多越慢、请求体越大，调用方自己控制在个位数。
  *  ★ **不是越多越贵**：走的是 /chat/completions，服务端按一次 chat 定额收（CHAT_TURN_TOKENS），与塞几张图无关。 */
 export async function chatVision(system: string, text: string, images: string[]): Promise<string> {
+  guestStop();
   const out = await arkFetch<{ choices: Array<{ message: { content: string } }> }>(
     "/chat/completions",
     {
@@ -2071,6 +2093,7 @@ export interface ChatTurn {
  * （NPC 气泡只有三行高），而且长回复更容易漂出人设。
  */
 export async function chatTurns(system: string, turns: ChatTurn[]): Promise<string> {
+  guestStop();
   const out = await arkFetch<{ choices: Array<{ message: { content: string } }> }>(
     "/chat/completions",
     {
@@ -2111,6 +2134,7 @@ export async function chatBounded(
   maxTokens: number,
   timeoutMs: number,
 ): Promise<{ text: string; truncated: boolean }> {
+  guestStop();
   const out = await arkFetch<{ choices: Array<{ message: { content: string }; finish_reason?: string }> }>(
     "/chat/completions",
     {

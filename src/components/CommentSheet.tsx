@@ -189,6 +189,8 @@ export default function CommentSheet({ video, onClose, autoFocus }: { video: Vid
   }
 
   function toggleLike(c: VideoComment) {
+    // 游客（2026-11-29 收紧权限）：评论点赞也是写操作（与发评论同一道闸，服务端 403）
+    if (blockedForGuest("social", "like")) return;
     setCommentLike(video.id, c.id, !c.liked);
     setList([...video.comments]); // 计数是原地改的，换个数组引用把渲染顶出去
     navigator.vibrate?.(8);

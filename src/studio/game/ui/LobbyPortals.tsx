@@ -35,6 +35,7 @@ import { useLingui } from "@lingui/react/macro";
 import { useNavigate } from "react-router";
 import { useAuthState } from "../../../hooks/useAccount";
 import { isRemoteMode } from "../../../data/account";
+import { blockedForGuest } from "../../../data/guestGate";
 import { showToast } from "../../../data/toast";
 import { useEnterVerticalPage, type LobbyVerticalPath } from "./lobbyEntryReturn";
 
@@ -76,6 +77,11 @@ export default function LobbyPortals() {
    */
   const go = (entry: EntrySpec) => {
     const label = t(entry.label);
+    // ★ 游客（2026-11-29 主人收紧权限：「游客只能点击手机入口去浏览视频」）：
+    //   这一排里**只有手机入口（视频流）能点**。创意工坊是造内容 / 逛市场的地方，点了弹升级卡；
+    //   「我的」仍然进得去 —— 那一页只读（自己的资料、草稿、关注列表都拦着写操作），
+    //   而且游客的升级横幅就住在那里（判据只有 blockedForGuest 一处，不在这里另判身份）。
+    if (entry.key === "workshop" && blockedForGuest("workshop")) return;
     if (auth === "out") {
       showToast(t`先登录再进「${label}」`, 3200);
       navigate(`/login?next=${encodeURIComponent(entry.to)}`);

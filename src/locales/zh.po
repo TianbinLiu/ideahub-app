@@ -5617,6 +5617,14 @@ msgstr "token 余额不足：这一步需要更多，余额 {have}——去「�
 msgid "token 是 App 里唯一的计量单位：问一次 AI 客服 {0}，画一张画面约 {1}，高清出 5 秒片约 {2}。按钮上的 ⚡ 就是这一下要花的数。"
 msgstr "token 是 App 里唯一的计量单位：问一次 AI 客服 {0}，画一张画面约 {1}，高清出 5 秒片约 {2}。按钮上的 ⚡ 就是这一下要花的数。"
 
+#: src/studio/game/ui/Lobby.tsx
+msgid "token 额度与钱包要正式账号：游客没有余额，也充不了值（点一下看怎么升级）"
+msgstr "token 额度与钱包要正式账号：游客没有余额，也充不了值（点一下看怎么升级）"
+
+#: src/components/auth/GuestGateHost.tsx
+msgid "token 额度与钱包要正式账号：游客没有余额，也没有充值与商店。"
+msgstr "token 额度与钱包要正式账号：游客没有余额，也没有充值与商店。"
+
 #: src/pages/ProfilePage.tsx
 msgid "UID 已复制"
 msgstr "UID 已复制"
@@ -6895,8 +6903,12 @@ msgid "不用模板（退回普通段）"
 msgstr "不用模板（退回普通段）"
 
 #: src/pages/StartPage.tsx
-msgid "不用注册，直接进大厅"
-msgstr "不用注册，直接进大厅"
+msgid "不用注册，先看视频"
+msgstr "不用注册，先看视频"
+
+#: src/pages/StartPage.tsx
+#~ msgid "不用注册，直接进大厅"
+#~ msgstr "不用注册，直接进大厅"
 
 #: src/pages/CreatePage.tsx
 msgid "不用素材卡，直接写"
@@ -8912,6 +8924,12 @@ msgstr "先去挂卡，点名句会填进这里（可改）"
 msgid "先去看作品"
 msgstr "先去看作品"
 
+#: src/components/auth/GuestDenied.tsx
+#: src/components/auth/GuestGateHost.tsx
+#: src/pages/PublishPage.tsx
+msgid "先去看视频"
+msgstr "先去看视频"
+
 #: src/components/ForgeOverlay.tsx
 msgid "先去逛逛，好了叫我"
 msgstr "先去逛逛，好了叫我"
@@ -8935,9 +8953,12 @@ msgid "先听一遍：要的是<0>这个人说话</0>的干净片段。用 {0} �
 msgstr "先听一遍：要的是<0>这个人说话</0>的干净片段。用 {0} 出片、台词写在引号里时， 会把这段声音发给 AI 作音色参考（免费）。样本只存在这台设备上，分享卡片不带它。"
 
 #: src/components/auth/GuestUpgradePanel.tsx
-#: src/pages/PublishPage.tsx
-msgid "先回大厅玩"
-msgstr "先回大厅玩"
+msgid "先回大厅"
+msgstr "先回大厅"
+
+#: src/components/auth/GuestUpgradePanel.tsx
+#~ msgid "先回大厅玩"
+#~ msgstr "先回大厅玩"
 
 #: src/pages/CutPage.tsx
 msgid "先存起来，圈完所有要改的地方再一次性重新生成"
@@ -9130,8 +9151,8 @@ msgid "先给这条技能起个名字"
 msgstr "先给这条技能起个名字"
 
 #: src/components/auth/GuestGateHost.tsx
-msgid "先继续玩"
-msgstr "先继续玩"
+#~ msgid "先继续玩"
+#~ msgstr "先继续玩"
 
 #: src/components/auth/GuestUpgradePanel.tsx
 #: src/pages/StartPage.tsx
@@ -9499,8 +9520,12 @@ msgid "关注的创作者还没有新作品"
 msgstr "关注的创作者还没有新作品"
 
 #: src/components/auth/GuestGateHost.tsx
-msgid "关注要正式账号。游客可以先玩、先存本机。"
-msgstr "关注要正式账号。游客可以先玩、先存本机。"
+msgid "关注要正式账号。游客可以先浏览视频、存本机草稿。"
+msgstr "关注要正式账号。游客可以先浏览视频、存本机草稿。"
+
+#: src/components/auth/GuestGateHost.tsx
+#~ msgid "关注要正式账号。游客可以先玩、先存本机。"
+#~ msgstr "关注要正式账号。游客可以先玩、先存本机。"
 
 #: src/components/flow/ModePicker.tsx
 msgid "关键帧 {panelPrice}，视频约 {fxVideo} / {fxSec} 秒"
@@ -10695,6 +10720,10 @@ msgstr "创建属于你的视频模板"
 msgid "创意工坊"
 msgstr "创意工坊"
 
+#: src/components/auth/GuestGateHost.tsx
+msgid "创意工坊要正式账号：游客只能浏览视频。"
+msgstr "创意工坊要正式账号：游客只能浏览视频。"
+
 #: src/components/flow/SkillPanel.tsx
 #: src/components/VideoCardAnnotator.tsx
 #: src/pages/SupportPersonaNewPage.tsx
@@ -11036,6 +11065,10 @@ msgstr "刷新 5 张新卡。有免费刷新券时先用券"
 msgid "刷新补贴"
 msgstr "刷新补贴"
 
+#: src/studio/game/ui/Lobby.tsx
+msgid "券"
+msgstr "券"
+
 #: src/ai/failCharge.ts
 msgctxt "失败提示括号里说钱的短语（会被当占位符 moneyBrief 嵌进括号：英文小写开头、不带句号）"
 msgid "券会退回"
@@ -11244,8 +11277,8 @@ msgid "加段：{0}"
 msgstr "加段：{0}"
 
 #: src/pages/ProfilePage.tsx
-msgid "加购 token · 充值后才有"
-msgstr "加购 token · 充值后才有"
+#~ msgid "加购 token · 充值后才有"
+#~ msgstr "加购 token · 充值后才有"
 
 #: src/pages/ProfilePage.tsx
 msgid "加购 token · 直充 / 新人额度 / 创作收益，不过期"
@@ -11409,16 +11442,26 @@ msgstr "升级 {finLabel}"
 #~ msgid "升级 1080p"
 #~ msgstr "升级 1080p"
 
+#: src/components/auth/GuestDenied.tsx
 #: src/components/auth/GuestGateHost.tsx
 #: src/pages/ProfilePage.tsx
 #: src/pages/PublishPage.tsx
 #: src/pages/StartPage.tsx
+#: src/studio/game/ui/Lobby.tsx
 msgid "升级为正式账号"
 msgstr "升级为正式账号"
 
 #: src/components/auth/GuestGateHost.tsx
-msgid "升级为正式账号后：发布作品、关注评论私信、充值购买、换设备也找得到进度。"
-msgstr "升级为正式账号后：发布作品、关注评论私信、充值购买、换设备也找得到进度。"
+#~ msgid "升级为正式账号后：发布作品、关注评论私信、充值购买、换设备也找得到进度。"
+#~ msgstr "升级为正式账号后：发布作品、关注评论私信、充值购买、换设备也找得到进度。"
+
+#: src/components/auth/GuestGateHost.tsx
+msgid "升级为正式账号后：游玩、生成内容、领游戏券与 token 额度、发布作品、关注评论私信、换设备同步。"
+msgstr "升级为正式账号后：游玩、生成内容、领游戏券与 token 额度、发布作品、关注评论私信、换设备同步。"
+
+#: src/pages/ProfilePage.tsx
+msgid "升级为正式账号后才有额度、充值与商店"
+msgstr "升级为正式账号后才有额度、充值与商店"
 
 #: src/studio/game/labels.ts
 #~ msgid "半调印刷 ＋ 镀铬高光"
@@ -12404,6 +12447,10 @@ msgctxt "首页右侧栏图标下的短标签（一行放得下）"
 msgid "发弹幕"
 msgstr "发弹幕"
 
+#: src/components/auth/GuestGateHost.tsx
+msgid "发弹幕要正式账号。游客可以先浏览视频、存本机草稿。"
+msgstr "发弹幕要正式账号。游客可以先浏览视频、存本机草稿。"
+
 #: src/components/DanmakuInput.tsx
 msgid "发条友善的弹幕"
 msgstr "发条友善的弹幕"
@@ -12971,6 +13018,14 @@ msgstr "只能发布自己自建的方案（内置那几套本来就人人都有
 #: src/studio/flowStore.ts
 msgid "只能延长最后一段：延长出来的是接在它后面的新一段，接在中间会把后面那几段的接缝打断"
 msgstr "只能延长最后一段：延长出来的是接在它后面的新一段，接在中间会把后面那几段的接缝打断"
+
+#: src/pages/ProfilePage.tsx
+msgid "只能浏览视频、存本机；开局 / 商店 / 券与 AI / 发布要正式账号。"
+msgstr "只能浏览视频、存本机；开局 / 商店 / 券与 AI / 发布要正式账号。"
+
+#: src/pages/ProfilePage.tsx
+msgid "只能浏览视频、把草稿和卡片存本机；开局游玩、生成内容、券与额度、发布作品、关注评论、充值购买都要正式账号。"
+msgstr "只能浏览视频、把草稿和卡片存本机；开局游玩、生成内容、券与额度、发布作品、关注评论、充值购买都要正式账号。"
 
 #: src/components/VideoTemplateExtractor.tsx
 msgid "只认人、不出片 · 约 {ownRefPrice}"
@@ -15285,6 +15340,10 @@ msgstr "工坊工程没能留在这台设备上（存储空间不足或浏览器
 #~ msgid "工坊是什么"
 #~ msgstr "工坊是什么"
 
+#: src/studio/StudioPage.tsx
+msgid "工坊桌面、开局与对局都要正式账号。把手机横过来回大厅，或者现在就去视频流。"
+msgstr "工坊桌面、开局与对局都要正式账号。把手机横过来回大厅，或者现在就去视频流。"
+
 #: src/components/DraftSheet.tsx
 msgid "工坊模式"
 msgstr "工坊模式"
@@ -16531,6 +16590,10 @@ msgstr "开始识别"
 #: src/components/blockout/DetectRolesEntry.tsx
 msgid "开始识别（{price}）"
 msgstr "开始识别（{price}）"
+
+#: src/components/auth/GuestGateHost.tsx
+msgid "开局、匹配、房间和对局里的商店都要正式账号。游客现在只能浏览视频。"
+msgstr "开局、匹配、房间和对局里的商店都要正式账号。游客现在只能浏览视频。"
 
 #: src/studio/StudioPage.tsx
 msgid "开局后，背包里的角色卡与场景卡会摊到桌面的 5 个卡位上"
@@ -19447,6 +19510,10 @@ msgstr "收藏没成功：{why}"
 #: src/pages/ProfilePage.tsx
 msgid "收藏的这几条都打不开了：作者删了，或者改成了仅自己可见"
 msgstr "收藏的这几条都打不开了：作者删了，或者改成了仅自己可见"
+
+#: src/components/auth/GuestGateHost.tsx
+msgid "收藏要正式账号。游客可以先浏览视频、存本机草稿。"
+msgstr "收藏要正式账号。游客可以先浏览视频、存本机草稿。"
 
 #. 定语，接在「目前没有…的出片模型」中间（认证素材 = 卡上勾了「火山引擎适用」）；英文：accepts verified portrait assets
 #: src/data/account.ts
@@ -24059,21 +24126,70 @@ msgstr "渲染视频"
 msgid "游客"
 msgstr "游客"
 
-#: src/pages/ProfilePage.tsx
-msgid "游客可以领免费的 token、玩游戏；充值 / 购买套餐要正式账号。绑定之后余额与订单都会接到这个账号上。"
-msgstr "游客可以领免费的 token、玩游戏；充值 / 购买套餐要正式账号。绑定之后余额与订单都会接到这个账号上。"
+#: src/pages/FeedPage.tsx
+msgid "游客 · 升级为正式账号"
+msgstr "游客 · 升级为正式账号"
 
-#: src/components/auth/GuestGateHost.tsx
-msgid "游客现在可以：玩大厅与对局、浏览作品、把草稿和卡片存本机。"
-msgstr "游客现在可以：玩大厅与对局、浏览作品、把草稿和卡片存本机。"
+#: src/studio/game/ui/MatchLobbyB.tsx
+msgid "游客不能开局：这一下要正式账号（点它看怎么升级）。"
+msgstr "游客不能开局：这一下要正式账号（点它看怎么升级）。"
+
+#: src/ai/arkClient.ts
+msgid "游客不能生成内容：升级为正式账号后才能出片、铸卡、用 AI。"
+msgstr "游客不能生成内容：升级为正式账号后才能出片、铸卡、用 AI。"
+
+#: src/ai/minimaxVideo.ts
+msgid "游客不能生成内容：升级为正式账号后才能出片。"
+msgstr "游客不能生成内容：升级为正式账号后才能出片。"
+
+#: src/studio/game/ui/MatchLobbyB.tsx
+msgid "游客不能进房间：凭码加入要正式账号。"
+msgstr "游客不能进房间：凭码加入要正式账号。"
+
+#: src/studio/StudioPage.tsx
+msgid "游客只能浏览视频"
+msgstr "游客只能浏览视频"
 
 #: src/pages/StartPage.tsx
-msgid "游客能玩大厅与对局、把草稿和卡片存本机；发布、社交、充值要正式账号，随时可以绑定。"
-msgstr "游客能玩大厅与对局、把草稿和卡片存本机；发布、社交、充值要正式账号，随时可以绑定。"
+msgid "游客只能浏览视频、把草稿存本机；开局、商店、券与 AI、发布都要正式账号，随时可以绑定。"
+msgstr "游客只能浏览视频、把草稿存本机；开局、商店、券与 AI、发布都要正式账号，随时可以绑定。"
 
 #: src/pages/PublishPage.tsx
-msgid "游客能玩大厅与对局、把草稿和卡片存本机。绑定邮箱或手机号之后，就能把作品发出去、让别人看到。"
-msgstr "游客能玩大厅与对局、把草稿和卡片存本机。绑定邮箱或手机号之后，就能把作品发出去、让别人看到。"
+msgid "游客只能浏览视频、把草稿存本机。绑定邮箱或手机号之后，就能把作品发出去、让别人看到。"
+msgstr "游客只能浏览视频、把草稿存本机。绑定邮箱或手机号之后，就能把作品发出去、让别人看到。"
+
+#: src/studio/game/ui/Lobby.tsx
+msgid "游客只能浏览视频：开局、商店、券与 AI 都要正式账号。"
+msgstr "游客只能浏览视频：开局、商店、券与 AI 都要正式账号。"
+
+#: src/pages/ProfilePage.tsx
+#~ msgid "游客可以领免费的 token、玩游戏；充值 / 购买套餐要正式账号。绑定之后余额与订单都会接到这个账号上。"
+#~ msgstr "游客可以领免费的 token、玩游戏；充值 / 购买套餐要正式账号。绑定之后余额与订单都会接到这个账号上。"
+
+#: src/pages/ProfilePage.tsx
+msgid "游客没有 token 额度"
+msgstr "游客没有 token 额度"
+
+#: src/pages/ProfilePage.tsx
+msgid "游客没有 token 额度，也没有充值与商店。升级为正式账号后额度、充值与套餐才会开通；绑定沿用这个账号，进度不用搬。"
+msgstr "游客没有 token 额度，也没有充值与商店。升级为正式账号后额度、充值与套餐才会开通；绑定沿用这个账号，进度不用搬。"
+
+#: src/components/auth/GuestDenied.tsx
+#: src/components/auth/GuestGateHost.tsx
+msgid "游客现在可以：浏览视频流与分区、看作品详情和评论、搜索；把草稿存本机。"
+msgstr "游客现在可以：浏览视频流与分区、看作品详情和评论、搜索；把草稿存本机。"
+
+#: src/components/auth/GuestGateHost.tsx
+#~ msgid "游客现在可以：玩大厅与对局、浏览作品、把草稿和卡片存本机。"
+#~ msgstr "游客现在可以：玩大厅与对局、浏览作品、把草稿和卡片存本机。"
+
+#: src/pages/StartPage.tsx
+#~ msgid "游客能玩大厅与对局、把草稿和卡片存本机；发布、社交、充值要正式账号，随时可以绑定。"
+#~ msgstr "游客能玩大厅与对局、把草稿和卡片存本机；发布、社交、充值要正式账号，随时可以绑定。"
+
+#: src/pages/PublishPage.tsx
+#~ msgid "游客能玩大厅与对局、把草稿和卡片存本机。绑定邮箱或手机号之后，就能把作品发出去、让别人看到。"
+#~ msgstr "游客能玩大厅与对局、把草稿和卡片存本机。绑定邮箱或手机号之后，就能把作品发出去、让别人看到。"
 
 #: src/pages/ProfilePage.tsx
 msgid "游客身份"
@@ -24095,6 +24211,14 @@ msgstr "游戏券：每月 {ticketLimit} 张，出片扣 {ticketPerGen} 张、�
 #: src/studio/game/reasons.ts
 msgid "游戏券只能用在出片上：这一发不是出片（出图 / 对话 / 建模），所以没有受理、也没有扣费。"
 msgstr "游戏券只能用在出片上：这一发不是出片（出图 / 对话 / 建模），所以没有受理、也没有扣费。"
+
+#: src/components/auth/GuestGateHost.tsx
+msgid "游戏券要正式账号：游客不发放游戏券，也不消耗任何生成额度。"
+msgstr "游戏券要正式账号：游客不发放游戏券，也不消耗任何生成额度。"
+
+#: src/studio/game/ui/Lobby.tsx
+msgid "游戏券要正式账号：游客不发放游戏券（点一下看怎么升级）"
+msgstr "游戏券要正式账号：游客不发放游戏券（点一下看怎么升级）"
 
 #: src/components/flow/EffectWizard.tsx
 msgid "游戏英雄登场"
@@ -24590,6 +24714,10 @@ msgstr "点赞失败，稍后再试。"
 #: src/studio/game/ui/VotingPanel.tsx
 msgid "点赞数（热度）"
 msgstr "点赞数（热度）"
+
+#: src/components/auth/GuestGateHost.tsx
+msgid "点赞要正式账号。游客可以先浏览视频、存本机草稿。"
+msgstr "点赞要正式账号。游客可以先浏览视频、存本机草稿。"
 
 #: src/pages/AdminPage.tsx
 msgid "点过的赞"
@@ -25173,6 +25301,11 @@ msgstr "生成中…"
 #: src/studio/game/ui/GenSheet.tsx
 msgid "生成中…可以关掉这个窗，进度在流水线上"
 msgstr "生成中…可以关掉这个窗，进度在流水线上"
+
+#: src/components/auth/GuestDenied.tsx
+#: src/components/auth/GuestGateHost.tsx
+msgid "生成内容（出片、铸卡、AI 对话）要正式账号：游客不发放 AI 额度。"
+msgstr "生成内容（出片、铸卡、AI 对话）要正式账号：游客不发放 AI 额度。"
 
 #. placeholder {0}: priceTag(CHAT_TURN_TOKENS)
 #: src/pages/QuickModePage.tsx
@@ -27036,8 +27169,12 @@ msgid "离线模式转不出永久地址"
 msgstr "离线模式转不出永久地址"
 
 #: src/components/auth/GuestGateHost.tsx
-msgid "私信要正式账号。游客可以先玩、先存本机。"
-msgstr "私信要正式账号。游客可以先玩、先存本机。"
+msgid "私信要正式账号。游客可以先浏览视频、存本机草稿。"
+msgstr "私信要正式账号。游客可以先浏览视频、存本机草稿。"
+
+#: src/components/auth/GuestGateHost.tsx
+#~ msgid "私信要正式账号。游客可以先玩、先存本机。"
+#~ msgstr "私信要正式账号。游客可以先玩、先存本机。"
 
 #: src/pages/AdminPage.tsx
 msgid "私密"
@@ -28771,12 +28908,20 @@ msgid "绑定的就是这个游客账号：卡片、卡组、对局记录都还�
 msgstr "绑定的就是这个游客账号：卡片、卡组、对局记录都还在，不用搬家。"
 
 #: src/components/auth/GuestUpgradePanel.tsx
-msgid "绑定要连服务器。现在这台设备没连上，游客可以照常玩、照常存本机。"
-msgstr "绑定要连服务器。现在这台设备没连上，游客可以照常玩、照常存本机。"
+msgid "绑定要连服务器。现在这台设备没连上，游客可以照常浏览视频、照常存本机。"
+msgstr "绑定要连服务器。现在这台设备没连上，游客可以照常浏览视频、照常存本机。"
+
+#: src/components/auth/GuestUpgradePanel.tsx
+#~ msgid "绑定要连服务器。现在这台设备没连上，游客可以照常玩、照常存本机。"
+#~ msgstr "绑定要连服务器。现在这台设备没连上，游客可以照常玩、照常存本机。"
 
 #: src/pages/StartPage.tsx
-msgid "绑定邮箱或手机号，就能发布作品、关注评论、充值购买、换设备同步。 绑定的还是这个游客账号，进度不用搬。"
-msgstr "绑定邮箱或手机号，就能发布作品、关注评论、充值购买、换设备同步。 绑定的还是这个游客账号，进度不用搬。"
+#~ msgid "绑定邮箱或手机号，就能发布作品、关注评论、充值购买、换设备同步。 绑定的还是这个游客账号，进度不用搬。"
+#~ msgstr "绑定邮箱或手机号，就能发布作品、关注评论、充值购买、换设备同步。 绑定的还是这个游客账号，进度不用搬。"
+
+#: src/pages/StartPage.tsx
+msgid "绑定邮箱或手机号，就能游玩、生成内容、领游戏券与 token 额度、发布作品、关注评论、换设备同步。 绑定的还是这个游客账号，进度不用搬。"
+msgstr "绑定邮箱或手机号，就能游玩、生成内容、领游戏券与 token 额度、发布作品、关注评论、换设备同步。 绑定的还是这个游客账号，进度不用搬。"
 
 #: src/data/account.ts
 msgid "绑定需要联网，连上服务器后再试"
@@ -29336,12 +29481,12 @@ msgid "能按参考视频出片的「{refNames}」是会员档——开通会员
 msgstr "能按参考视频出片的「{refNames}」是会员档——开通会员套餐（或充值过任意一笔）后可用"
 
 #: src/pages/ProfilePage.tsx
-msgid "能玩、能存本机；发布 / 社交 / 充值要正式账号。"
-msgstr "能玩、能存本机；发布 / 社交 / 充值要正式账号。"
+#~ msgid "能玩、能存本机；发布 / 社交 / 充值要正式账号。"
+#~ msgstr "能玩、能存本机；发布 / 社交 / 充值要正式账号。"
 
 #: src/pages/ProfilePage.tsx
-msgid "能玩大厅与对局、把草稿和卡片存本机；发布作品、关注评论、充值购买要正式账号。"
-msgstr "能玩大厅与对局、把草稿和卡片存本机；发布作品、关注评论、充值购买要正式账号。"
+#~ msgid "能玩大厅与对局、把草稿和卡片存本机；发布作品、关注评论、充值购买要正式账号。"
+#~ msgstr "能玩大厅与对局、把草稿和卡片存本机；发布作品、关注评论、充值购买要正式账号。"
 
 #. 定语，接在「目前没有…的出片模型」中间；英文写成接在 video model that 后面的动词短语：can run blockout templates
 #: src/data/account.ts
@@ -30284,8 +30429,12 @@ msgid "评论管理列表"
 msgstr "评论管理列表"
 
 #: src/components/auth/GuestGateHost.tsx
-msgid "评论要正式账号。游客可以先玩、先存本机。"
-msgstr "评论要正式账号。游客可以先玩、先存本机。"
+msgid "评论要正式账号。游客可以先浏览视频、存本机草稿。"
+msgstr "评论要正式账号。游客可以先浏览视频、存本机草稿。"
+
+#: src/components/auth/GuestGateHost.tsx
+#~ msgid "评论要正式账号。游客可以先玩、先存本机。"
+#~ msgstr "评论要正式账号。游客可以先玩、先存本机。"
 
 #: src/pages/CustomCardPage.tsx
 msgid "识别一次 {recogPrice} token，余额 {balance} 不够——去「我的」页充值，或者自己填"
@@ -31161,6 +31310,7 @@ msgstr "近期热播"
 msgid "返修：{0}"
 msgstr "返修：{0}"
 
+#: src/components/auth/GuestDenied.tsx
 #: src/components/AvatarPicker.tsx
 #: src/components/IconTapButton.tsx
 #: src/pages/VideoPage.tsx
@@ -33282,6 +33432,10 @@ msgstr "这一页没画出来"
 msgid "这一页管素材，成片在工坊"
 msgstr "这一页管素材，成片在工坊"
 
+#: src/components/auth/GuestDenied.tsx
+msgid "这一页要正式账号"
+msgstr "这一页要正式账号"
+
 #: src/pages/VideoEditorPage.tsx
 msgid "这一页需要从上传或模板页进来"
 msgstr "这一页需要从上传或模板页进来"
@@ -34598,8 +34752,12 @@ msgid "这是延长段（接着上一段的成片往后拍），做法是固定�
 msgstr "这是延长段（接着上一段的成片往后拍），做法是固定的——想换做法就删掉这一段，再加一段"
 
 #: src/components/auth/GuestGateHost.tsx
-msgid "这是正式账号才有的能力。游客可以先玩、先存本机。"
-msgstr "这是正式账号才有的能力。游客可以先玩、先存本机。"
+#~ msgid "这是正式账号才有的能力。游客可以先玩、先存本机。"
+#~ msgstr "这是正式账号才有的能力。游客可以先玩、先存本机。"
+
+#: src/components/auth/GuestGateHost.tsx
+msgid "这是正式账号才有的能力。游客现在只能浏览视频。"
+msgstr "这是正式账号才有的能力。游客现在只能浏览视频。"
 
 #: src/components/auth/GuestGateHost.tsx
 msgid "这是正式账号的能力"
@@ -36617,6 +36775,10 @@ msgstr "领取"
 #: src/studio/game/labels.ts
 msgid "颗粒感胶片、浅景深光斑，像从旧录像带里截下来的一帧。"
 msgstr "颗粒感胶片、浅景深光斑，像从旧录像带里截下来的一帧。"
+
+#: src/studio/game/ui/Lobby.tsx
+msgid "额度"
+msgstr "额度"
 
 #: src/types.ts
 msgid "风格"

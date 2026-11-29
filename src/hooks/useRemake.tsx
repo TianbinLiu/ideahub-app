@@ -7,6 +7,7 @@ import { useLingui } from "@lingui/react/macro";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { useApplyTemplate } from "../components/flow/useApplyTemplate";
+import { blockedForGuest } from "../data/guestGate";
 import { showToast } from "../data/toast";
 import { remakeNodesOf, remakeableOf, useFlow } from "../studio/flowStore";
 import type { VideoItem, VideoSegment } from "../types";
@@ -31,6 +32,10 @@ export function useRemake(
   const canRemake = !!video && !locked && remakeableOf(segments);
 
   function remake() {
+    // ★ 游客（2026-11-29 收紧权限）：做同款 = 把别人的配方铺成一条流水线再出片，
+    //   属于"生成内容"。首页与作品详情页共用这一份，所以在**这一处**拦（弹统一升级卡），
+    //   不靠两个调用点各写一遍（那份守卫已经有两次分叉的前科，见文件头）。
+    if (blockedForGuest("ai")) return;
     if (!canRemake || !video) return;
     guard(
       () => {

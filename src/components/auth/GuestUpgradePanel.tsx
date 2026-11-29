@@ -135,10 +135,10 @@ export default function GuestUpgradePanel({ next, onDone }: GuestUpgradePanelPro
     return (
       <div className="flex flex-col items-center gap-3 py-4 text-center">
         <p className="text-sm leading-relaxed text-slate-300">
-          <Trans>绑定要连服务器。现在这台设备没连上，游客可以照常玩、照常存本机。</Trans>
+          <Trans>绑定要连服务器。现在这台设备没连上，游客可以照常浏览视频、照常存本机。</Trans>
         </p>
         <button onClick={() => onDone(next)} className="rounded-xl bg-brand px-4 py-2 text-sm font-bold text-ink">
-          <Trans>先回大厅玩</Trans>
+          <Trans>先回大厅</Trans>
         </button>
       </div>
     );

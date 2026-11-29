@@ -31,6 +31,7 @@ import { startGuest, authState, isGuest, isRemoteMode } from "../data/account";
 import { fetchCapabilities, type AuthCapabilities } from "../api/auth";
 import { recordTermsAccepted, termsPendingAccepted } from "../data/agreements";
 import { setGuestEntryAvailable } from "../data/guestGate";
+import { applyGuestCaps, refreshGuestCaps } from "../data/guestCaps";
 import { showToast } from "../data/toast";
 
 /** 加载页最短展示：再快的热启动也让人看清"这是游戏启动"（且给启动动画一个可截图的窗口） */
@@ -73,6 +74,10 @@ export default function StartPage() {
       setCaps(c);
       setCapsDone(true);
       setGuestEntryAvailable(c?.guestEnabled === true);
+      // 游客能力位（2026-11-29 收紧）：这一发本来就要问，顺手把 guestPlay / guestAi /
+      // guestTickets / guestWallet 落进规则层（data/guest.guestAllows 一处判），
+      // 省掉 App 根 GuestCapsProbe 再多发一次（它自己有单飞 + 节流，这里落地之后就不会再问）
+      applyGuestCaps(c);
     });
     return () => {
       alive = false;
@@ -146,6 +151,9 @@ export default function StartPage() {
         // created = 服务端这一次新建了匿名账号且本机以前来过 → 旧游客过期了。如实说一句。
         showToast(t`上一个游客身份已过期，已经为你建了一个新的游客账号；旧数据找不回了`, 7000);
       }
+      // ★ 2026-11-29（收紧游客权限）：能力位以服务端为准 —— 建号这一刻再问一次（force），
+      //   用的不是"打开启动窗口那一刻"那份（中间可能刚改过开关）。问不到 = 本机规则（不能玩）。
+      void refreshGuestCaps(true);
       navigate(next, { replace: true });
     });
   };
@@ -243,7 +251,7 @@ export default function StartPage() {
               </div>
               <p className="mt-1.5 text-[11px] leading-relaxed text-[#cdbf9f]/80">
                 <Trans>
-                  绑定邮箱或手机号，就能发布作品、关注评论、充值购买、换设备同步。
+                  绑定邮箱或手机号，就能游玩、生成内容、领游戏券与 token 额度、发布作品、关注评论、换设备同步。
                   绑定的还是这个游客账号，进度不用搬。
                 </Trans>
               </p>
@@ -268,14 +276,14 @@ export default function StartPage() {
                       {guestBusy ? t`正在创建游客身份…` : t`以游客身份开始`}
                     </span>
                     <span className="mt-0.5 block text-[10px] font-medium opacity-75">
-                      {t`不用注册，直接进大厅`}
+                      {t`不用注册，先看视频`}
                     </span>
                   </button>
                   {guestErr && (
                     <p className="mt-2 text-[11px] leading-relaxed text-danger-300">{guestErr}</p>
                   )}
                   <p className="mt-2 text-[10px] leading-relaxed text-[#cdbf9f]/65">
-                    <Trans>游客能玩大厅与对局、把草稿和卡片存本机；发布、社交、充值要正式账号，随时可以绑定。</Trans>
+                    <Trans>游客只能浏览视频、把草稿存本机；开局、商店、券与 AI、发布都要正式账号，随时可以绑定。</Trans>
                   </p>
                 </>
               ) : !guestKnown ? (
