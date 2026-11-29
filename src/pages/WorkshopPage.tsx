@@ -40,6 +40,7 @@ import type { ApiSharedCard, ApiSharedDeck } from "../api/branch";
 import { subscribeVoices, voicesVersion } from "../data/cardVoice";
 import { useAccountVersion, useAuthState, useCurrentUser } from "../hooks/useAccount";
 import { liveSearchParams, useQueryTab } from "../hooks/useQueryTab";
+import { isFromLobby, useReturnToLobby } from "../studio/game/ui/lobbyEntryReturn";
 import { Card, CARD_TYPE_LABELS, CARD_TYPE_SHORT, CARD_TYPES, CardType } from "../types";
 
 const KINDS = ["cards", "decks", "templates", "workflows"] as const;
@@ -130,6 +131,12 @@ export default function WorkshopPage() {
   const { t } = useLingui();
   const nav = useNavigate();
   const loc = useLocation();
+  /**
+   * 从大厅（App 转向 阶段 1）点「创意工坊」进来的：顶栏返回键回大厅。
+   * ★ 没从大厅进来时照旧没有返回键（Tab 页的顶栏本来就不摆返回）——这一页其余交互一个都不动。
+   */
+  const fromLobby = isFromLobby();
+  const backToLobby = useReturnToLobby();
   const [params, setParams] = useSearchParams();
   const [kind, setKind] = useQueryTab("kind", KINDS, "cards");
   const [ctype, setCtype] = useQueryTab<"" | CardType>("type", TYPE_FILTERS, "");
@@ -251,6 +258,8 @@ export default function WorkshopPage() {
       <PageHeader
         sticky
         inset
+        onBack={fromLobby ? backToLobby : undefined}
+        backLabel={fromLobby ? t`返回大厅` : undefined}
         title={t`创意工坊`}
         right={
           <>

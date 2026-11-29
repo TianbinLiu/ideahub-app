@@ -68,6 +68,7 @@ import GameBtn from "./GameBtn";
 import RoomScreen from "./RoomScreen";
 import PublicRooms from "./PublicRooms";
 import MatchLobbyB, { type LobbyPick } from "./MatchLobbyB";
+import LobbyEntries from "./LobbyEntries";
 import SearchingC from "./SearchingC";
 import DealingB from "./DealingB";
 import { moonScreenRect } from "./moonAlign";
@@ -684,6 +685,15 @@ export default function Lobby() {
                 windowVisible={windowVisible}
               />
             )}
+
+            {/* 去竖屏页面（2026-11-29，App 转向 阶段 1）：视频流 / 创意工坊 / 我的。
+                ★ 只挂在首屏（等匹配 / 房间 / 公开房那几屏是"这一局怎么开"的流程，
+                  摆三个跳走的小键会把人的注意力从开局上拽走）。
+                ★ 位置在内容区右上角（ui/LobbyEntries 头上有量法）：不挡 3D 的窗与月亮、
+                  不压左列主键、也不碰右列票根；z-[3] 盖在 B 首屏那两列（z-[2]）之上。
+                ★ 穿窗那一下整块内容会 pointer-events-none + opacity-0（见上面 flying），
+                  这里跟着一起收，不会留一个能点的入口在飞行动画上。 */}
+            {screen === "home" && <LobbyEntries />}
 
             {screen === "room" && room && (
               <div className="flex min-h-0 flex-1 items-center justify-center">

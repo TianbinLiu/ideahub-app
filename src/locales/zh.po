@@ -9059,6 +9059,10 @@ msgstr "先画双人镜头…"
 msgid "先画首帧看一眼：满意了再出片，不满意就在同一颗键上换一张 —— 这样首帧不对时不用等视频出来才发现。"
 msgstr "先画首帧看一眼：满意了再出片，不满意就在同一颗键上换一张 —— 这样首帧不对时不用等视频出来才发现。"
 
+#: src/studio/game/ui/LobbyEntries.tsx
+msgid "先登录再进「{label}」"
+msgstr "先登录再进「{label}」"
+
 #: src/components/flow/ModePicker.tsx
 msgid "先看关键画面"
 msgstr "先看关键画面"
@@ -10644,6 +10648,7 @@ msgstr "创建属于你的视频模板"
 
 #: src/components/guide/tours.tsx
 #: src/pages/WorkshopPage.tsx
+#: src/studio/game/ui/LobbyEntries.tsx
 msgid "创意工坊"
 msgstr "创意工坊"
 
@@ -11967,6 +11972,10 @@ msgstr "去看看"
 #: src/pages/CustomCardPage.tsx
 msgid "去看这张卡"
 msgstr "去看这张卡"
+
+#: src/studio/game/ui/LobbyEntries.tsx
+msgid "去竖屏页面"
+msgstr "去竖屏页面"
 
 #: src/pages/tutor/TutorRunPage.tsx
 msgid "去自检"
@@ -14114,6 +14123,10 @@ msgid "夜色落在窗台上\n"
 "风把灯火吹得轻轻晃"
 msgstr "夜色落在窗台上\n"
 "风把灯火吹得轻轻晃"
+
+#: src/pages/FeedPage.tsx
+msgid "大厅"
+msgstr "大厅"
 
 #: src/studio/game/labels.ts
 msgid "大块黑白对比、湿地面反光，红是画面里唯一的亮色。"
@@ -17175,6 +17188,7 @@ msgstr "我已逐个核对，编号无误"
 
 #: src/components/support/VoiceMarket.tsx
 #: src/components/TabBar.tsx
+#: src/studio/game/ui/LobbyEntries.tsx
 #: src/studio/game/ui/OnlineScreeningPanel.tsx
 #: src/studio/game/ui/ScoringVoteStage.tsx
 #: src/studio/game/ui/ScreeningPanel.tsx
@@ -26744,6 +26758,10 @@ msgstr "视频档位"
 msgid "视频模板"
 msgstr "视频模板"
 
+#: src/studio/game/ui/LobbyEntries.tsx
+msgid "视频流"
+msgstr "视频流"
+
 #: src/studio/ui/projection.tsx
 msgid "视频要求（出片提示词）"
 msgstr "视频要求（出片提示词）"
@@ -26827,6 +26845,14 @@ msgstr "离开标记帧了，这里的落点会不准（画面上的人已经走
 #: src/studio/game/ui/RoomScreen.tsx
 msgid "离开这间房回大厅：这一局还没开始，不扣游戏券、也没有券要退；服务端会把你移出成员表（最后一个人离开时房间会关闭）。"
 msgstr "离开这间房回大厅：这一局还没开始，不扣游戏券、也没有券要退；服务端会把你移出成员表（最后一个人离开时房间会关闭）。"
+
+#: src/studio/game/ui/LobbyEntries.tsx
+msgid "离线：别人分享的卡暂时看不到，「我的仓库」照常能进"
+msgstr "离线：别人分享的卡暂时看不到，「我的仓库」照常能进"
+
+#: src/studio/game/ui/LobbyEntries.tsx
+msgid "离线：现在看到的是本机账号，作品与余额只在这台设备上"
+msgstr "离线：现在看到的是本机账号，作品与余额只在这台设备上"
 
 #: src/api/client.ts
 #~ msgid "离线模式：未配置 VITE_API_BASE"
@@ -30930,6 +30956,12 @@ msgstr "返回：选卡种"
 #: src/pages/CustomCardPage.tsx
 msgid "返回：选来源"
 msgstr "返回：选来源"
+
+#: src/pages/FeedPage.tsx
+#: src/pages/ProfilePage.tsx
+#: src/pages/WorkshopPage.tsx
+msgid "返回大厅"
+msgstr "返回大厅"
 
 #: src/pages/PublishPage.tsx
 msgid "返回工坊"

@@ -964,6 +964,176 @@ body[data-immersive="1"] [data-tabbar] {
   background: #b7a58f;
 }
 
+/* ── ⑤½ 竖屏页面入口（2026-11-29，App 转向 阶段 1，见 ui/LobbyEntries.tsx）────────
+   右上角一排三颗：视频流 / 创意工坊 / 我的。位置、热区（≥44×44）与"为什么不挡窗"的理由
+   写在那份文件头上，这里只有长相与那套逐帧循环。
+
+   素材是**现有资产** public/perch 的 8 帧精灵图（与 components/CharacterPerch 同一份）：
+   那边是"点一下演一次"，入口要的是常驻的小动作 —— 所以这里循环，
+   动 1.15 s、歇 2.45 s（见下面 keyframes 的 32%），三颗不同时蹦。
+   `prefers-reduced-motion` 下整条停掉、定在第 0 帧（文件末尾那条 media query）。
+
+   尺寸：art 56×56 + 一行 8.5px 文字 ⇒ 每颗 56×74；一排 184 宽。
+   横屏真机 788 CSS 宽、票根宽 30vw：这一排右沿到窗洞右沿还有 ≥100px（量法见
+   docs/app-pivot-phase1.md），不盖窗、不盖月亮，也不碰左下角那颗黄铜主键。 */
+.lobby-ventry-row {
+  position: absolute;
+  top: 6px;
+  right: 12px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+}
+.lobby-ventry-cap {
+  /* 与 .lobby-eyebrow 同字号、压暗一档：分组标题不该比按钮本身更响 */
+  color: #8f7748;
+}
+.lobby-ventry-strip {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.lobby-ventry {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 56px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #e9d8b4;
+  -webkit-tap-highlight-color: transparent;
+}
+.lobby-ventry-art {
+  position: relative;
+  display: block;
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid rgb(216 178 106 / 0.42);
+  background:
+    radial-gradient(72% 52% at 50% 20%, rgb(248 232 189 / 0.16), transparent 72%),
+    linear-gradient(165deg, #2a1f13 0%, #1a130c 62%, #120d08 100%);
+  box-shadow: 0 3px 9px rgb(0 0 0 / 0.45), inset 0 1px 0 rgb(255 240 200 / 0.09);
+  transition: transform 120ms ease-out, border-color 120ms ease-out;
+}
+.lobby-ventry:active .lobby-ventry-art {
+  transform: translateY(1px) scale(0.97);
+  border-color: rgb(238 205 130 / 0.85);
+}
+/* 角色背后的暖辉光：与 .perch-pop::before 同一手法，把彩色的她与铜色键面绑在一起 */
+.lobby-ventry-art::before {
+  content: "";
+  position: absolute;
+  inset: 10% 4% 0;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(216 178 106 / 0.26), rgb(216 178 106 / 0) 76%);
+  pointer-events: none;
+}
+.lobby-ventry-sprite {
+  --fw: 44px;
+  position: absolute;
+  left: 50%;
+  bottom: 3px;
+  z-index: 1;
+  width: var(--fw);
+  height: var(--fw);
+  margin-left: calc(var(--fw) / -2);
+  background-repeat: no-repeat;
+  background-position-x: 0;
+  background-size: calc(var(--fw) * 8) 100%;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.5));
+  /* 循环节奏：0~32% 走完一遍 8 帧，剩下 68% 停在最后一帧。
+     ★ 位移终点必须是 (帧数-1) 格 = 7 × --fw：写 8 格会翻到精灵图外面（CharacterPerch 头上记过同一条）。 */
+  animation: lobby-ventry-run 3.6s steps(7) 0s infinite;
+}
+@keyframes lobby-ventry-run {
+  0% {
+    background-position-x: 0;
+  }
+  32% {
+    background-position-x: calc(-7 * var(--fw));
+  }
+  100% {
+    background-position-x: calc(-7 * var(--fw));
+  }
+}
+/* 三颗错开相位：同一拍起跳会读成"整排在闪"，错开之后各动各的（仍然很轻，不抢月亮） */
+.lobby-ventry:nth-child(2) .lobby-ventry-sprite {
+  animation-delay: -1.35s;
+}
+.lobby-ventry:nth-child(3) .lobby-ventry-sprite {
+  animation-delay: -2.55s;
+}
+/* 「视频流」：看板娘缩小一档站到手机**后面**，头肩从机身上沿露出来。
+   两处尺寸是量过的（852×348 的画布上截屏比对）：机身 23×42（≈1:1.83，竖屏比例），
+   顶沿落在格子内 11px 处；角色 44×44、底沿压到 12px ⇒ 头顶到她腰身都藏在机身后面，
+   只露头肩与两侧手臂 —— 读起来是"她站在手机背后"，不是"一张贴纸叠在手机上"。 */
+.lobby-ventry.is-phone .lobby-ventry-sprite {
+  --fw: 44px;
+  bottom: 12px;
+}
+.lobby-ventry-phone {
+  position: absolute;
+  left: 50%;
+  bottom: 3px;
+  z-index: 2;
+  width: 23px;
+  height: 42px;
+  margin-left: -11.5px;
+  border-radius: 4.5px;
+  border: 1.5px solid #f0d9a4;
+  background: linear-gradient(180deg, #16242a, #090f12);
+  box-shadow: 0 2px 5px rgb(0 0 0 / 0.65), inset 0 0 0 1px rgb(0 0 0 / 0.5);
+}
+/* 屏幕：冷色微光 + 一道竖向渐变，读成"亮着的竖屏"，不是一块黑玻璃 */
+.lobby-ventry-phone::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border-radius: 2.5px;
+  background:
+    radial-gradient(64% 44% at 50% 36%, rgb(120 220 255 / 0.5), rgb(40 90 120 / 0.16) 62%, transparent 80%),
+    linear-gradient(180deg, #1b2f36 0%, #0a1215 70%);
+}
+/* 听筒：一条 7px 铜线 —— 没有它，机身只是一块圆角矩形 */
+.lobby-ventry-phone::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 3.5px;
+  width: 7px;
+  height: 1.5px;
+  margin-left: -3.5px;
+  border-radius: 2px;
+  background: rgb(240 220 170 / 0.75);
+}
+/* 屏幕里的 ▶：视频流那颗的心跳，纯 CSS 三角（不占字体、不带语义） */
+.lobby-ventry-play {
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  width: 0;
+  height: 0;
+  margin: -3.5px 0 0 -2px;
+  border-left: 5px solid rgb(255 246 220 / 0.92);
+  border-top: 3.5px solid transparent;
+  border-bottom: 3.5px solid transparent;
+  filter: drop-shadow(0 0 3px rgb(120 220 255 / 0.85));
+}
+.lobby-ventry-label {
+  font-size: 8.5px;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
+  color: #d8c39a;
+  text-shadow: 0 1px 0 rgb(0 0 0 / 0.6);
+  white-space: nowrap;
+}
+
 /* ── ⑥ 发牌顺序（B 加载页）── */
 .lobby-stage-card {
   display: grid;
@@ -1459,6 +1629,15 @@ body[data-immersive="1"] [data-tabbar] {
   .lobby-brass-cta,
   .lobby-ghost-btn,
   .lobby-ticket-join {
+    transition: none !important;
+  }
+
+  /* 竖屏页面入口（2026-11-29）：三只逐帧循环停在第 0 帧，按键压下的位移也不做。
+     ★ 只停动画、不隐藏：角色本身是入口的识别物（与 .perch-pop 同一条：减少动效 ≠ 减少内容）。 */
+  .lobby-ventry-sprite {
+    animation: none !important;
+  }
+  .lobby-ventry-art {
     transition: none !important;
   }
 }
