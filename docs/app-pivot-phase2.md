@@ -281,4 +281,9 @@
 - 分支：`feat/navbar-scope`（远端同名；本地 worktree 分支名 `feat/navbar-scope-agent90`）
 - `npm run build`：**绿**（tsc + lingui extract + 47 道 check + vite build）
 - `npm run check:all`：**47 道全过**
-- PR / CI / merge：见下一行起（本文件所在提交之后再补 PR 号）
+- 提交：`db817b2`（底栏收窄 / 路由 / 三页根容器 / 删 CreatePerch / 本节首版）
+  → 本行所在的一次文档补充提交紧随其后（补 PR 号）
+- PR：[#585](https://github.com/TianbinLiu/ideahub-app/pull/585)（base main `cb34d748`）
+- CI：PR 的 `build` job（`npm run build` + `git diff --exit-code src/locales`；另有一条不 required 的 `android` job）—— 以 PR 上最后一次绿灯为准
+- merge 后 main：以 PR #585 的 merge commit 为准（不为一行 sha 再开一次 PR）
+- 截图证据：`C:\Users\tliu7\ideahub\_agent90_evidence\`（7 张 + 4 份 JSON 读数）
