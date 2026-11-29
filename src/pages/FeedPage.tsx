@@ -6,6 +6,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useNavigate } from "react-router";
 import HelpButton from "../components/guide/HelpButton";
 import { useAutoGuide } from "../components/guide/useAutoGuide";
+import { isFromLobby, useReturnToLobby } from "../studio/game/ui/lobbyEntryReturn";
 // 收藏取两边之长：**状态**用账号库（挂在用户对象上，刷新/换账号都还在），
 // **计数**用 videos 的 saves（TikTok 版式右栏要显示数字）。
 // videos 那套的 savedIds 是模块级 Set，刷新即丢，单用它收藏态会莫名消失；
@@ -1226,6 +1227,13 @@ export default function FeedPage() {
   const version = useVideosVersion();
   const { t } = useLingui();
   const navigate = useNavigate();
+  /**
+   * 从大厅（App 转向 阶段 1）点「视频流」进来的：顶栏左上多一颗「← 大厅」。
+   * ★ 没从大厅进来时这一屏逐字节不变（`fromLobby` 为假 ⇒ 不渲染那颗键、也不摆右边的占位）。
+   * ★ 安卓返回键同样回大厅：那一条在 App 根的 LobbyReturnGate（与另外两页共用一份实现）。
+   */
+  const fromLobby = isFromLobby();
+  const backToLobby = useReturnToLobby();
   const [feed, setFeed] = useState<"recommend" | "following">("recommend");
   /** 倍速（长按菜单里选）。这一层持有：划到下一条照旧是这一档；不落盘，下次打开 App 回到 1×（见 FeedActionSheet 头上） */
   const [speed, setSpeed] = useState<FeedSpeed>(1);
@@ -1339,6 +1347,19 @@ export default function FeedPage() {
           正是 padding —— `top-2` 于是把按钮摆到了 padding **之上**，也就是系统状态栏底下，
           那一带的触摸被系统 UI 吃掉。改成走正常流（flex 项），它自然落在安全区之下。
         ★ 右边补一个同宽占位，让「关注 / 推荐」保持真正居中（否则会被 ? 挤偏 14px）。 */}
+      {/* 从大厅进来的那颗「← 大厅」（App 转向 阶段 1，见 studio/game/ui/lobbyEntryReturn）：
+          与左边那颗 ? 同规格（28px 圈、44px 命中区），右侧补一个同宽占位把页签重新居中。
+          没从大厅进来时这一整段不渲染 —— 首页的其它几何一个像素都不动。 */}
+      {fromLobby && (
+        <button
+          onClick={backToLobby}
+          aria-label={t`返回大厅`}
+          className="pointer-events-auto relative flex h-7 w-[52px] flex-none items-center justify-center gap-0.5 rounded-full border border-white/50 bg-black/35 text-[11px] font-semibold text-white backdrop-blur after:absolute after:-inset-2 after:content-[''] active:scale-95"
+        >
+          <span aria-hidden>←</span>
+          <Trans>大厅</Trans>
+        </button>
+      )}
       <div className="pointer-events-auto flex-none">
         <HelpButton tour="feed" circleClassName="border-white/50 bg-black/35 text-white backdrop-blur" />
       </div>
@@ -1369,6 +1390,8 @@ export default function FeedPage() {
       >
         <Icon name="search" size={15} strokeWidth={2.25} />
       </button>
+      {/* 左边多了一颗「← 大厅」时，右边补同宽占位 —— 否则「关注 / 推荐」会被挤偏半颗键 */}
+      {fromLobby && <span aria-hidden className="w-[52px] flex-none" />}
     </div>
   );
 

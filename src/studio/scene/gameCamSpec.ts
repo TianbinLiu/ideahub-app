@@ -176,12 +176,14 @@ export const TABLE_TOP_CAM = {
   depressionDeg: 80,
   /**
    * HUD 顶栏下沿（从画布上沿量的 CSS px）兜底。
-   * ★ 兜底值 = 模拟器 852×348 的读数（106 / 61）。真机 788×351.43 是 141 / 53
-   *   （40 px 状态栏把顶栏整体推低 35 px，底带压薄后 53）—— 真机绝不能读这两个数：
-   *   GameLayer 在 table/shop 每次换阶段都重量，量到就覆盖；量不到（HUD 还没挂）时
-   *   相机先用兜底值，等 ResizeObserver 把顶栏/底带挂上后再重解（poseCache 按 band 失效）。
+   * ★ 2026-11-29（`feat/ui-topbar-leaderboard`）：顶栏与右上角那排圆键并成一行（行首 = 安全区 + 8、
+   *   行高 44）⇒ 下沿 = env(safe-area-inset-top) + 52。浏览器 / 模拟器 env=0 → **52**；
+   *   真机 788×351.43 画布是 41 + 52 = **93**（上一版是 141，让出来的 48 px 全给了玩法面）。
+   *   真机绝不能读这个兜底数：GameLayer 在 table/shop 每次换阶段都重量，量到就覆盖；
+   *   量不到（HUD 还没挂）时相机先用兜底值，等 ResizeObserver 把顶栏/底带挂上后再重解
+   *   （poseCache 按 band 失效）。
    */
-  safeTop: 106,
+  safeTop: 52,
   /** HUD 底带上沿到底画布下沿的距离（CSS px）兜底（同上，真机 53） */
   safeBottom: 61,
   /** 卡位与 HUD 带之间至少留的像素（卡位不许被顶栏/底带压住） */

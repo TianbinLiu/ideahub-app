@@ -314,9 +314,13 @@ console.log("7) 接线（store / GameLayer / TableScene / TripoNpc / StudioPage�
 //   翻车 —— 真机 `3C15CJ00C8V00000` 有 40 px 状态栏，有效带只有 144.43 px（模拟器 181），
 //   同一台相机在真机上玩法面只有 **80.5%**。所以这一节同时跑**两种设备口径**（fixture =
 //   页面里真实测到的画布尺寸 + 有效带，不是按机型写死机位）：
-//     · 模拟器 emulator-5554：852×348 画布，有效带 100 / 55（HUD 身高 40 + 底带 padding 3 之后）
-//     · 真机 3C15CJ00C8V00000：788×351 画布（800×363 dp − p-1.5），有效带 141 / 53.57
-//   断言直接写「有效带高 → 期望玩法面占比」；以后 HUD 再长高 / 底带再变厚，这里当场红。
+//     ★ 2026-11-29（`feat/ui-topbar-leaderboard`）：状态栏与右上角那排圆键并成**一行**
+//       （行首 = 安全区 + 8、行高 44）⇒ 上沿从 141 抬到 **93**，有效带从 157.43 涨到 **205.43**：
+//       · 模拟器 emulator-5554：852×348 画布，有效带 52 / 55（env=0：行 8~52 + 底带 3）
+//       · 真机 3C15CJ00C8V00000：788×351 画布（800×363 dp − p-1.5），有效带 93 / 53
+//         （41 状态栏 + 8 + 44 行高 = 93）
+//   断言直接写「有效带高 → 期望玩法面占比」；以后 HUD 再长高 / 底带再变厚 / 顶栏再被顶下去，
+//   这里当场红（"行首读 --safe-float-top、行高 44" 那几条在 8c 里）。
 console.log("8) 俯视桌面机位（tableTop / TABLE_AABB / 拖拽落点换算）");
 {
   const L = await load("src/studio/scene/layout.ts");
@@ -327,25 +331,25 @@ console.log("8) 俯视桌面机位（tableTop / TABLE_AABB / 拖拽落点换算�
   const npcTs = read("src/studio/scene/TripoNpc.tsx");
   const gameLayer = read("src/studio/game/ui/GameLayer.tsx");
 
-  // ── 8a. 模拟器口径（852×348；有效带 193 px）──────────────────────────────
-  const SIM = C.tableTopProbe(852 / 348, 348, 100, 55);
+  // ── 8a. 模拟器口径（852×348；有效带 241 px）──────────────────────────────
+  const SIM = C.tableTopProbe(852 / 348, 348, 52, 55);
   // 桌面 AABB：2.15×1.17 的玩法面，长轴 z 跟着 GS_TABLE_SHIFT 平移 −0.20
   eq("桌面 AABB（世界米）", SIM.table.aabb, { x0: -0.585, x1: 0.585, z0: -1.275, z1: 0.875 });
   eq("俯角 = 80°（主人给的 80±5）", +SIM.pose.depressionDeg.toFixed(6), 80);
   ok("俯角在 70~90° 规格内且落在建议的 80±5", SIM.pose.depressionDeg >= 75 && SIM.pose.depressionDeg <= 85);
-  near("相机的 pos（852×348，有效带 193）", SIM.pose.pos[1], 1.4826, 0.01);
-  near("视线目标比桌面高 0.272 m（把整桌压进 HUD 之间）", SIM.pose.look[1], 0.2716, 0.01);
-  near("到桌心距离 1.505 m（按有效带解出来的）", SIM.pose.distance, 1.5055, 0.01);
-  eq("相机在玩家这一侧（+x）、横向对准整张桌子的中心（z = 0）", [+SIM.pose.pos[0].toFixed(3), +SIM.pose.pos[2].toFixed(3)], [0.261, 0]);
+  near("相机的 pos（852×348，有效带 241）", SIM.pose.pos[1], 1.26, 0.01);
+  near("视线目标高（顶栏上移 48 px 之后桌子更大，看向桌面下方一点）", SIM.pose.look[1], -0.2394, 0.01);
+  near("到桌心距离 1.2794 m（按有效带解出来的）", SIM.pose.distance, 1.2794, 0.01);
+  eq("相机在玩家这一侧（+x）、横向对准整张桌子的中心（z = 0）", [+SIM.pose.pos[0].toFixed(3), +SIM.pose.pos[2].toFixed(3)], [0.222, 0]);
   ok("5 个卡位全部落在顶栏下沿与底带上沿之间（不被挡）", SIM.slots.length === 5 && SIM.slots.every((s) => s.inSafe));
   ok("整张玩法面四角都在画布里（不裁桌）", SIM.table.insideCanvas);
   // ★ 主人第 2 条：出画可以（木框可以出去），**玩法面四角 + 5 个卡位**不能出画
   ok(
-    "整张桌面占有效可视区 ≥90%（852×348 实测 120.8%）",
+    "整张桌面占有效可视区 ≥90%（852×348 实测 133.1%）",
     SIM.whole.areaPctOfSafe >= 90,
   );
   ok(
-    "玩法面（2.15×1.17）占有效可视区 ≥90%（852×348 实测 94.0%）",
+    "玩法面（2.15×1.17）占有效可视区 ≥90%（852×348 实测 103.7%）",
     SIM.table.areaPctOfSafe >= 90,
   );
   ok("NPC 头骨投影在画面上沿之外（y < 0）", SIM.npcHeadOutOfFrame && SIM.npcHead[1] < 0);
@@ -355,12 +359,12 @@ console.log("8) 俯视桌面机位（tableTop / TABLE_AABB / 拖拽落点换算�
     return sx > leftMost && sx < 852 * 0.5 && sy > SIM.safe.top && sy < 348 - SIM.safe.bottom;
   })());
 
-  // ── 8b. 真机口径（788×351；有效带 141 / 53.57 ⇒ 156.43 px）────────────────
-  const DEV = C.tableTopProbe(788 / 351.43, 351.43, 141, 53);
-  eq("真机有效带高 = 157.43 px（HUD 下沿 141 → 底带上沿 351.43−53）", +DEV.safe.height.toFixed(2), 157.43);
-  eq("真机有效带两条线（画布 CSS px）", [DEV.safe.top, DEV.safe.bottom], [141, 53]);
+  // ── 8b. 真机口径（788×351.43；有效带 93 / 53 ⇒ 205.43 px）─────────────────
+  const DEV = C.tableTopProbe(788 / 351.43, 351.43, 93, 53);
+  eq("真机有效带高 = 205.43 px（状态栏行 93 下沿 → 底带上沿 351.43−53）", +DEV.safe.height.toFixed(2), 205.43);
+  eq("真机有效带两条线（画布 CSS px）", [DEV.safe.top, DEV.safe.bottom], [93, 53]);
   ok(
-    "真机玩法面占有效带 ≥90%（157.43 px ⇒ **92.34%**；HUD 不压薄时 144.43 px ⇒ 85.0%）",
+    "真机玩法面占有效带 ≥90%（205.43 px ⇒ **101.21%**；并排之前 157.43 px ⇒ 92.34%）",
     DEV.table.areaPctOfSafe >= 90,
   );
   ok("真机 5 卡位全部 inSafe、上下溢出 0 px", DEV.slots.every((s) => s.inSafe));
@@ -372,40 +376,63 @@ console.log("8) 俯视桌面机位（tableTop / TABLE_AABB / 拖拽落点换算�
   );
   ok("真机玩法面四角都在画布里（卡位更不许出画）", DEV.table.insideCanvas);
   ok("真机 NPC 头骨投影在画面上沿之外（y < 0）", DEV.npcHeadOutOfFrame && DEV.npcHead[1] < 0);
-  near("真机相机的 pos（788×351.43）", DEV.pose.pos[1], 1.7516, 0.01);
-  near("真机视线目标高（上面那条挡得更多，整桌压得更低）", DEV.pose.look[1], 0.6409, 0.01);
-  near("真机到桌心距离（比模拟器远，因为带更窄）", DEV.pose.distance, 1.7786, 0.01);
+  near("真机相机的 pos（788×351.43）", DEV.pose.pos[1], 1.4535, 0.01);
+  near("真机视线目标高", DEV.pose.look[1], 0.2219, 0.01);
+  near("真机到桌心距离（比模拟器远，因为带更窄）", DEV.pose.distance, 1.4759, 0.01);
   eq("真机俯角仍是 80°", +DEV.pose.depressionDeg.toFixed(6), 80);
 
   /**
    * **有效带 → 期望玩法面占比**（这一节就是主人要的那条判据）：
    * 带越窄，玩法面投影面积 ∝ 带高²、分母 ∝ 带高 ⇒ 占比上限越低，这不是相机没解好。
-   * 144.43 是"HUD 顶栏/底带压薄之前"的真机读数（85.0%），留着挡"把 HUD 改回去"。
+   * 157.43 px 那一行是"状态栏被顶到圆键下面"的旧读数（92.34%），留着挡"把顶栏改回去"。
    */
-  const OLD_DEV = C.tableTopProbe(788 / 351.43, 351.43, 147, 60);
+  const OLD_DEV = C.tableTopProbe(788 / 351.43, 351.43, 141, 53);
   const FIT = [
-    { name: "真机 HUD 不压薄（有效带 144.43 px）", probe: OLD_DEV, lo: 80, hi: 90 },
-    { name: "真机改后（有效带 156.43 px）", probe: DEV, lo: 90, hi: 100 },
-    { name: "模拟器（有效带 193 px）", probe: SIM, lo: 90, hi: 100 },
+    { name: "真机旧（状态栏在圆键下面一行：有效带 157.43 px）", probe: OLD_DEV, lo: 90, hi: 100 },
+    { name: "真机（状态栏与圆键同一行：有效带 205.43 px）", probe: DEV, lo: 100, hi: 110 },
+    { name: "模拟器（有效带 241 px）", probe: SIM, lo: 100, hi: 110 },
   ];
   for (const row of FIT) {
     positive += 1;
     const pct = row.probe.table.areaPctOfSafe;
     if (!(pct >= row.lo && pct <= row.hi)) fail(`${row.name}：玩法面占比 ${pct.toFixed(1)}% 不在 [${row.lo}, ${row.hi}]`);
   }
-  ok("有效带越宽，玩法面占比越高（144.43 → 85.0 ≤ 157.43 → 92.34 ≤ 193 → 94.0）", OLD_DEV.table.areaPctOfSafe < DEV.table.areaPctOfSafe && DEV.table.areaPctOfSafe < SIM.table.areaPctOfSafe);
+  ok(
+    "有效带越宽，玩法面占比越高（157.43 → 92.34 ≤ 205.43 → 101.21 ≤ 241 → 103.67）",
+    OLD_DEV.table.areaPctOfSafe < DEV.table.areaPctOfSafe && DEV.table.areaPctOfSafe < SIM.table.areaPctOfSafe,
+  );
   ok("相机真的跟着有效带重解（改前 / 改后 pos 不同）", Math.abs(OLD_DEV.pose.pos[1] - DEV.pose.pos[1]) > 0.1);
 
   // 方窗（浏览器 dev / ROM 拒绝转屏）：拉远到整桌可见，**卡位也要留在带里**（旧版拉远后
   // 把整桌在画布里居中，卡位会跑出有效带 —— 真机 40 px 状态栏那次就是这么翻的）。
-  const SQUARE = C.tableTopProbe(1.0, 800, 106, 61);
+  const SQUARE = C.tableTopProbe(1.0, 800, 52, 61);
   ok("方窗（aspect 1.0）把玩法面放进画布", SQUARE.table.insideCanvas);
   ok("方窗（aspect 1.0）5 卡位 still inSafe（拉远后在带里居中，不在画布里居中）", SQUARE.slots.every((s) => s.inSafe));
 
   // ── 8c. HUD / 底带的尺寸（相机按它们解，改一处要连带看占比）────────────────
-  ok("HUD 身高由圆表定 40 px（真机有效带 +6 px）", /\.game-dial\s*\{[\s\S]{0,120}height:\s*40px/.test(css));
-  ok("金币那一列三行 + 1px 间隙 = 39 px，不反超圆表", /flex-col items-end gap-\[1px\]/.test(hud));
+  ok("圆表 40 px（行高 44 由右上角那排圆键定，圆表在行里居中）", /\.game-dial\s*\{[\s\S]{0,120}height:\s*40px/.test(css));
+  ok("金币那一列三行 + 1px 间隙 = 39 px，不反超 44 的行高", /flex-col items-end gap-\[1px\]/.test(hud));
   ok("底带 padding-top 3 px（有效带再 +6 px）", /\.game-band\s*\{[\s\S]{0,120}padding-top:\s*3px/.test(css));
+  /**
+   * ★★ 2026-11-29（`feat/ui-topbar-leaderboard`，主人第 1 条修正）：状态栏与右上角那排圆键
+   *   **同一行**。四条一起守（少一条就会退回"状态栏被顶到按钮下面一行"）：
+   *   ① 行首读 --safe-float-top（安全区 + 8，整行不出安全区）；② 行高 44 = 圆键高；
+   *   ③ 右上角那排键的 padding-top 读**同一个变量**（不是自己写 env()+8）；
+   *   ④ HUD 的右内边距 = GameLayer 实测的 --game-keys-right（金币停在圆键左边）。
+   */
+  ok("CSS：--game-hud-top 读 --safe-float-top（与圆键同一行首）", /--game-hud-top:\s*var\(--safe-float-top\)/.test(css));
+  ok("CSS：--game-hud-row: 44px（= 右上角圆键高）", /--game-hud-row:\s*44px/.test(css));
+  ok("GameHud 行高读 --game-hud-row、右内边距读 --game-keys-right", /h-\[var\(--game-hud-row\)\]/.test(hud) && /pr-\[var\(--game-keys-right/.test(hud));
+  ok(
+    "StudioPage：局内那排圆键的 padding-top 读同一个 --safe-float-top（不再各写 env()+8）",
+    /paddingTop:\s*"var\(--safe-float-top\)"/.test(read("src/studio/StudioPage.tsx")) &&
+      /data-game-topkeys/.test(read("src/studio/StudioPage.tsx")),
+  );
+  ok(
+    "GameLayer：实测圆键宽度写 --game-keys-right（并观察它，文案变宽会重量）",
+    /--game-keys-right/.test(gameLayer) && /\[data-game-topkeys\]/.test(gameLayer) && /setProperty\("--game-keys-right"/.test(gameLayer),
+  );
+  ok("相机兜底上沿 = 52（浏览器 / 模拟器 env=0：8 + 44）", C.TABLE_TOP_CAM.safeTop === 52);
   // P2：真机 WebView 把 6.5 / 7 px 字形抬到 8 px 渲，设计值一律 ≥8（构建期扫一遍，挡回退）
   const smallPx = [];
   for (const file of fs.readdirSync(path.join(root, "src/studio/game/ui"))) {

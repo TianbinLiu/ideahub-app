@@ -16,9 +16,12 @@
 //   那句话照样在 —— index.css 末尾登记）。红条给的是一颗真键（回大厅 = quitGameToLobby，
 //   与「✕ 结束对局」/ 设置页「退出游戏」同一条路，铁律六）。
 //
-// ★ 位置：安全区下沿那一条（`top = safe-top + 4px`），**靠左**、撑到 30rem 为止 ——
-//   右边那一列是 StudioPage 顶栏的三颗圆键（✕ 结束对局 / ⚙ / 🧩），横幅不许盖住它们。
-//   800 上横幅最宽 480px（+左 6px = 486），三颗键从 ~x 590 开始 —— 中间留 100px。
+// ★ 位置：安全区下沿那一条（`top = safe-top + 4px`），**靠左**、宽度到 HUD 左沿为止 ——
+//   右边那一列是 StudioPage 顶栏的四颗圆键（✕ 结束对局 / ? / ⚙ / 🧩），横幅不许盖住它们。
+//   ★★ 2026-11-29（feat/ui-topbar-leaderboard）：局内那排圆键与状态栏并到同一条之后，这条横幅
+//     与状态栏**共享顶部那一条横带**。横幅只占左上角「玩家面板」那一列上方的空白（x 0 ~ HUD 左沿），
+//     再宽就会压在圆表 / 阶段 / 回合上。所以宽度上限改成 `--game-hud-left − 6`（原来是 30rem）：
+//     文字照旧 truncate；红条的「回大厅」「✕」是 flex-none，永远点得到。
 import { useEffect, useRef, useState } from "react";
 import { useLingui } from "@lingui/react/macro";
 import { bannerOf, RECOVERED_MS, recoveredOf, type BannerKind } from "../connection";
@@ -74,7 +77,7 @@ export default function ConnectionBanner() {
       data-game-banner={tone}
       // 红条是"这一局已经不属于你了"，用 alert 抢一次读屏；黄 / 绿是状态（status）。
       role={tone === "danger" ? "alert" : "status"}
-      className={`pointer-events-auto absolute left-0 top-[calc(env(safe-area-inset-top,0px)+0.25rem)] z-20 flex h-[clamp(1.1rem,4.6vh,1.6rem)] max-w-[min(100%,30rem)] items-center gap-1.5 rounded-r-xl px-2 text-[10px] leading-none shadow-lg ingame-rise ${toneClass}`}
+      className={`pointer-events-auto absolute left-0 top-[calc(env(safe-area-inset-top,0px)+0.25rem)] z-20 flex h-[clamp(1.1rem,4.6vh,1.6rem)] max-w-[min(100%,calc(var(--game-hud-left)-6px))] items-center gap-1.5 rounded-r-xl px-2 text-[10px] leading-none shadow-lg ingame-rise ${toneClass}`}
     >
       {kind === "polling" ? (
         /* 旋转小图标：只动 transform（合成层）；reduce 时停成静态圈，文字照样在 */

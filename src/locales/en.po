@@ -870,8 +870,8 @@ msgstr "{0, plural, one {# person remade this with its process} other {# people 
 #. placeholder {0}: row.roles
 #. placeholder {1}: row.items
 #: src/studio/game/ui/LeaderboardWindow.tsx
-msgid "{0} 人物 · {1} 道具"
-msgstr "{0} characters · {1} props"
+#~ msgid "{0} 人物 · {1} 道具"
+#~ msgstr "{0} characters · {1} props"
 
 #. placeholder {0}: source.title
 #: src/studio/ui/SchemeEditorSheet.tsx
@@ -9055,6 +9055,10 @@ msgstr "Drawing the two-shot first…"
 msgid "先画首帧看一眼：满意了再出片，不满意就在同一颗键上换一张 —— 这样首帧不对时不用等视频出来才发现。"
 msgstr "Draw the first frame first: render only when you like it, or draw another from the same button — no more waiting for the whole clip to find out it was wrong."
 
+#: src/studio/game/ui/LobbyEntries.tsx
+msgid "先登录再进「{label}」"
+msgstr "Sign in first to open “{label}”"
+
 #: src/components/flow/ModePicker.tsx
 msgid "先看关键画面"
 msgstr "Key frames first"
@@ -10636,6 +10640,7 @@ msgstr "Create your own video template"
 
 #: src/components/guide/tours.tsx
 #: src/pages/WorkshopPage.tsx
+#: src/studio/game/ui/LobbyEntries.tsx
 msgid "创意工坊"
 msgstr "Workshop"
 
@@ -11959,6 +11964,10 @@ msgstr "Take a look"
 #: src/pages/CustomCardPage.tsx
 msgid "去看这张卡"
 msgstr "View this card"
+
+#: src/studio/game/ui/LobbyEntries.tsx
+msgid "去竖屏页面"
+msgstr "Portrait pages"
 
 #: src/pages/tutor/TutorRunPage.tsx
 msgid "去自检"
@@ -13289,6 +13298,7 @@ msgstr "Name (required, up to {NAME_MAX} characters)"
 msgid "名字（选填；台词按这个名字认说话人）"
 msgstr "Name (optional; lines are matched to speakers by this name)"
 
+#: src/studio/game/ui/LeaderboardWindow.tsx
 #: src/studio/game/ui/SpectateScreen.tsx
 msgid "名次"
 msgstr "Rank"
@@ -14106,6 +14116,10 @@ msgid "夜色落在窗台上\n"
 "风把灯火吹得轻轻晃"
 msgstr "Night settles on the windowsill\n"
 "The wind sets every lantern swaying"
+
+#: src/pages/FeedPage.tsx
+msgid "大厅"
+msgstr "Lobby"
 
 #: src/studio/game/labels.ts
 msgid "大块黑白对比、湿地面反光，红是画面里唯一的亮色。"
@@ -17167,6 +17181,7 @@ msgstr "I've checked each one — numbers are correct"
 
 #: src/components/support/VoiceMarket.tsx
 #: src/components/TabBar.tsx
+#: src/studio/game/ui/LobbyEntries.tsx
 #: src/studio/game/ui/OnlineScreeningPanel.tsx
 #: src/studio/game/ui/ScoringVoteStage.tsx
 #: src/studio/game/ui/ScreeningPanel.tsx
@@ -21184,6 +21199,7 @@ msgstr "Saved this session: {0, plural, one {# card} other {# cards}} (already u
 #~ msgstr "Saved this session: {0, plural, one {# card} other {# cards}} (already in “My cards”)"
 
 #: src/pages/FlowPage.tsx
+#: src/studio/game/ui/LeaderboardWindow.tsx
 msgid "本段"
 msgstr "This segment"
 
@@ -24752,6 +24768,7 @@ msgstr "The effect segment is added — it starts from the keyframe."
 msgid "状态：{status}——过几分钟再点一次「取回」。这一发的钱已经花过了，取回不再花一分钱"
 msgstr "Status: {status} — tap “Recover” again in a few minutes. This run has already been paid for; recovering costs nothing more"
 
+#: src/studio/game/ui/LeaderboardWindow.tsx
 #: src/studio/game/ui/MatchHistory.tsx
 #: src/studio/game/ui/PlayerPanel.tsx
 #: src/studio/game/ui/SpectateScreen.tsx
@@ -26736,6 +26753,10 @@ msgstr "Video tier"
 msgid "视频模板"
 msgstr "Video templates"
 
+#: src/studio/game/ui/LobbyEntries.tsx
+msgid "视频流"
+msgstr "Video feed"
+
 #: src/studio/ui/projection.tsx
 msgid "视频要求（出片提示词）"
 msgstr "Video request (the video prompt)"
@@ -26819,6 +26840,14 @@ msgstr "You've moved off the marked frame, so drop targets here won't be accurat
 #: src/studio/game/ui/RoomScreen.tsx
 msgid "离开这间房回大厅：这一局还没开始，不扣游戏券、也没有券要退；服务端会把你移出成员表（最后一个人离开时房间会关闭）。"
 msgstr "Leave this room and go back to the lobby: this match hasn't started, so no game tickets are charged and there are none to refund; the server removes you from the member list (the room closes when the last player leaves)."
+
+#: src/studio/game/ui/LobbyEntries.tsx
+msgid "离线：别人分享的卡暂时看不到，「我的仓库」照常能进"
+msgstr "Offline: cards shared by others aren't visible right now — “My warehouse” still works"
+
+#: src/studio/game/ui/LobbyEntries.tsx
+msgid "离线：现在看到的是本机账号，作品与余额只在这台设备上"
+msgstr "Offline: you're on a local account — works and balance live only on this device"
 
 #: src/api/client.ts
 #~ msgid "离线模式：未配置 VITE_API_BASE"
@@ -28497,6 +28526,10 @@ msgstr "Purple"
 msgctxt "人偶的主色（挂卡提醒那句话里显示）"
 msgid "紫"
 msgstr "purple"
+
+#: src/studio/game/ui/LeaderboardWindow.tsx
+msgid "累计"
+msgstr "Total"
 
 #: src/studio/game/ui/LeaderboardWindow.tsx
 msgid "累计段分 = 已结算各期相加"
@@ -30922,6 +30955,12 @@ msgstr "Back: choose card type"
 #: src/pages/CustomCardPage.tsx
 msgid "返回：选来源"
 msgstr "Back: choose source"
+
+#: src/pages/FeedPage.tsx
+#: src/pages/ProfilePage.tsx
+#: src/pages/WorkshopPage.tsx
+msgid "返回大厅"
+msgstr "Back to lobby"
 
 #: src/pages/PublishPage.tsx
 msgid "返回工坊"

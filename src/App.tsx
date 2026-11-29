@@ -6,6 +6,7 @@ import GuideGate from "./components/guide/GuideGate";
 import InfoDialog from "./components/InfoDialog";
 import { AGREEMENTS, recordTermsAccepted, termsAccepted, type AgreementId } from "./data/agreements";
 import GenerationPill from "./components/GenerationPill";
+import LobbyReturnGate from "./studio/game/ui/LobbyReturnGate";
 import ErrorBoundary from "./components/ErrorBoundary";
 import Toast from "./components/Toast";
 import { showToast } from "./data/toast";
@@ -305,6 +306,9 @@ export default function App() {
       {/* 出片状态胶囊：生成期间人不在 /flow 时显示进度，出完显示"回去继续"的通知。
           与 GuideGate 同一条理由挂在 Routes 外面（要盖住任何一页，不随路由卸载） */}
       <GenerationPill />
+      {/* 大厅 → 竖屏页面之后的返回层（2026-11-29，App 转向 阶段 1）：不渲染任何东西，
+          只在那三条竖屏路由上把安卓返回键交给"回大厅"（见 studio/game/ui/LobbyReturnGate） */}
+      <LobbyReturnGate />
       <Toast />
       {/* 路由级渲染边界（2026-10-15）：一页抛错只换掉那一页，顶上的胶囊 / 轻提示 / 引导与各 store 都还在；
           换路由自动复位。3D 桌面、导演台、工作流画布各自再包一层，坏了只重挂那一块（理由见 ErrorBoundary 文件头） */}

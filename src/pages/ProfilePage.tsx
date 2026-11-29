@@ -105,6 +105,7 @@ import { CARD_TYPE_COLORS, CARD_TYPE_LABELS, VideoItem, type Visibility, formatP
 import { cutSession, cutSessionLoadIssue, dropCutSession, readyCutSession, subscribeCutSession } from "../data/cutSession";
 import { useStudio } from "../studio/studioStore";
 import { useCut } from "../studio/cutStore";
+import { isFromLobby, useReturnToLobby } from "../studio/game/ui/lobbyEntryReturn";
 
 type TabKey = "works" | "drafts" | "cards" | "decks" | "collects";
 
@@ -183,6 +184,12 @@ export default function ProfilePage() {
   const loc = useLocation();
   const navigate = useNavigate();
   const backOrHome = useBackOr("/");
+  /**
+   * 从大厅（App 转向 阶段 1）点「我的」进来的：返回键回大厅，而不是回上一页。
+   * ★ 判据只有 studio/game/ui/lobbyEntryReturn 那一处；没从大厅进来时这一页一个像素都不变。
+   */
+  const fromLobby = isFromLobby();
+  const backToLobby = useReturnToLobby();
   // 版本号订阅要在最前面：关注/收藏/钱包都是原地改对象，不订阅拿不到变更
   const accV = useAccountVersion();
   const videoV = useVideosVersion();
@@ -574,7 +581,8 @@ export default function ProfilePage() {
             （判据只在 hooks/useBackOr 一处） */}
       <PageHeader
         sticky
-        onBack={self ? undefined : backOrHome}
+        onBack={fromLobby ? backToLobby : self ? undefined : backOrHome}
+        backLabel={fromLobby ? t`返回大厅` : undefined}
         title={self ? "" : `@${handle}`}
         titleClassName="text-base font-semibold text-slate-100"
         right={

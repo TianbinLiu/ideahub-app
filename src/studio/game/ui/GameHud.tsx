@@ -1,6 +1,14 @@
 // 对局顶栏（A 案「克制极简」）+ 黄铜圆表（B 案）。
 //
 // 2026-11-28（feat/ui-game-hud-a）：主人拍板「A 的骨架 + B 的圆表 + C 的缝线卡位」。这一份是前两样。
+// 2026-11-29（feat/ui-topbar-leaderboard，主人第 1 条修正）：**状态栏改到屏幕最上沿那一行**，
+//   与右上角那排 44×44 圆键（✕ 结束对局 / ? / ⚙ / 🧩）并排 —— 上一版它落在圆键**下面**一行
+//   （--game-hud-top = 安全区 + 52），主人真机上点名"被顶下去了"。
+//   现在：行首 = --safe-float-top（真机 41 px 状态栏 → 49，整行不出安全区）、行高 44（= 圆键高，
+//   圆表 40 在行里居中）；相机有效带的上沿就是这一行的下沿（GameLayer 量 [data-game-hud].bottom）。
+//   ★ 与那排键共用横向空间：HUD 的右内边距 = GameLayer 实测的 `--game-keys-right`
+//     （圆键左沿到舞台右沿 + 8 间隙），量不到时 17rem 兜底 —— 两排并排之后金币那一格
+//     必须停在圆键左边，否则 800 宽上会叠在一起。
 //
 // ★ 为什么这一条几乎没有底色：对局下面已经是两层（3D 桌面 + 相机），UI 再糊一块不透明板子
 //   就把桌子盖住了。A 案的纪律是"只有字号、留白与 1px 铜线"——所以这里没有面板、没有投影、
@@ -10,8 +18,6 @@
 //   真机 WebView（安卓 3.5 dpr）把 <8px 的字形抬到 **8px** 渲染 —— 设计稿与屏上读数对不上，
 //   而且卡进 1px 的铜线里会糊。现在**最小字号就是 8px**（Eyebrow / 金币下那行利息 / 各面板
 //   小标签），设计稿读数按真机更正；构建期 check-game-matchflow 扫一遍 `text-[<8px]` 挡回退。
-//   ★ 顶栏高度：`.game-dial` 46 → **40 px**（本轮为真机有效带让出 6 px）。金币那一列
-//   竖排三行（标签 8 + 数字 21 + 利息 8 + 2 条 1px 间隙 = 39）比 40 矮，所以 HUD 身高由圆表定。
 // ★ 信息分两处，各只承担一件事：
 //   · 顶栏（A）：阶段 / 回合 / 计时 + 金币（21px 主数字 + 利息预告那一行小字）；
 //   · 圆表（B）：**生命值**一个数 —— conic 弧 + 12 道刻线 + 压印牌面。
@@ -22,9 +28,12 @@
 // ★ 一个数都不在这里算：回合 / 金币 / 血量 / 利息全部来自 view.hud（view.ts 去问 rules）。
 //   利息那条小字读的就是 rules.incomeFor（利息 10 金一档、上限 5，已经是线上规则）——
 //   这一轮只做展示，不改结算。
-// ★ 位置：`--game-hud-top` = 安全区 + 48：上面那一排 44×44 圆键（✕ 结束对局 / ? / ⚙ / 🧩）
-//   让出来的高度。左边让开左上角的玩家面板（`--game-hud-left`，它展开时也在那一列里）。
+// ★ 位置：`--game-hud-top` = `--safe-float-top`（与 StudioPage 那排圆键同一个变量、同一行）。
+//   左边让开左上角的玩家面板（`--game-hud-left`，它展开时也在那一列里）。
 //   `pointer-events-none`：HUD 是读数，不许挡桌面上的卡。
+// ★ 对手条进中间那一格（GameLayer 传 center）：并排之后 800 宽上这一格只剩几十 px，
+//   容器查询（index.css `.game-hud-center`）在窄到读不出一个对手时整格收起 —— 完整名单在
+//   左上角「玩家」面板里，同一行左侧，点一下就有。
 import { useLingui } from "@lingui/react/macro";
 import { phaseName } from "../labels";
 import { MAX_ROUNDS, START_HP } from "../rules";
@@ -94,11 +103,13 @@ export default function GameHud({ view, center }: { view: GameView; center?: Rea
   return (
     <div
       data-game-hud
-      className="pointer-events-none absolute inset-x-0 z-10 flex items-start justify-between gap-2 pl-[var(--game-hud-left)] pr-[4.2rem]"
+      // ★ 行高 44（--game-hud-row）= 右上角那排圆键的高度：两排同一基线（圆表 40 在行里居中）。
+      //   pr 让出实测的圆键宽度（--game-keys-right），金币那一格因此停在「✕ 结束对局」左边。
+      className="pointer-events-none absolute inset-x-0 z-10 flex h-[var(--game-hud-row)] items-center gap-2 pl-[var(--game-hud-left)] pr-[var(--game-keys-right,17rem)]"
       style={{ top: "var(--game-hud-top)", textShadow: "0 1px 3px rgb(0 0 0 / 0.8)" }}
     >
-      {/* ── 左：圆表（B） + 阶段 / 回合 / 计时（A） ── */}
-      <div className="flex items-start gap-2.5">
+      {/* ── 左：圆表（B） + 阶段 / 回合 / 计时（A） + 对手条（中间那一格） ── */}
+      <div className="flex min-w-0 flex-1 items-center gap-2.5">
         <div
           data-game-dial
           role="img"
@@ -114,7 +125,7 @@ export default function GameHud({ view, center }: { view: GameView; center?: Rea
           </span>
         </div>
 
-        <div className="flex items-start gap-3.5 pt-1">
+        <div className="flex flex-none items-center gap-3.5">
           {/* 阶段：衬线 + 一颗亮着的小点 + 一条 1px 铜线（A 案 `.a-phase`） */}
           <span
             className="lobby-serif flex items-center gap-1 pb-[3px] text-[11.5px] leading-none tracking-[0.16em] text-[#f0e2c6]"
@@ -136,14 +147,16 @@ export default function GameHud({ view, center }: { view: GameView; center?: Rea
             <PhaseClock round={hud.round} phase={view.phase} timeOnly />
           </span>
         </div>
+
+        {/* 中：对手条（GameLayer 传进来；窄到读不出一个对手时由 container query 整格收起） */}
+        <div className="game-hud-center flex min-w-0 flex-1 items-center justify-end overflow-hidden pr-1">
+          {center}
+        </div>
       </div>
 
-      {/* ── 中：对手条（GameLayer 传进来；A 案顶栏中间那一格本来就是空的） ── */}
-      <div className="flex min-w-0 flex-1 items-start justify-end pt-1.5 pr-1">{center}</div>
-
       {/* ── 右：金币（21px 主数字）+ 利息预告（下一行小字） ──
-          ★ 行距 1px：三行 = 8 + 21 + 8 + 2 = 39 < 圆表 40 ⇒ HUD 身高由圆表定（见文件头）。 */}
-      <div data-game-gold className="flex flex-col items-end gap-[1px] leading-none">
+          ★ 行距 1px：三行 = 8 + 21 + 8 + 2 = 39 ≤ 44 ⇒ 在行里垂直居中，不把行撑高。 */}
+      <div data-game-gold className="flex flex-none flex-col items-end gap-[1px] leading-none">
         <Eyebrow>{t`金币`}</Eyebrow>
         <b className="game-num text-[21px] font-semibold leading-none text-[#f7e3ae]">{hud.gold}</b>
         <span className="text-[8px] leading-none tracking-[0.08em] text-[#a08a66]">
