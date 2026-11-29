@@ -87,6 +87,8 @@ import { localGameOwner } from "./localHistoryOwner";
 // 联机结算的段分账本（2026-11-28）：解析在 api/game/rounds.ts（走 phaseLedger），这里只做
 // "全量替换 + 幂等"与"弹不弹排行榜"两件事 —— 判据都收在零依赖的 phaseLedger 一处。
 import { applySettlementLedger, leaderboardPhasesOf } from "./phaseLedger";
+// 联机路径真机验收的调试钩子（2026-11-29）：只在下面 acceptHooksOn 那一处安装，生产包无 effect。
+import { installDevOnlineAccept } from "./devOnlineAccept";
 import type { RemoteHistoryRound, RemoteSettlement, RemoteWinner } from "../../api/game/rounds";
 import type { GameCard, GameState, RoundSettlement, RoundTally, Rng, TableSlot } from "./types";
 
@@ -1403,4 +1405,7 @@ const acceptHooksOn =
   (typeof localStorage !== "undefined" && localStorage.getItem("gsAcceptDebug") === "1");
 if (acceptHooksOn) {
   (window as unknown as Record<string, unknown>).__game = useGame;
+  // 联机结算 / 排行榜真机验收（2026-11-29）：构造一份契约同形的回包喂 applyOnlineSettlement。
+  // ★ 与 __game 同一道门：没写 gsAcceptDebug=1 的包（= 所有正式用户）里它从不安装。
+  installDevOnlineAccept(useGame);
 }
