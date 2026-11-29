@@ -296,6 +296,25 @@ console.log("5) 源码断言（接线）");
   ok("排行榜读 view.leaderboardViewOf（唯一闸门 + 累计分由纯函数算）", leaderboard.includes("leaderboardViewOf("));
   ok("排行榜不再按 online 单独判一次（老服务端退回旧面板由账本闸门负责）", !/if \(!open \|\| online \|\| !state\)/.test(leaderboard) && !/online \|\| !state/.test(leaderboard));
   ok("排行榜的关闭键走 store.dismissLeaderboard（单机回桌面进下一阶段，联机只收窗）", leaderboard.includes("dismissLeaderboard()"));
+  // ★★ 2026-11-29（`feat/ui-topbar-leaderboard`，主人第 2 条修正）：排行榜按对局 HUD 的语言重做 ——
+  //   A 骨架（无面板底 + 1px 铜线 + 字号分层）/ B 压印铜牌（名次印 + 累计分牌）/ C 缝线分隔，
+  //   标题衬线、段号作副标题、自己那一行高亮不加色块、关闭键 44×44。六条钉在这里挡回退。
+  ok("排行榜标题用已嵌入的衬线字体（.lobby-serif）", /lobby-serif[^"]*"[^>]*>\s*<Trans>实时排行榜/.test(leaderboard));
+  ok(
+    "段号（第 N/6 段）作副标题（抬头下面一行，不是并排一小截）",
+    /mt-1 flex min-w-0 items-baseline gap-2[\s\S]{0,600}第 \{segmentNo\} \/ \{MATCH_PHASES\} 段/.test(leaderboard),
+  );
+  ok(
+    "名次 / 累计分用 B 的压印铜牌（.game-seal / .game-plate）",
+    /className=\{`game-seal/.test(leaderboard) && /className=\{`game-plate/.test(leaderboard),
+  );
+  ok("行与行之间是 C 的缝线分隔（.game-seam），不是色块", /game-seam/.test(leaderboard) && !/bg-white\/\[0\.03\]|bg-\[#d8b26a\]\/15/.test(leaderboard));
+  ok(
+    "自己那一行高亮但不加色块（左边一道亮铜线 .game-mine-thread）",
+    /game-mine-thread/.test(leaderboard) && /data-leaderboard-mine/.test(leaderboard),
+  );
+  ok("关闭键 44×44（h-11 w-11）", /data-leaderboard-close[\s\S]{0,200}(h-11 w-11|w-11 h-11)/.test(leaderboard));
+  ok("整块不铺面板底（遮罩之外没有 bg-… 底板类）", /bg-black\/80/.test(leaderboard) && !/bg-\[#0d0b08\]/.test(leaderboard));
 
   const reportCore = read("src/studio/game/reports.ts");
   ok("判据模块是零依赖（只可能 import type）", !/^\s*import\s+(?!type\b)/m.test(reportCore));

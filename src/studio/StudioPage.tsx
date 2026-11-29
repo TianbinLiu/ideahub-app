@@ -528,11 +528,23 @@ export default function StudioPage() {
         //   它会把这一排圆键压在下面 —— 而「✕ 结束对局」在这一屏也得点得到。所以商店那一格
         //   把顶栏抬到 z-35（高于对局层、低于 StylePick 的整屏 z-40 / 设置 z-50 / 大厅 z-40）。
         //   其它阶段保持 z-auto（与 G4 以来一致：StylePick 的 z-40 盖得住它）。
-        className={`safe-top pointer-events-none absolute inset-x-0 top-0 flex items-start justify-end px-4 pb-3 pt-3 ${
-          gameStage === "shop" ? "z-[35]" : ""
-        }`}
+        // ★★ 2026-11-29（feat/ui-topbar-leaderboard，主人第 1 条修正）：**局内这一排键与状态栏同一行**。
+        //   行首读 `--safe-float-top`（= env 安全区 + 8，真机 41 px 状态栏 → 49），与 ui/GameHud 的
+        //   `--game-hud-top` 是**同一个变量** —— 两处各写一次 env()+8 会各错一截，主人看到的就是
+        //   "状态栏又落在按钮下面"。没开局 / 竖屏照旧走 .safe-top + pt-3（那一屏没有状态栏）。
+        //   ⚠ safe-top 写在 @tailwind utilities 之后，同特异性下会**覆盖** p-3 的 padding-top ——
+        //     所以局内这一格不挂 .safe-top，用 inline paddingTop 读变量；非局内那两档逐字节不变。
+        //   ⚠ 局内这一排的宽度会被 GameLayer 量成 `--game-keys-right`（HUD 的右内边距），
+        //     见 `data-game-topkeys`：两排并排之后金币那一格必须停在它左边。
+        className={`pointer-events-none absolute inset-x-0 top-0 flex items-start justify-end px-4 pb-3 ${
+          isLand && inGame ? "" : "safe-top pt-3"
+        } ${gameStage === "shop" ? "z-[35]" : ""}`}
+        style={isLand && inGame ? { paddingTop: "var(--safe-float-top)" } : undefined}
       >
-        <div className="pointer-events-auto flex min-w-0 items-center gap-2 pt-1.5">
+        <div
+          data-game-topkeys={isLand && inGame ? "1" : undefined}
+          className={`pointer-events-auto flex min-w-0 items-center gap-2 ${isLand && inGame ? "" : "pt-1.5"}`}
+        >
           {isLand && (
             <button
               data-studio-quit

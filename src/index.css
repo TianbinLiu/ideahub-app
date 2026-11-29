@@ -965,42 +965,35 @@ body[data-immersive="1"] [data-tabbar] {
 }
 
 /* ── ⑤½ 竖屏页面入口（2026-11-29，App 转向 阶段 1，见 ui/LobbyEntries.tsx）────────
-   右上角一排三颗：视频流 / 创意工坊 / 我的。位置、热区（≥44×44）与"为什么不挡窗"的理由
-   写在那份文件头上，这里只有长相与那套逐帧循环。
+   底部正中一条：三颗方钮（44×44 插图 + 下面一行字）。位置、热区与"为什么不放左右两列 /
+   为什么不放右上角"的量法写在那份文件头上，这里只有长相与那套逐帧循环。
+
+   ★ 为什么是底部：真机 788×351 舞台上，右上角那条带在联网（票根下面还有「公开房」）时
+     只剩几像素；底部这条带在左右列之间（270 宽），窗洞底沿 ≈281、铜牌 285~295、入口 300~354
+     （真机读数），互不相交。为了让开铜牌，MatchLobbyB 把铜牌从月亮下沿 +16 提到 -8。
 
    素材是**现有资产** public/perch 的 8 帧精灵图（与 components/CharacterPerch 同一份）：
    那边是"点一下演一次"，入口要的是常驻的小动作 —— 所以这里循环，
-   动 1.15 s、歇 2.45 s（见下面 keyframes 的 32%），三颗不同时蹦。
-   `prefers-reduced-motion` 下整条停掉、定在第 0 帧（文件末尾那条 media query）。
-
-   尺寸：art 56×56 + 一行 8.5px 文字 ⇒ 每颗 56×74；一排 184 宽。
-   横屏真机 788 CSS 宽、票根宽 30vw：这一排右沿到窗洞右沿还有 ≥100px（量法见
-   docs/app-pivot-phase1.md），不盖窗、不盖月亮，也不碰左下角那颗黄铜主键。 */
+   动 1.15 s、歇 2.45 s（见下面 keyframes 的 32%），三颗错开相位。
+   `prefers-reduced-motion` 下整条停掉、定在第 0 帧（文件末尾那条 media query）。 */
 .lobby-ventry-row {
   position: absolute;
-  top: 6px;
-  right: 12px;
+  bottom: 0;
+  left: 50%;
   z-index: 3;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 3px;
-}
-.lobby-ventry-cap {
-  /* 与 .lobby-eyebrow 同字号、压暗一档：分组标题不该比按钮本身更响 */
-  color: #8f7748;
+  transform: translateX(-50%);
 }
 .lobby-ventry-strip {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
+  gap: 8px;
 }
 .lobby-ventry {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  width: 56px;
+  width: 44px;
   padding: 0;
   border: 0;
   background: none;
@@ -1010,10 +1003,10 @@ body[data-immersive="1"] [data-tabbar] {
 .lobby-ventry-art {
   position: relative;
   display: block;
-  width: 56px;
-  height: 56px;
+  width: 44px;
+  height: 44px;
   overflow: hidden;
-  border-radius: 10px;
+  border-radius: 9px;
   border: 1px solid rgb(216 178 106 / 0.42);
   background:
     radial-gradient(72% 52% at 50% 20%, rgb(248 232 189 / 0.16), transparent 72%),
@@ -1035,7 +1028,7 @@ body[data-immersive="1"] [data-tabbar] {
   pointer-events: none;
 }
 .lobby-ventry-sprite {
-  --fw: 44px;
+  --fw: 38px;
   position: absolute;
   left: 50%;
   bottom: 3px;
@@ -1070,23 +1063,22 @@ body[data-immersive="1"] [data-tabbar] {
   animation-delay: -2.55s;
 }
 /* 「视频流」：看板娘缩小一档站到手机**后面**，头肩从机身上沿露出来。
-   两处尺寸是量过的（852×348 的画布上截屏比对）：机身 23×42（≈1:1.83，竖屏比例），
-   顶沿落在格子内 11px 处；角色 44×44、底沿压到 12px ⇒ 头顶到她腰身都藏在机身后面，
-   只露头肩与两侧手臂 —— 读起来是"她站在手机背后"，不是"一张贴纸叠在手机上"。 */
+   机身 18×33（≈1:1.83，竖屏比例）底沿离格子 2px；角色 35×35 底沿压到 8px ⇒
+   头肩露在机身上沿之外、下半身藏在机身后面 —— 读起来是"她站在手机背后"。 */
 .lobby-ventry.is-phone .lobby-ventry-sprite {
-  --fw: 44px;
-  bottom: 12px;
+  --fw: 35px;
+  bottom: 8px;
 }
 .lobby-ventry-phone {
   position: absolute;
   left: 50%;
-  bottom: 3px;
+  bottom: 2px;
   z-index: 2;
-  width: 23px;
-  height: 42px;
-  margin-left: -11.5px;
-  border-radius: 4.5px;
-  border: 1.5px solid #f0d9a4;
+  width: 18px;
+  height: 33px;
+  margin-left: -9px;
+  border-radius: 4px;
+  border: 1px solid #f0d9a4;
   background: linear-gradient(180deg, #16242a, #090f12);
   box-shadow: 0 2px 5px rgb(0 0 0 / 0.65), inset 0 0 0 1px rgb(0 0 0 / 0.5);
 }
@@ -1095,20 +1087,20 @@ body[data-immersive="1"] [data-tabbar] {
   content: "";
   position: absolute;
   inset: 2px;
-  border-radius: 2.5px;
+  border-radius: 2px;
   background:
     radial-gradient(64% 44% at 50% 36%, rgb(120 220 255 / 0.5), rgb(40 90 120 / 0.16) 62%, transparent 80%),
     linear-gradient(180deg, #1b2f36 0%, #0a1215 70%);
 }
-/* 听筒：一条 7px 铜线 —— 没有它，机身只是一块圆角矩形 */
+/* 听筒：一条 6px 铜线 —— 没有它，机身只是一块圆角矩形 */
 .lobby-ventry-phone::after {
   content: "";
   position: absolute;
   left: 50%;
-  top: 3.5px;
-  width: 7px;
-  height: 1.5px;
-  margin-left: -3.5px;
+  top: 3px;
+  width: 6px;
+  height: 1px;
+  margin-left: -3px;
   border-radius: 2px;
   background: rgb(240 220 170 / 0.75);
 }
@@ -1119,16 +1111,16 @@ body[data-immersive="1"] [data-tabbar] {
   top: 56%;
   width: 0;
   height: 0;
-  margin: -3.5px 0 0 -2px;
-  border-left: 5px solid rgb(255 246 220 / 0.92);
-  border-top: 3.5px solid transparent;
-  border-bottom: 3.5px solid transparent;
+  margin: -3px 0 0 -1.5px;
+  border-left: 4px solid rgb(255 246 220 / 0.92);
+  border-top: 3px solid transparent;
+  border-bottom: 3px solid transparent;
   filter: drop-shadow(0 0 3px rgb(120 220 255 / 0.85));
 }
 .lobby-ventry-label {
-  font-size: 8.5px;
-  line-height: 1.2;
-  letter-spacing: 0.04em;
+  font-size: 8px;
+  line-height: 1.25;
+  letter-spacing: 0.02em;
   color: #d8c39a;
   text-shadow: 0 1px 0 rgb(0 0 0 / 0.6);
   white-space: nowrap;
@@ -1371,13 +1363,23 @@ body[data-immersive="1"] [data-tabbar] {
      对局内的小标签一律按 8px 写；构建期 check-game-matchflow 扫 `text-[<8px]` 挡回退。
    ═══════════════════════════════════════════════════════════════════════════ */
 :root {
-  /* 顶栏那一排圆键（44×44）占掉安全区下沿约 44px：HUD 让到它下面一行（+52 = 44 键 + 8 间隙）。
-     ★ 模拟器实测（864×360，env 顶=0）：圆键 22~66，HUD 62~108 —— +48 时金币那一格与 ⚙ 底部压 4px，
-       补到 +52 之后 66~112，留 4px。
-     ★ 真机读数（800×363，env 顶=41）：--safe-float-top = 49，顶栏圆键 57~101 → HUD 落在
-       107~**147**（HUD 身高 40 由圆表定，比上一版 46 矮 6 px；整体低 41 px 因为安全区更大）。
-     ★ 相机只认 GameLayer 量出的「HUD 下沿 → 底带上沿」，这些绝对位置不写进相机。 */
-  --game-hud-top: calc(var(--safe-float-top) + 52px);
+  /* ★★ 2026-11-29（`feat/ui-topbar-leaderboard`，主人第 1 条修正）：状态栏改到**屏幕最上沿那一行**，
+     与右上角那排 44×44 圆键（✕ 结束对局 / ? / ⚙ / 🧩）**并排**（同一行、同一基线）。
+     上一版是 HUD 让到圆键下面一行（--game-hud-top = 安全区 + 52），主人在真机上点名"被顶下去了"。
+     · 行首 = `--safe-float-top`（= env(safe-area-inset-top) + 8）。真机 41px 状态栏 → 行顶 49，
+       行高 44 → 行底 93，整行都在安全区里；圆表 40 在行内垂直居中，与 44 高的圆键同一基线。
+     · ★ 右上角那排键的 padding-top 读**同一个变量**（StudioPage 的 data-studio-chrome），
+       两处各写一次 env()+8 必然差一截 —— 这一行坏了就是"状态栏与按钮又错开"。
+     · ★ 有效带（相机 active band 的上沿）从**这一行的下沿**起量：GameLayer 拿
+       [data-game-hud] 的 getBoundingClientRect().bottom 喂 setGameCamSafeBand，
+       行高改了不用动相机（真机读数见 docs/game-hud-a.md §8）。
+     · `--game-hud-row` = 44 = 圆键高（行高由它定，圆表 40 在行里居中） */
+  --game-hud-top: var(--safe-float-top);
+  --game-hud-row: 44px;
+  /* 右上角那排键占掉的横向空间（HUD 的右内边距）：由 GameLayer 实测后写到这一层
+     （`--game-keys-right` = 圆键左沿到舞台右沿 + 8 间隙），量不到时用 17rem 的兜底。
+     800 宽中文口径：✕ 结束对局 91.2 + ? 44 + ⚙ 44 + 🧩 44 + 3×8 间隙 + 右 px-4 16 = 263.2 → 271.2。
+     不写死一个数：英文文案窄、演示模式多一枚「○ 演示模式」徽记，量出来的才准。 */
   /* HUD 的起点 = 左上角玩家面板的右沿（面板 clamp(7.5rem,17.5vw,12rem) + 左 6 + 间隙 8）。
      面板展开时也在这一列里，所以这不是"可选的留白"：HUD 让位，否则展开就压在圆表上。 */
   --game-hud-left: clamp(8.6rem, 19.6vw, 13.4rem);
@@ -1609,6 +1611,97 @@ body[data-immersive="1"] [data-tabbar] {
   height: 1px;
   background: linear-gradient(90deg, transparent, rgb(216 178 106 / 0.3) 16%, rgb(216 178 106 / 0.3) 84%, transparent);
 }
+
+/* ── 顶栏中间那格（对手条）：2026-11-29（`feat/ui-topbar-leaderboard`）──
+   状态栏与右上角那排键并排之后，800 宽上这一格只剩几十 px（5 个读数 + 金币已经用完
+   --game-hud-left → --game-keys-right 之间的宽度）。窄到读不出一个对手时**整格收起** ——
+   名字被截成半颗心比不摆更糟；完整名单在左上角「玩家」面板里（它就在同一行左侧）。
+   ★ 容器查询而不是 JS 量宽度：这一格宽度由 flex 分配，JS 再写一遍就是第二个真相来源。
+   ★ 真机 Android 16 的 WebView（Chrome 14x）支持 container queries；不支持的旧 WebView
+     只是照旧显示截断的那一截，不会坏。 */
+.game-hud-center {
+  container-type: inline-size;
+  container-name: hudfeed;
+}
+@container hudfeed (max-width: 150px) {
+  [data-game-opponents] {
+    display: none;
+  }
+}
+
+/* ── 排行榜小窗（2026-11-29，`feat/ui-topbar-leaderboard`，主人第 2 条修正）──
+   说话的口径与对局 HUD 同一套：A 骨架（无面板底、1px 铜线、留白与字号分层）
+   + B 的压印铜牌（名次印 / 累计分牌）+ C 的缝线分隔。
+   ★ 为什么整块不铺底板：小窗外层已经是一整片 bg-black/60 的遮罩，再套一块圆角深色板
+     就是"两个面板叠在一起"（旧样式就是那样）。现在只有三道 1px 铜线：抬头下沿、
+     列头下沿、页脚下沿 —— 结构靠线，不靠块。
+   ★ 压印铜牌：B 案的 `.b-plate`（一层亮面渐变 + 上沿高光 + 下沿暗边）。这里缩成两档：
+     `.game-seal`（26 px 方印，名次）/ `.game-plate`（22 px 高窄牌，累计分）。 */
+.game-seal {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 4px;
+  border: 1px solid var(--game-hair-2);
+  background: radial-gradient(72% 64% at 36% 26%, #3a2c1c, #1d150d 62%, #120d08);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.5), inset 0 1px 0 rgb(255 226 170 / 0.22), inset 0 -1px 0 rgb(0 0 0 / 0.5);
+  font-family: var(--game-num);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: #f2e2bd;
+}
+/* 第一名 / 我自己那一行：同一块牌子只是擦亮（不铺色块 —— 主人点名） */
+.game-seal.is-lit {
+  border-color: rgb(247 227 174 / 0.62);
+  color: #f9e7b8;
+  text-shadow: 0 0 8px rgb(247 227 174 / 0.32);
+}
+.game-plate {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 3px;
+  border: 1px solid rgb(216 178 106 / 0.34);
+  background: linear-gradient(180deg, #33271a, #1b140d 60%, #110c08);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.45), inset 0 1px 0 rgb(255 226 170 / 0.2), inset 0 -1px 0 rgb(0 0 0 / 0.45);
+  font-family: var(--game-num);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: #f7e3ae;
+}
+.game-plate.is-lit {
+  border-color: rgb(247 227 174 / 0.55);
+  color: #fbeec9;
+}
+/* C 缝线分隔（横版）：中间实、两端虚，与设计稿 `.c-cell + .c-cell::before` 同一道缝。
+   排行榜的行与行之间用它，不用色块也不用大间距。 */
+.game-seam {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgb(216 178 106 / 0.32) 18%, rgb(216 178 106 / 0.32) 82%, transparent);
+}
+
+/* 排行榜自己那一行的左边那道亮着的铜线（"高亮但不加色块"）：2px、上下各缩 6px。 */
+.game-mine-thread {
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 1px;
+  background: linear-gradient(180deg, rgb(247 227 174 / 0.25), #f7e3ae 40%, rgb(247 227 174 / 0.25));
+  box-shadow: 0 0 8px rgb(247 227 174 / 0.5);
+}
+
 
 /* ── 减少动态 ── */
 @media (prefers-reduced-motion: reduce) {

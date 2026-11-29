@@ -129,11 +129,18 @@ export default function GameLayer() {
   useEffect(() => () => resetGameCam(), []);
 
   /**
-   * HUD 有效带实测（2026-11-28，`feat/game-overhead-table`；`feat/game-overhead-device-fit` 加固）：
+   * HUD 有效带实测（2026-11-28，`feat/game-overhead-table`；`feat/game-overhead-device-fit` 加固；
+   * 2026-11-29 `feat/ui-topbar-leaderboard`：状态栏与右上角那排键并成一行，带的上沿跟着上移）。
    * 俯视机位要把"桌面 + 5 个卡位"摆进顶栏下沿与底带上沿之间，那两条线是 **DOM 的位置**
-   * （不同机型安全区不同：真机 40 px 状态栏把顶栏整体推下 41 px），相机侧不许自己猜一个数。
+   * （不同机型安全区不同：真机 40 px 状态栏把整行推下 41 px），相机侧不许自己猜一个数。
    * 这里把「可视区 − 上 HUD − 下底带」量成两条内缩量（相对**画布**，不是视口——
    * 画布在窗口里还有 p-1.5 的边距）交给 `setGameCamSafeBand`，相机再按它解 80° 俯视位姿。
+   * ★ 上沿量的是 `[data-game-hud]` 的**下沿**：HUD 现在与右上角那排圆键同一行（行高 44），
+   *   它的 bottom 就是这一行的下沿 —— HUD 再改高矮/位置都不用动这里，也不用动相机。
+   *
+   * ★ 同时把右上角那排圆键的宽度量成 `--game-keys-right`（HUD 的右内边距）：
+   *   两排并排之后，金币那一格必须停在「✕ 结束对局」左边，否则 800 宽上直接叠字。
+   *   键的宽度不是常数（中文 / 英文文案、演示模式那枚「○ 演示模式」、HelpButton 的宽度）。
    *
    * ★ 商店阶段 HUD 与底带整条不挂（那一格是 NPC 正前，不用这条带）→ 退回兜底值；
    *   离开商店回到桌面时阶段又变，这个 effect 会再跑一遍，量到的就是真实位置。
@@ -157,6 +164,18 @@ export default function GameLayer() {
       const cr = cv.getBoundingClientRect();
       const hud = document.querySelector("[data-game-hud]");
       const band = document.querySelector("[data-game-band]");
+      /**
+       * 右上角那排圆键的右内缩（HUD 的 `--game-keys-right`）：键左沿到画布右沿 + 8 间隙。
+       * ★ 只在这一层写（HUD 从根节点继承）；键没挂（大厅 / 竖屏 / 选风格）时不清空 ——
+       *   留下一次量到的值，比在布局里塞一个估出来的数稳。
+       */
+      const keys = document.querySelector("[data-game-topkeys]");
+      if (keys && rootRef.current) {
+        const kr = keys.getBoundingClientRect();
+        if (kr.width > 0) {
+          rootRef.current.style.setProperty("--game-keys-right", `${Math.max(0, cr.right - kr.left + 8)}px`);
+        }
+      }
       const topM = hud ? hud.getBoundingClientRect().bottom - cr.top : null;
       const bottomM = band ? cr.bottom - band.getBoundingClientRect().top : null;
       if (settling) {
@@ -181,7 +200,8 @@ export default function GameLayer() {
       measure();
     }, 1800);
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
-    for (const sel of ["[data-game-hud]", "[data-game-band]", "canvas"]) {
+    // 键那一排也要观察：文案变宽 / 演示模式徽记出现时不重跑这个 effect（阶段没变），靠它重写变量
+    for (const sel of ["[data-game-hud]", "[data-game-band]", "[data-game-topkeys]", "canvas"]) {
       const el = document.querySelector(sel);
       if (el) ro?.observe(el);
     }
@@ -359,7 +379,9 @@ export default function GameLayer() {
       {/* ★ 商店开着时 HUD 与对手条让位（理由见文件头那段 ★）；事件阶段也一起让位（见 inEvent）
           ★ 玩家面板开着时对手条让位（同一份名单，见 rosterOpen 的 ★）
           ★ 2026-11-28（feat/ui-game-hud-a）：HUD 换成 A 案的顶栏 + B 案的黄铜圆表（生命那一个数），
-            金币 / 利息预告跟着进了顶栏；玩家面板与对手条让开它的位置（各自组件里改）。 */}
+            金币 / 利息预告跟着进了顶栏；玩家面板与对手条让开它的位置（各自组件里改）。
+          ★ 2026-11-29（feat/ui-topbar-leaderboard）：HUD 与 StudioPage 右上角那排圆键**同一行**
+            （行首 --safe-float-top、行高 44）；相机有效带的上沿就是它的下沿（见上面量带的 effect）。 */}
       {!shopVisible && !inEvent && (
         <GameHud view={view} center={!rosterOpen ? <OpponentStrip /> : null} />
       )}

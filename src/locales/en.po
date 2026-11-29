@@ -870,8 +870,8 @@ msgstr "{0, plural, one {# person remade this with its process} other {# people 
 #. placeholder {0}: row.roles
 #. placeholder {1}: row.items
 #: src/studio/game/ui/LeaderboardWindow.tsx
-msgid "{0} 人物 · {1} 道具"
-msgstr "{0} characters · {1} props"
+#~ msgid "{0} 人物 · {1} 道具"
+#~ msgstr "{0} characters · {1} props"
 
 #. placeholder {0}: source.title
 #: src/studio/ui/SchemeEditorSheet.tsx
@@ -13298,6 +13298,7 @@ msgstr "Name (required, up to {NAME_MAX} characters)"
 msgid "名字（选填；台词按这个名字认说话人）"
 msgstr "Name (optional; lines are matched to speakers by this name)"
 
+#: src/studio/game/ui/LeaderboardWindow.tsx
 #: src/studio/game/ui/SpectateScreen.tsx
 msgid "名次"
 msgstr "Rank"
@@ -21198,6 +21199,7 @@ msgstr "Saved this session: {0, plural, one {# card} other {# cards}} (already u
 #~ msgstr "Saved this session: {0, plural, one {# card} other {# cards}} (already in “My cards”)"
 
 #: src/pages/FlowPage.tsx
+#: src/studio/game/ui/LeaderboardWindow.tsx
 msgid "本段"
 msgstr "This segment"
 
@@ -24766,6 +24768,7 @@ msgstr "The effect segment is added — it starts from the keyframe."
 msgid "状态：{status}——过几分钟再点一次「取回」。这一发的钱已经花过了，取回不再花一分钱"
 msgstr "Status: {status} — tap “Recover” again in a few minutes. This run has already been paid for; recovering costs nothing more"
 
+#: src/studio/game/ui/LeaderboardWindow.tsx
 #: src/studio/game/ui/MatchHistory.tsx
 #: src/studio/game/ui/PlayerPanel.tsx
 #: src/studio/game/ui/SpectateScreen.tsx
@@ -28523,6 +28526,10 @@ msgstr "Purple"
 msgctxt "人偶的主色（挂卡提醒那句话里显示）"
 msgid "紫"
 msgstr "purple"
+
+#: src/studio/game/ui/LeaderboardWindow.tsx
+msgid "累计"
+msgstr "Total"
 
 #: src/studio/game/ui/LeaderboardWindow.tsx
 msgid "累计段分 = 已结算各期相加"

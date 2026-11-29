@@ -870,8 +870,8 @@ msgstr "{0} 人按这条的流程做了同款"
 #. placeholder {0}: row.roles
 #. placeholder {1}: row.items
 #: src/studio/game/ui/LeaderboardWindow.tsx
-msgid "{0} 人物 · {1} 道具"
-msgstr "{0} 人物 · {1} 道具"
+#~ msgid "{0} 人物 · {1} 道具"
+#~ msgstr "{0} 人物 · {1} 道具"
 
 #. placeholder {0}: source.title
 #: src/studio/ui/SchemeEditorSheet.tsx
@@ -13306,6 +13306,7 @@ msgstr "名字（必填，≤{NAME_MAX} 字）"
 msgid "名字（选填；台词按这个名字认说话人）"
 msgstr "名字（选填；台词按这个名字认说话人）"
 
+#: src/studio/game/ui/LeaderboardWindow.tsx
 #: src/studio/game/ui/SpectateScreen.tsx
 msgid "名次"
 msgstr "名次"
@@ -21206,6 +21207,7 @@ msgstr "本次已存 {0} 张（已在「我的仓库」的「卡片」里）"
 #~ msgstr "本次已存 {0} 张（已在「我的卡片」里）"
 
 #: src/pages/FlowPage.tsx
+#: src/studio/game/ui/LeaderboardWindow.tsx
 msgid "本段"
 msgstr "本段"
 
@@ -24774,6 +24776,7 @@ msgstr "特效那一段铺好了——关键帧当开头。"
 msgid "状态：{status}——过几分钟再点一次「取回」。这一发的钱已经花过了，取回不再花一分钱"
 msgstr "状态：{status}——过几分钟再点一次「取回」。这一发的钱已经花过了，取回不再花一分钱"
 
+#: src/studio/game/ui/LeaderboardWindow.tsx
 #: src/studio/game/ui/MatchHistory.tsx
 #: src/studio/game/ui/PlayerPanel.tsx
 #: src/studio/game/ui/SpectateScreen.tsx
@@ -28531,6 +28534,10 @@ msgstr "紫"
 msgctxt "人偶的主色（挂卡提醒那句话里显示）"
 msgid "紫"
 msgstr "紫"
+
+#: src/studio/game/ui/LeaderboardWindow.tsx
+msgid "累计"
+msgstr "累计"
 
 #: src/studio/game/ui/LeaderboardWindow.tsx
 msgid "累计段分 = 已结算各期相加"
