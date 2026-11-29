@@ -603,12 +603,16 @@
 - `npm run check:all`：绿（`check-guest.mjs` 从 101 条扩到 **118 条**：新增落点 / 大厅路径 / 升级回程正反例；
   `check-i18n` en 缺译 0）。
 - 新增英文文案 2 条（`先回首页` / `升级为正式账号后可进入对局大厅`）随 `src/locales/{zh,en}.po` 提交。
-- 分支：`feat/guest-landing-feed`（基线 main `148c7137`）
+- 分支：`feat/guest-landing-feed`（基线 main `148c7137`），提交 `42122f5`（代码 + 本节首版；PR 号/CI 那一行在随后
+  一次文档提交里补上，不重写代码）。
+- PR：[#591](https://github.com/TianbinLiu/ideahub-app/pull/591)（base main `148c7137`）。
+- CI：PR 的 `build` job（`npm run build` + `git diff --exit-code src/locales`）与不设 required 的 `android` job，
+  以 PR checks 为准。
+- merge：`gh pr merge --merge`；merge 后 main commit 以 PR #591 的 merge commit 为准。
 - 改动文件（只动这些）：`src/data/bootEntry.ts`、`src/pages/{StartPage,FeedPage}.tsx`、
   `src/components/auth/{GuestLobbyGate,GuestUpgradePanel}.tsx`、`src/App.tsx`、`src/studio/StudioPage.tsx`、
   `src/hooks/useOrientationLock.ts`、`scripts/check-guest.mjs`、`src/locales/{zh,en}.po`、本文件。
-- PR / CI / merge：见文末（PR 号、CI run、merge commit 以实际为准）。
-- 截图证据：`C:\Users\tliu7\ideahub\_agent93_evidence\`（01~05 五张 + `check-guest` / 耗时 JSON 读数）。
+- 截图证据：`C:\Users\tliu7\ideahub\_agent93_evidence\`（01~05 五张 + `01a` 离线版 + `redirect.json` 读数）。
 
 ### 13.8 剩余风险
 
