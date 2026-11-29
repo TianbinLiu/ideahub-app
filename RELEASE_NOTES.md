@@ -1,3 +1,18 @@
+启梦 2.84
+
+· 创意工坊的对局换成了实景房间：3D 房间改为高斯泼溅实拍（约 160 万点）；大厅与房间拆成两个场景，进大厅不再加载 24.8MB 的房间资产。
+· 明月窗有了昼夜两套窗外景；点匹配会穿窗而过：画面化成点、点云廊、渐黑，然后进入匹配。
+· 大厅界面重做：卡片桌游式排布、匹配中的呼吸光环、新的加载页；自带衬线与手写子集字体，不再依赖系统字体。
+· 对局内：俯视桌面机位，商店里可以凑近看铸卡师；8 回合（前两回合是事件回合）；每回合 6 段 × 10 秒的片子按人物卡、道具卡、点赞、投票计分；实时排行榜与利息。
+· 修：HUD 挡住桌面、选风格页没有退出入口、联机状态竞态、桌面左侧黑区。
+
+QiMeng 2.84
+
+· Workshop matches now play in a real room: the 3D room is rebuilt from a Gaussian-splat capture (~1.6M points), and the lobby and the room are separate scenes — entering the lobby no longer loads the 24.8MB room assets.
+· The moon window now has day and night views; tapping match flies out through the window — the scene turns to points, a point-cloud corridor, fade to black, then matching.
+· Lobby UI rebuilt: a card-table layout, a breathing halo while matching, a new loading page, and bundled serif/handwriting subset fonts.
+· In a match: overhead table camera, zoom in on the card smith in the shop, 8 rounds (the first two are event rounds), 6 clips × 10 seconds per round scored by character cards, item cards, likes and votes, a live leaderboard and interest.
+· Fixed: the HUD covering the table, no exit on the style picker, an online-state race, and the black area on the left of the table.
 启梦 2.83
 
 · 修：房主慢一步开回合时，客人不会再被拆成单机——现在会显示「房主还没开始这一回合，正在等…」，等到了自动继续；只有真连不上才会转单机，并且会说明原因。
