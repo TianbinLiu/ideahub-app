@@ -29,6 +29,18 @@ import { useFrame, useLoader } from "@react-three/fiber";
  *    改参数重跑一次就换一张，不用碰代码。 */
 export const TABLE_LIGHTMAP_URL = "/models/study/tex/table-lightmap.png";
 
+/**
+ * 木框 / 木端板 / 木沿的材质（哑光胡桃，**能接窗光与火光**）。
+ *
+ * ★★ 2026-11-28（`feat/game-overhead-table`，主人第 1 条「桌面左侧一片纯黑」）：
+ *   原来这三个部位是 `#2a1d10`（sRGB 42,29,16）+ roughness 0.65 —— 正面机位下只露一条边，
+ *   看不出问题；换成正上方俯视之后 **+z 那一头的木端板（0.375 m 宽）整块进画面**，
+ *   它没有任何受光面（平的，envMap 又被车间的暗环境压着），在成图上量到 **rgb(11,6,4)**，
+ *   就是主人说的"纯黑"。现在抬到 `#46331f`（70,51,31）、roughness 0.55、给一点环境反射：
+ *   同机位下与桌沿/护栏一个色系，窗光与火光都能读出木纹的明暗（不是自发光，暗处仍然暗）。
+ */
+const WOOD = { color: "#46331f", roughness: 0.55 } as const;
+
 export interface WorkshopTableProps {
   /** 桌面尺寸：w = 世界 x 方向宽、d = 世界 z 方向长（两套布局共用这一份形状） */
   T: { w: number; d: number; thick: number };
@@ -69,7 +81,11 @@ function makeFeltCloth(T: { w: number; d: number }, metric: boolean): THREE.Canv
   ctx.putImageData(img, 0, 0);
   const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, W * 0.62);
   vg.addColorStop(0, "rgba(0,0,0,0)");
-  vg.addColorStop(1, "rgba(0,0,0,0.42)");
+  // ★★ 2026-11-28（`feat/game-overhead-table`）：米制桌的暗角 **0.42 → 0.16**。
+  //   0.42 是按正面机位调的（桌子只占画面下 1/3，四角压暗正好像"镜头收边"）；换成正上方
+  //   俯视之后整张桌子摊在画面里，0.42 把玩家这一端与两个长边直接压成读不出材质的黑。
+  //   老场景（16×7 / 22×9）一个数不动 —— 那一档不在这次验收里，别顺手改它的观感。
+  vg.addColorStop(1, metric ? "rgba(0,0,0,0.16)" : "rgba(0,0,0,0.42)");
   ctx.fillStyle = vg;
   ctx.fillRect(0, 0, W, H);
 
@@ -403,7 +419,7 @@ export default function WorkshopTable({ T, height, metric = false, splatLen, off
       {/* 桌体（深胡桃木） */}
       <mesh position={[0, -thick / 2, 0]} receiveShadow>
         <boxGeometry args={[T.w, thick, T.d]} />
-        <meshStandardMaterial color="#241a10" roughness={0.8} />
+        <meshStandardMaterial color="#2c2014" roughness={0.75} />
       </mesh>
       <TableCloth T={T} metric={metric} />
       <TableRail T={T} metric={metric} splatLen={splatLen} offsetZ={offsetZ} />
@@ -412,7 +428,7 @@ export default function WorkshopTable({ T, height, metric = false, splatLen, off
       {endPlates.map((p) => (
         <mesh key={`end${p.z.toFixed(3)}`} position={[0, -0.05, p.z]} castShadow>
           <boxGeometry args={[T.w + 0.06, 0.1, p.len + 0.02]} />
-          <meshStandardMaterial color="#2a1d10" roughness={0.65} />
+          <meshStandardMaterial color={WOOD.color} roughness={WOOD.roughness} envMapIntensity={0.18} />
         </mesh>
       ))}
       {/* 桌沿（木质外框）：短边两根套在 splat 桌面那两头（米制档） */}
@@ -422,7 +438,7 @@ export default function WorkshopTable({ T, height, metric = false, splatLen, off
       ].map(([x, z], i) => (
         <mesh key={i} position={[x, metric ? -0.03 : -0.06, z]}>
           <boxGeometry args={[T.w + (metric ? 0.06 : 0.6), metric ? 0.06 : 0.24, metric ? 0.03 : 0.3]} />
-          <meshStandardMaterial color="#2a1d10" roughness={0.65} />
+          <meshStandardMaterial color={WOOD.color} roughness={WOOD.roughness} envMapIntensity={0.18} />
         </mesh>
       ))}
       {/* 长边木沿：米制档要一直铺到 splat 那张桌子的两头（否则端板两侧各缺一截） */}
@@ -435,7 +451,7 @@ export default function WorkshopTable({ T, height, metric = false, splatLen, off
               (metric ? splatZ1 - splatZ0 : T.d) + (metric ? 0.06 : 0.6),
             ]}
           />
-          <meshStandardMaterial color="#2a1d10" roughness={0.65} />
+          <meshStandardMaterial color={WOOD.color} roughness={WOOD.roughness} envMapIntensity={0.18} />
         </mesh>
       ))}
       {/* 桌腿 */}

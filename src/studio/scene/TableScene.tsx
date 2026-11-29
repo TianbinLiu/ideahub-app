@@ -2,7 +2,7 @@
 // 固定机位只露出双方手部/上身与桌面（NPC 不建头部模型）。
 // ★ G4（docs/g4-ui-revamp-spec.md §2）：桌面上的视频节点链撤了，换成对局的 4 个角色位 + 1 个场景位；
 //   节点卡搬进工作流面板是第 3 步，这一拍先把"摆卡台"的骨架立起来。
-import { Suspense, useEffect, useMemo, useRef } from "react";
+import { Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
 import * as THREE from "three";
 import { ThreeEvent, advance, useFrame, useThree } from "@react-three/fiber";
 import { useLingui } from "@lingui/react/macro";
@@ -16,7 +16,7 @@ import { gameCardName } from "../game/labels";
 import { TABLE_ROLE_SLOTS } from "../game/rules";
 import type { GameCard, TableSlots } from "../game/types";
 // G4 第 3 步：卡位的屏幕坐标（拖拽落点判定），与 cameraOrbit.NPC_SCREEN 同一套 project 做法
-import { SLOT_SCREEN, sameTableSlot } from "./slotScreen";
+import { SLOT_SCREEN, TABLE_SCREEN, sameTableSlot } from "./slotScreen";
 import {
   DECK_CAM,
   SHOW_PLAYER_BODY,
@@ -71,10 +71,12 @@ import { consumeMatchSnap, matchCamAvailable, matchCamMoving, stepMatchCam } fro
 // 对局三机位（2026-11-28）：tableTop / NPC 正前 / 自由环视，阶段由 game/store.match 喂（见 gameCam 文件头）
 import {
   GAME_CAM,
+  TABLE_AABB,
   freeLookEnabled,
   gameCamActive,
   gameCamLookDrag,
   gameCamMode,
+  gameCamTransitioning,
   gameCamZoomBy,
   stepGameCam,
 } from "./gameCam";
@@ -506,21 +508,15 @@ function CameraRig() {
     {
       const gp = gamePos.current;
       const gl = gameLook.current;
-      if (stepGameCam(dt, (camera as THREE.PerspectiveCamera).aspect, camera.position, RIG_LOOK, gp, gl)) {
+      if (stepGameCam(dt, size, camera.position, RIG_LOOK, gp, gl)) {
         camera.position.copy(gp);
         RIG_LOOK.copy(gl);
         camera.lookAt(RIG_LOOK);
-        // ★ 取景右移（GS_FRAME_SHIFT）在这里也要同步（2026-11-28）：gameCam 接管时**下面的
-        //   syncGsFrameShift 轮不到**（这一支早退），只在桌上那条路同步的话，从桌面进商店时
-        //   桌面机位那 4% 的 viewOffset 会一直留在相机上 —— NPC 正前那一台被悄悄右移，
-        //   而它的构图是"正对她"（不该带桌面机位的移轴）。判据与下面同一条：只有桌面机位要。
-        syncGsFrameShift(
-          camera as THREE.PerspectiveCamera,
-          size.width,
-          size.height,
-          gsSceneMetric() && !gsAcceptCamOn() && gameCamMode() === "tableTop",
-          frameShift,
-        );
+        // ★ 取景右移（GS_FRAME_SHIFT）**对局这一套不再用**（2026-11-28 `feat/game-overhead-table`）：
+        //   那 4% 是给"正面机位把 NPC 推到 58~62%"配的移轴。新的 `tableTop` 是正上方俯视、
+        //   画面居中，再右移 4% 只会把桌子推出画（桌面本来就占到 62% 宽）。这里传 false
+        //   把可能残留在相机上的 viewOffset 清掉 —— 进商店（NPC 正前）时也不能带着它。
+        syncGsFrameShift(camera as THREE.PerspectiveCamera, size.width, size.height, false, frameShift);
         // 商店那一档不许残留工坊的升空/环视状态（它接管相机时没人替它清）
         if (gsLookMoving()) gsLookReset();
         return;
@@ -555,9 +551,7 @@ function CameraRig() {
         st.camera.kind === "default" &&
         !st.orbit &&
         !orbit.active &&
-        !matchCamMoving() &&
-        // 取景右移是**桌面机位**的构图补偿（NPC 落在 58~62%）；NPC 正前那一台不跟着移
-        !(gameCamActive() && gameCamMode() === "npcFront"),
+        !matchCamMoving(),
       frameShift,
     );
     // 节点卡卡面的首尾帧轮播（渐变期才真重绘，停留期内部直接返回）
@@ -756,6 +750,27 @@ function CameraRig() {
     if (center) syncOrbitFromCamera(camera.position, center);
   });
   return null;
+}
+
+// ── 对局俯视机位里藏掉 NPC（2026-11-28，`feat/game-overhead-table`，主人第 2 条）──
+/** 主人原话：「正常放卡时**不需要看到 NPC**，NPC 只在点『商店』后才进画面」。
+ *
+ *  ★ 为什么必须"藏"而不是只靠取景裁：80° 俯视、相机在玩家这一侧上方时，她站在桌子远沿之外
+ *    0.235 m、身高又比桌面高一大截 —— 她的膝盖以上会从桌沿上方投进画面顶上那一条带
+ *    （实算：桌远沿投影 y≈65 px，她身上可见的那一段落在 y≈0~60；见 docs/game-camera-phases.md §9.2）。
+ *    要把她整颗裁出去，就得把桌远沿顶到画面 y<40 px —— 那一刻场景位整块钻进顶栏。
+ *    二者不可兼得（几何上 106 < 0.468·d 才同时成立，而 d 最大只有 348 px），所以按主人那句话
+ *    的语义直接**不画**：摆卡/出片/投票/排行榜这些 tableTop 阶段她在画面里没有戏份。
+ *  ★ 时机：过渡（≤0.6 s）**跑完才藏**、商店那一格**立即显示**。过渡途中藏她会"啪"地消失；
+ *    而 tableTop 的终点机位本来就看不见她，所以藏/显都落在画面外那一拍，观感上没有跳变。
+ *  ★ 藏的是整个组（模型 / 描边 / 弹簧物理照跑），不是卸载：卸载会重跑模型加载，进商店要等几秒。 */
+function NpcTableGate({ children }: { children: ReactNode }) {
+  const g = useRef<THREE.Group>(null);
+  useFrame(() => {
+    const hidden = gameCamActive() && gameCamMode() === "tableTop" && !gameCamTransitioning();
+    if (g.current && g.current.visible === hidden) g.current.visible = !hidden;
+  });
+  return <group ref={g}>{children}</group>;
 }
 
 // ── 桌面（旧场景那张长桌；尺寸/朝向由 layout 决定） ─────────────
@@ -1604,6 +1619,24 @@ function GameTableSlots() {
       };
     });
     SLOT_SCREEN.rects = rects;
+    // ★ 桌面**实际可放置区域**（2.15×1.17 毡面）的屏幕投影，同一拍写出去：
+    //   拖拽落点先用它判"在不在桌上"，再取最近的同类卡位（见 slotScreen.TABLE_SCREEN）。
+    //   四个角按世界 (x0,z0)→(x1,z0)→(x1,z1)→(x0,z1) 的顺序，凸四边形的叉积判据才成立。
+    {
+      const quad: Array<[number, number]> = [];
+      let front = true;
+      for (const [wx, wz] of [
+        [TABLE_AABB.x0, TABLE_AABB.z0],
+        [TABLE_AABB.x1, TABLE_AABB.z0],
+        [TABLE_AABB.x1, TABLE_AABB.z1],
+        [TABLE_AABB.x0, TABLE_AABB.z1],
+      ] as const) {
+        probe.set(wx, TABLE_AABB.y, wz).project(camera);
+        if (probe.z >= 1) front = false;
+        quad.push([(probe.x + 1) / 2, (1 - probe.y) / 2]);
+      }
+      TABLE_SCREEN.quad = front ? quad : null;
+    }
   });
 
   return (
@@ -2256,26 +2289,28 @@ export default function TableScene({ sceneKind }: { sceneKind?: GsSceneKind } = 
       <Table />
       <TableCatcher />
       <ComposePad />
-      <Suspense fallback={<Npc />}>
-        {NPC_VARIANT === "tripo" ? (
-          <TripoNpc />
-        ) : NPC_VARIANT === "vrm" ? (
-          <VrmNpc />
-        ) : NPC_VARIANT === "witch" ? (
-          // 旧自产 Tripo 女巫（降级为调试变体）：模型按画质分级选档
-          <TripoNpc url={npcModelUrl()} full />
-        ) : (
-          // 默认铸卡师 = 委托定制的 Milltina（**自有版权，随包发布**；加密只是防直接取用，
-          // 不是"不能发"——别和 protected/ 下那些第三方版权模型混为一谈，见 prune-app-assets）：
-          // VRC 原生形键 + 弹簧骨物理 + 调暗描边
-          // ★ 高斯米制档换一份站位配置（GS_MILLTINA_CFG：脚踩 -0.775 的地板、站在桌子远端 z=-1.5）
-          <TripoNpc
-            url="/models/protected/milltina-opt.glbx?v=m16"
-            cfg={metric ? GS_MILLTINA_CFG : MILLTINA_CFG}
-            face={MILLTINA_FACE}
-          />
-        )}
-      </Suspense>
+      <NpcTableGate>
+        <Suspense fallback={<Npc />}>
+          {NPC_VARIANT === "tripo" ? (
+            <TripoNpc />
+          ) : NPC_VARIANT === "vrm" ? (
+            <VrmNpc />
+          ) : NPC_VARIANT === "witch" ? (
+            // 旧自产 Tripo 女巫（降级为调试变体）：模型按画质分级选档
+            <TripoNpc url={npcModelUrl()} full />
+          ) : (
+            // 默认铸卡师 = 委托定制的 Milltina（**自有版权，随包发布**；加密只是防直接取用，
+            // 不是"不能发"——别和 protected/ 下那些第三方版权模型混为一谈，见 prune-app-assets）：
+            // VRC 原生形键 + 弹簧骨物理 + 调暗描边
+            // ★ 高斯米制档换一份站位配置（GS_MILLTINA_CFG：脚踩 -0.775 的地板、站在桌子远端 z=-1.5）
+            <TripoNpc
+              url="/models/protected/milltina-opt.glbx?v=m16"
+              cfg={metric ? GS_MILLTINA_CFG : MILLTINA_CFG}
+              face={MILLTINA_FACE}
+            />
+          )}
+        </Suspense>
+      </NpcTableGate>
       {/* ★ G1 施工单第 1 步（docs/g1-scene-plan.md §1）：「玩家自己」那具粗糙人偶摘掉。
           开关在 layout.SHOW_PLAYER_BODY；组件与相机兜底一起留着，改回 true 即可整条回滚。
           相机侧见 CameraRig 的 defCam（layout.defaultCamFor）—— 默认机位已经不再读玩家头骨。 */}

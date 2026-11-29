@@ -1,4 +1,4 @@
-// 对局三机位的**纯参数 + 纯位姿数学**（2026-11-28，相机与流程机这一轮）。
+﻿// 对局三机位的**纯参数 + 纯位姿数学**（2026-11-28，相机与流程机这一轮）。
 //
 // 为什么把这一半单独拆出来：
 //   ① 三机位的数（过渡时长 / 距离上下限 / 环视角度上限 / 点 NPC 拉近距离）是主人要验收的**事实**，
@@ -8,7 +8,20 @@
 //      可以直接拿一组假头骨跑正反例，不必起 WebGL。
 // ★ 运行时那一半（模块单例状态 / 过渡缓动 / 照相机赋值）在 scene/gameCam.ts，它 import 这一份。
 // ★ 单位：米 / 弧度（位姿里的角与距离都是世界单位；度只出现在常量与验收读数里）。
+//
+// ★★ 2026-11-28（`feat/game-overhead-table`，主人第 2 条「相机要真正的俯视桌面」）：
+//    `tableTop` 不再借工坊的正面设计机位（GS_CAM：俯角 33°、看得见 NPC）——那一台是"走到桌前
+//    看对方"的构图。这一节新开**桌面俯视机位**：俯角 80°，相机在玩家这一侧上方，看向点比桌面
+//    高一点点（把整张桌子压进 HUD 之间那条有效带）。位姿**不是写死的坐标**，而是从三件事解出来的：
+//      ① 桌面 AABB（`TABLE_AABB`，跟着 `GS_TABLE_SHIFT` 平移的 2.15×1.17 玩法面）；
+//      ② 5 个卡位在深度方向（世界 x）的**最远/最近沿**（场景位远沿 → 角色位近沿）；
+//      ③ HUD 顶栏下沿 / 底带上沿（CSS px，GameLayer 实测后喂进来，见 `setGameCamSafeBand`）。
+//    为什么要解而不是拍脑袋写死：本仓真机有 852×348 与 800×363 两种画布，HUD 又是**固定 CSS px**，
+//    写死一台机位在另一种画布上不是卡位钻进顶栏就是桌面缩水。纯数学这一段在 Node 里可跑
+//    （`check-game-matchflow.mjs` 用 852×348 实算并核对卡位/桌面/占比），改 HUD 高度或桌面尺寸只改输入。
 import { GS_LOOK } from "./gsLook.ts";
+import { GS_CARD, GS_DECK_POS, GS_PAD, GS_SLOTS, GS_TABLE, GS_TABLE_SHIFT } from "./layout.ts";
+
 
 /** 机位种类：三机位里的 NPC 正面机位按距离分"基准 / 拉近"两个读数，但走的是同一段代码。 */
 export type GameCamPos = readonly [number, number, number];
@@ -101,3 +114,441 @@ export function npcFrontPose(
   const look: GameCamPos = [pos[0] + dir[0] * Math.max(0.2, d), pos[1] + dir[1] * Math.max(0.2, d), pos[2] + dir[2] * Math.max(0.2, d)];
   return { pos: [pos[0], pos[1], pos[2]], look: [look[0], look[1], look[2]] };
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 桌面俯视机位（`tableTop`）：位姿从"桌面 AABB + 5 个卡位 + HUD 有效带"解出来
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * 桌面玩法面在世界坐标里的 AABB（米制）。**"桌面多大"只有这一处**：
+ * 相机取景、卡位命中、拖拽落点换算（`scene/slotScreen`）全读它。
+ *
+ *  · x 是世界 x（房间的 s 轴）：`GS_TABLE.w` = 1.17；
+ *  · z 是世界 z（房间纵深、桌面长轴）：`GS_TABLE.d` = 2.15，**整体被 `GS_TABLE_SHIFT.z` 挪过 −0.20**；
+ *  · y = 0 是桌面顶面（表体往下包）。
+ *  ⚠ 木框/桌沿在玩法面之外（`splatLen` 2.50 那两截 + 四周护栏），**不算可放置区域**：
+ *    可放卡的地方就是这张 2.15×1.17 的毡面（规则也只认 5 个卡位）。
+ */
+export const TABLE_AABB = {
+  x0: -GS_TABLE.w / 2,
+  x1: GS_TABLE.w / 2,
+  z0: GS_TABLE_SHIFT.z - GS_TABLE.d / 2,
+  z1: GS_TABLE_SHIFT.z + GS_TABLE.d / 2,
+  y: 0,
+} as const;
+
+/**
+ * **整张桌面**（玩法面 + 木框/桌沿）的世界轮廓 —— 主人第 1 条把木框也算桌面区域。
+ * 长边木沿外沿 x = ±(w/2 + 0.03 + 0.015) = ±0.63；两端按 splat 里那张 2.50 m 桌面 ±1.25
+ * 再各让 0.03（短边木沿）⇒ z ∈ [−1.28, +1.28]。
+ * ★ 用途两处：① 相机取景的"整桌不出画"以它为准（比玩法面大一圈）；
+ *   ② 验收的"整张桌面占画面比"以它为准（与 `TableScene.AcceptProbe.tableLeftPct/RightPct` 同量）。
+ */
+export const TABLE_WHOLE_AABB = { x0: -0.63, x1: 0.63, z0: -1.28, z1: 1.28, y: 0 } as const;
+
+/**
+ * 俯视机位的全部可验收参数。改相机行为只改这里。
+ *
+ * ★ 为什么俯角取 80°：主人给的区间是 70°~90°、建议 80°±5。取 80° 有两个量出来的原因：
+ *   ① 70° 以下桌面的"深"被压扁（俯视感不足）；90° 正上方时 lookAt 的 up 退化（画面会绕视线轴
+ *      任意转，见 2026-11-28 的直拍：相机正上方那一帧桌面竖过来了），h/tanθ 也发散；
+ *   ② 80° 时相机离桌心水平只有 0.26 m，整张桌子在画面里是"几乎正俯视 + 一点点透视"。
+ * ★ `safeTop` / `safeBottom` 是**兜底值**：GameLayer 会量真实 DOM（顶栏下沿 / 底带上沿，
+ *   相对画布 CSS px）喂给 `setGameCamSafeBand`，量不到（还没挂 / 商店阶段整条收起）时用这两个数。
+ *   852×348 实测：顶栏 60~106（下沿 106）、底带 287~342（上沿离画布下沿 61）。
+ */
+export const TABLE_TOP_CAM = {
+  /** 与 Canvas 的 camera fov 同一个数（StudioPage 写着 fov: 50） */
+  fov: 50,
+  /** 俯角：相机 → 桌心（度）。80° = 主人给的 80±5 的中心。 */
+  depressionDeg: 80,
+  /** HUD 顶栏下沿（从画布上沿量的 CSS px）兜底 */
+  safeTop: 106,
+  /** HUD 底带上沿到底画布下沿的距离（CSS px）兜底 */
+  safeBottom: 61,
+  /** 卡位与 HUD 带之间至少留的像素（卡位不许被顶栏/底带压住） */
+  margin: 1,
+  /** 桌面四条边在画面里至少留的像素（整张桌子都要在画面内） */
+  edgePad: 4,
+} as const;
+
+export interface TableTopPose {
+  pos: [number, number, number];
+  look: [number, number, number];
+  /** 相机 → 桌心的俯角（度）：由构造保证 = TABLE_TOP_CAM.depressionDeg */
+  depressionDeg: number;
+  /** 相机到桌心的距离（m） */
+  distance: number;
+}
+
+/** 画布上的一个矩形（CSS px，左上原点） */
+export interface CanvasRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** 俯视机位的验收读数（`__gameCam.snapshot().tableTopProbe`）：全部是画布 CSS px */
+export interface TableTopProbe {
+  pose: TableTopPose;
+  /** HUD 顶栏下沿 / 底带上沿（画布 CSS px，含 margin 之前的值） */
+  safe: { top: number; bottom: number; height: number };
+  /** 桌面玩法面四角（顺序：远左、远右、近左、近右；远 = NPC 那一侧） */
+  tableCorners: [number, number][];
+  table: {
+    aabb: { x0: number; x1: number; z0: number; z1: number };
+    /** 投影包围盒（CSS px） */
+    rect: CanvasRect;
+    /** 桌面投影面积 / 整块画布 */
+    areaPct: number;
+    /** 桌面投影面积 / 有效可视区（画布扣掉顶栏与底带）—— 主人第 2 条"9 成"的口径 */
+    areaPctOfSafe: number;
+    /** 宽 / 高 占画布的比例 */
+    widthPct: number;
+    heightPct: number;
+    /** 四角都在这块画布内（含 edgePad） */
+    insideCanvas: boolean;
+  };
+  /** 5 个卡位（含卡面尺寸）的投影矩形；`inSafe` = 整块落在顶栏与底带之间 */
+  slots: Array<{ name: string; rect: CanvasRect; inSafe: boolean }>;
+  /** 卡组堆 / 合成铭牌：这两样不在"卡位"里，但也要在画面内（铭牌可能被底带压住一半，如实报） */
+  props: {
+    deck: CanvasRect;
+    pad: CanvasRect;
+    deckInside: boolean;
+    padInside: boolean;
+  };
+  /** NPC 头骨投影（不在画面内 = y < 0 或超左右；俯视机位取景就是要她整颗出画） */
+  npcHead: [number, number];
+  npcHeadOutOfFrame: boolean;
+  /** 桌面投影面积（CSS px²）/ 有效可视区面积（CSS px²） */
+  areas: { table: number; canvas: number; safe: number };
+  /** **整张桌面**（玩法面 + 木框/桌沿）的投影：主人第 1 条把木框也算桌面区域，单独给一行 */
+  whole: {
+    corners: [number, number][];
+    rect: CanvasRect;
+    areaPct: number;
+    areaPctOfSafe: number;
+    insideCanvas: boolean;
+  };
+  /** 桌面左边缘内侧 5 cm 那一点（世界 → 画布）：验收"左边缘 5cm 内也能放卡"的换算样本 */
+  leftEdge5cm: { world: [number, number, number]; screen: [number, number] };
+}
+
+/** 相机基（与 three 的 `lookAt(up = (0,1,0))` 同一套）：right / up / forward（视线方向） */
+function camBasis(pos: GameCamPos, look: GameCamPos): { r: GameCamPos; u: GameCamPos; f: GameCamPos } {
+  const f = normalize([look[0] - pos[0], look[1] - pos[1], look[2] - pos[2]]);
+  // right = f × 世界上（与 three 的 Matrix4.lookAt 同一条：x = up × z，这里 z = -f）
+  const r = normalize(cross([0, 1, 0], [-f[0], -f[1], -f[2]]));
+  const u = cross([-f[0], -f[1], -f[2]], r);
+  return { r, u, f };
+}
+
+/**
+ * 世界点 → 画布 CSS px（左上原点）。`null` = 在相机背后。
+ * ★ 相机没有 viewOffset（俯视机位**不再用**取景右移，见 docs/game-camera-phases.md §9.3）：
+ *   这里是 NDC → 画布的直换，画布尺寸一变取景跟着按比例变。
+ */
+export function projectToCanvas(
+  pose: { pos: GameCamPos; look: GameCamPos },
+  viewW: number,
+  viewH: number,
+  p: GameCamPos,
+  fovDeg: number = TABLE_TOP_CAM.fov,
+): [number, number] | null {
+  const { r, u, f } = camBasis(pose.pos, pose.look);
+  const d: GameCamPos = [p[0] - pose.pos[0], p[1] - pose.pos[1], p[2] - pose.pos[2]];
+  const depth = d[0] * f[0] + d[1] * f[1] + d[2] * f[2];
+  if (depth <= 1e-6) return null;
+  const tanV = Math.tan((fovDeg * Math.PI) / 360);
+  const tanH = tanV * (viewW / viewH);
+  const sx = (d[0] * r[0] + d[1] * r[1] + d[2] * r[2]) / (depth * tanH);
+  const sy = (d[0] * u[0] + d[1] * u[1] + d[2] * u[2]) / (depth * tanV);
+  return [((sx + 1) / 2) * viewW, ((1 - sy) / 2) * viewH];
+}
+
+/**
+ * 俯视机位的**位姿求解**：给定画布宽高比与 HUD 有效带，解出"卡位刚好占满有效带、
+ * 桌面四角都在画面内"的那一台相机。
+ *
+ * 未知量只有两个：相机高 `h` 与视线目标高 `ly`（位姿 = 相机在 (h/tanθ, h, 桌心 z)、看向
+ * (0, ly, 桌心 z)，俯角对桌心恒为 θ）。
+ *   ① 给定 h，二分 `ly` 让**角色位近沿**（世界 x = `roleNear`）落在有效带下沿；
+ *   ② 再二分 h，让**场景位远沿**（世界 x = `sceneFar`）落在有效带上沿。
+ * 两个都单调（ly 变大 = 内容整体下移；h 变大 = 内容整体缩小、两端往中间收），二分 48 次绰绰有余。
+ * ★ `ly` 会比桌面高 0.3 m 左右（852×348 上 0.29 m）—— 这是**构图**：HUD 上面那条比下面这条挡得多，
+ *   整张桌子必须整体往下压一点才不钻进顶栏。俯角仍然是对桌心量的 80°。
+ */
+export function tableTopPose(
+  aspect: number,
+  viewH: number,
+  bandTop: number = TABLE_TOP_CAM.safeTop,
+  bandBottom: number = TABLE_TOP_CAM.safeBottom,
+): TableTopPose {
+  const A = Number.isFinite(aspect) && aspect > 0.1 ? aspect : 852 / 348;
+  const H = Number.isFinite(viewH) && viewH > 1 ? viewH : 348;
+  const W = A * H;
+  const dep = (TABLE_TOP_CAM.depressionDeg * Math.PI) / 180;
+  const tanDep = Math.tan(dep);
+  // ★ 横向居中按**整张桌子**（含木框）的中心：玩法面是刻意偏 −z 0.20 m 的（GS_TABLE_SHIFT），
+  //   拿玩法面中心当构图中心会让整桌在画面里偏左半个木端板（方窗实测左沿 −6.8 px）。
+  const zc = (TABLE_WHOLE_AABB.z0 + TABLE_WHOLE_AABB.z1) / 2;
+  // 有效带（画布 CSS px）：顶栏下沿 / 底带上沿，各留 margin
+  const topTarget = Math.min(Math.max(bandTop, 0), H * 0.5) + TABLE_TOP_CAM.margin;
+  const botTarget = Math.min(Math.max(H - bandBottom, H * 0.5), H) - TABLE_TOP_CAM.margin;
+  // 卡位在深度方向的两个极端沿（牌在桌上转 90°：世界 x 方向占的是卡高 GS_CARD.h）
+  const roleNear = GS_SLOTS.roleAlong + (GS_CARD.h / 2) * GS_SLOTS.roleScale;
+  const sceneFar = GS_SLOTS.sceneX - (GS_CARD.h / 2) * GS_SLOTS.sceneScale;
+  /** 给定相机高 h 与视线目标高 ly：世界点 (x, 0, zc) 投到画布上的 y */
+  const screenY = (x: number, h: number, ly: number): number => {
+    const pos: GameCamPos = [h / tanDep, h, zc];
+    const p = projectToCanvas({ pos, look: [0, ly, zc] }, W, H, [x, 0, zc]);
+    return p ? p[1] : Number.POSITIVE_INFINITY;
+  };
+  /** 给定 h，解 ly 让 roleNear 落在有效带下沿 */
+  const fitLy = (h: number): number => {
+    let lo = -4;
+    let hi = 4;
+    for (let i = 0; i < 48; i++) {
+      const mid = (lo + hi) / 2;
+      if (screenY(roleNear, h, mid) > botTarget) hi = mid;
+      else lo = mid;
+    }
+    return (lo + hi) / 2;
+  };
+  /** 给定 h，看场景位远沿落在哪（h 越大内容整体越小、远沿越往下 ⇒ 单调递增） */
+  let lo = 0.35;
+  let hi = 6;
+  for (let i = 0; i < 48; i++) {
+    const mid = (lo + hi) / 2;
+    if (screenY(sceneFar, mid, fitLy(mid)) > topTarget) hi = mid;
+    else lo = mid;
+  }
+  const hBand = (lo + hi) / 2;
+  let h = hBand;
+  let ly = fitLy(h);
+  /**
+   * 横向：整张桌子（长轴 2.15）也要在画面里。卡位带只约束"深"，不约束"长" ——
+   * 宽画幅（电话横屏 aspect ≈ 2.4）上深度先到极限，宽度还剩很多，永远走不到这一段；
+   * 方窗 / 竖屏（浏览器 dev、ROM 拒绝转屏）上按深度解出来的距离会让桌子两端出画，
+   * 这时把相机往后拉，直到四角都进画。
+   */
+  const tableCornersWorld = (): GameCamPos[] => [
+    [TABLE_AABB.x0, 0, TABLE_AABB.z0],
+    [TABLE_AABB.x1, 0, TABLE_AABB.z0],
+    [TABLE_AABB.x0, 0, TABLE_AABB.z1],
+    [TABLE_AABB.x1, 0, TABLE_AABB.z1],
+  ];
+  /** 四角都在画布内（含 edgePad） */
+  const cornersInside = (): boolean => {
+    const pos: GameCamPos = [h / tanDep, h, zc];
+    return tableCornersWorld().every((p) => {
+      const q = projectToCanvas({ pos, look: [0, ly, zc] }, W, H, p);
+      return (
+        !!q &&
+        q[0] >= TABLE_TOP_CAM.edgePad &&
+        q[0] <= W - TABLE_TOP_CAM.edgePad &&
+        q[1] >= TABLE_TOP_CAM.edgePad &&
+        q[1] <= H - TABLE_TOP_CAM.edgePad
+      );
+    });
+  };
+  for (let i = 0; i < 40 && !cornersInside(); i++) {
+    h *= 1.06;
+    ly = fitLy(h);
+  }
+  /**
+   * 只有"宽度受限"（h 被拉过 hBand）时才把整张桌子在画布里上下居中：
+   * 竖直受限那一刻卡位必须贴满有效带（桌上东西最大），而拉远之后卡位比带矮，
+   * 再把内容钉在带的下沿就会整桌偏下 —— 居中之后上下各留一圈，观感才是"俯视整桌"。
+   */
+  if (h > hBand * 1.001) {
+    const pos: GameCamPos = [h / tanDep, h, zc];
+    const centerY = (v: number): number => {
+      const ys = tableCornersWorld()
+        .map((p) => projectToCanvas({ pos, look: [0, v, zc] }, W, H, p))
+        .filter((q): q is [number, number] => !!q)
+        .map((q) => q[1]);
+      return ys.length ? (Math.min(...ys) + Math.max(...ys)) / 2 : 0;
+    };
+    let lo2 = -8;
+    let hi2 = 8;
+    for (let i = 0; i < 48; i++) {
+      const mid = (lo2 + hi2) / 2;
+      if (centerY(mid) > H / 2) hi2 = mid;
+      else lo2 = mid;
+    }
+    ly = (lo2 + hi2) / 2;
+  }
+  const pos: GameCamPos = [h / tanDep, h, zc];
+  const look: GameCamPos = [0, ly, zc];
+  return {
+    pos: [pos[0], pos[1], pos[2]],
+    look: [look[0], look[1], look[2]],
+    depressionDeg: (Math.atan2(pos[1], pos[0] - 0) * 180) / Math.PI,
+    distance: Math.hypot(pos[1], pos[0]),
+  };
+}
+
+/** 卡位（含卡面尺寸）在世界坐标里的名字 + 中心 + 半宽/半深。5 个卡位与 `layout.GS_SLOTS` 同一份。 */
+function slotFootprints(): Array<{ name: string; x: number; z: number; hx: number; hz: number; kind: "role" | "scene" }> {
+  const roleHx = (GS_CARD.h / 2) * GS_SLOTS.roleScale;
+  const roleHz = (GS_CARD.w / 2) * GS_SLOTS.roleScale;
+  const out: Array<{ name: string; x: number; z: number; hx: number; hz: number; kind: "role" | "scene" }> = [];
+  for (let i = 0; i < 4; i++) {
+    const along = (i - 1.5) * GS_SLOTS.roleDx;
+    out.push({
+      name: `role${i}`,
+      x: GS_SLOTS.roleAlong,
+      z: along + (GS_SLOTS.roleShift ?? 0),
+      hx: roleHx,
+      hz: roleHz,
+      kind: "role",
+    });
+  }
+  out.push({
+    name: "scene",
+    x: GS_SLOTS.sceneX,
+    z: GS_SLOTS.sceneZ,
+    hx: (GS_CARD.h / 2) * GS_SLOTS.sceneScale,
+    hz: (GS_CARD.w / 2) * GS_SLOTS.sceneScale,
+    kind: "scene",
+  });
+  return out;
+}
+
+/**
+ * 俯视机位的**验收读数**（`__gameCam.snapshot().tableTopProbe`，也供 `check-game-matchflow` 在 Node 里跑）。
+ * 全部是画布 CSS px；占比按**画布**与**有效可视区**两个口径都给（主人第 2 条要的是后者）。
+ */
+export function tableTopProbe(
+  aspect: number,
+  viewH: number,
+  bandTop: number = TABLE_TOP_CAM.safeTop,
+  bandBottom: number = TABLE_TOP_CAM.safeBottom,
+): TableTopProbe {
+  const A = Number.isFinite(aspect) && aspect > 0.1 ? aspect : 852 / 348;
+  const H = Number.isFinite(viewH) && viewH > 1 ? viewH : 348;
+  const W = A * H;
+  const pose = tableTopPose(A, H, bandTop, bandBottom);
+  const cam = { pos: pose.pos as GameCamPos, look: pose.look as GameCamPos };
+  const safeTop = Math.min(Math.max(bandTop, 0), H * 0.5);
+  const safeBot = Math.min(Math.max(bandBottom, 0), H * 0.5);
+  const safeH = Math.max(1, H - safeTop - safeBot);
+  const project = (x: number, y: number, z: number) => projectToCanvas(cam, W, H, [x, y, z]);
+  const corners: [number, number][] = [
+    [TABLE_AABB.x0, 0, TABLE_AABB.z0],
+    [TABLE_AABB.x1, 0, TABLE_AABB.z0],
+    [TABLE_AABB.x0, 0, TABLE_AABB.z1],
+    [TABLE_AABB.x1, 0, TABLE_AABB.z1],
+  ].map(([x, y, z]) => project(x, y, z) ?? ([0, 0] as [number, number]));
+  const order: [number, number][] = [corners[0], corners[1], corners[3], corners[2]];
+  // 桌面投影 = 四边形（透视下是梯形）：鞋带公式
+  const shoe = (pts: [number, number][]) =>
+    Math.abs(
+      pts.reduce((acc, p, i) => {
+        const q = pts[(i + 1) % pts.length];
+        return acc + p[0] * q[1] - q[0] * p[1];
+      }, 0),
+    ) / 2;
+  const tableArea = shoe(order);
+  /**
+   * **整张桌面**（玩法面 + 木框/桌沿）：主人第 1 条把木框也算桌面区域。外沿取
+   * 长边木沿 x = ±(w/2 + 0.03 + 0.015) = ±0.63、两端按 splat 那张 2.50 m 桌面 ±1.25
+   * 再各让 0.03（短边木沿）—— 与 `TableScene.AcceptProbe.tableLeftPct/tableRightPct` 同一组量。
+   * 它比玩法面大 1.5 cm 一圈 + 两端各 17.5 cm，是"整张桌子"在画面里的真实轮廓。
+   */
+  const wholeCorners: [number, number][] = [
+    [-0.63, 0, -1.28],
+    [0.63, 0, -1.28],
+    [0.63, 0, 1.28],
+    [-0.63, 0, 1.28],
+  ].map(([x, y, z]) => project(x, y, z) ?? ([0, 0] as [number, number]));
+  const wholeArea = shoe(wholeCorners);
+  const xs = order.map((p) => p[0]);
+  const ys = order.map((p) => p[1]);
+  const rect: CanvasRect = {
+    x: Math.min(...xs),
+    y: Math.min(...ys),
+    w: Math.max(...xs) - Math.min(...xs),
+    h: Math.max(...ys) - Math.min(...ys),
+  };
+  const toRect = (pts: [number, number][]): CanvasRect => {
+    const px = pts.map((p) => p[0]);
+    const py = pts.map((p) => p[1]);
+    return { x: Math.min(...px), y: Math.min(...py), w: Math.max(...px) - Math.min(...px), h: Math.max(...py) - Math.min(...py) };
+  };
+  const slots = slotFootprints().map((s) => {
+    const pts: [number, number][] = [];
+    for (const dx of [-s.hx, s.hx]) {
+      for (const dz of [-s.hz, s.hz]) {
+        const p = project(s.x + dx, 0, s.z + dz);
+        if (p) pts.push(p);
+      }
+    }
+    const r = toRect(pts);
+    const inSafe = r.y >= safeTop - 0.01 && r.y + r.h <= H - safeBot + 0.01;
+    return { name: s.name, rect: r, inSafe };
+  });
+  const deckPts: [number, number][] = [];
+  for (const dx of [-0.09, 0.09]) for (const dz of [-0.07, 0.07]) {
+    const p = project(GS_DECK_POS[0] + dx, 0, GS_DECK_POS[2] + dz);
+    if (p) deckPts.push(p);
+  }
+  const deck = toRect(deckPts);
+  // 铭牌热区四角：姿态公式与 `TableScene.AcceptProbe` 同一套（法线 (cos tilt, sin tilt, 0)、
+  // 高度方向 (−sin tilt, cos tilt, 0)、宽度沿世界 z）—— 那一份是运行时读数，这一份是取景读数。
+  const padPts: [number, number][] = [];
+  const tilt = GS_PAD.tilt;
+  const padCx = GS_PAD.x + 0.03 + (GS_PAD.hitH / 2) * Math.sin(tilt);
+  const padCy = GS_PAD.baseH + 0.03 + (GS_PAD.hitH / 2) * Math.cos(tilt);
+  for (const dz of [-GS_PAD.hitW / 2, GS_PAD.hitW / 2]) {
+    for (const dy of [-GS_PAD.hitH / 2, GS_PAD.hitH / 2]) {
+      const p = project(padCx - dy * Math.sin(tilt), padCy + dy * Math.cos(tilt), GS_PAD.z + dz);
+      if (p) padPts.push(p);
+    }
+  }
+  const pad = toRect(padPts);
+  const insideRect = (r: CanvasRect) => r.x >= TABLE_TOP_CAM.edgePad && r.x + r.w <= W - TABLE_TOP_CAM.edgePad && r.y >= 0 && r.y + r.h <= H;
+  const npcHead = project(-0.834, 0.597, -0.23) ?? ([-1, -1] as [number, number]);
+  const npcHeadOutOfFrame = npcHead[1] < 0 || npcHead[0] < 0 || npcHead[0] > W || npcHead[1] > H;
+  const wholeRect = toRect(wholeCorners);
+  const wholeInside =
+    wholeRect.x >= 0 && wholeRect.x + wholeRect.w <= W && wholeRect.y >= 0 && wholeRect.y + wholeRect.h <= H;
+  // 左边缘内侧 5 cm：世界 +z 那一端（屏幕上 = 左边），角色排所在的那条深度线上取一点
+  const leftWorld: [number, number, number] = [GS_SLOTS.roleAlong, 0, TABLE_AABB.z1 - 0.05];
+  const leftScreen = project(leftWorld[0], leftWorld[1], leftWorld[2]) ?? ([-1, -1] as [number, number]);
+  return {
+    pose,
+    safe: { top: safeTop, bottom: safeBot, height: safeH },
+    tableCorners: order,
+    table: {
+      aabb: { x0: TABLE_AABB.x0, x1: TABLE_AABB.x1, z0: TABLE_AABB.z0, z1: TABLE_AABB.z1 },
+      rect,
+      areaPct: (tableArea / (W * H)) * 100,
+      areaPctOfSafe: (tableArea / (W * safeH)) * 100,
+      widthPct: (rect.w / W) * 100,
+      heightPct: (rect.h / H) * 100,
+      insideCanvas:
+        rect.x >= TABLE_TOP_CAM.edgePad &&
+        rect.x + rect.w <= W - TABLE_TOP_CAM.edgePad &&
+        rect.y >= 0 &&
+        rect.y + rect.h <= H,
+    },
+    slots,
+    props: { deck, pad, deckInside: insideRect(deck), padInside: insideRect(pad) },
+    npcHead,
+    npcHeadOutOfFrame,
+    areas: { table: tableArea, canvas: W * H, safe: W * safeH },
+    whole: {
+      corners: wholeCorners,
+      rect: wholeRect,
+      areaPct: (wholeArea / (W * H)) * 100,
+      areaPctOfSafe: (wholeArea / (W * safeH)) * 100,
+      insideCanvas: wholeInside,
+    },
+    leftEdge5cm: { world: leftWorld, screen: leftScreen },
+  };
+}
+

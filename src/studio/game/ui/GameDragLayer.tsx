@@ -14,7 +14,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLingui } from "@lingui/react/macro";
 import { useGame } from "../store";
-import { slotAtScreen } from "../../scene/slotScreen";
+import { nearestSlotAtScreen, slotAtScreen, tableAtScreen } from "../../scene/slotScreen";
 import { gameCardName } from "../labels";
 import type { GameCard } from "../types";
 
@@ -56,6 +56,10 @@ export default function GameDragLayer() {
     if (onTable) return onTable;
     return player.equipment.find((entry) => entry.item.id === drag.cardId)?.item ?? null;
   })();
+  /** 拖的是什么种类（落点换算要按种类取最近的卡位）；用 ref 是因为 window 监听只挂一次、
+   *  不能因为 card 引用变了就重新挂（那会把拖动途中的 pointerup 漏掉）。 */
+  const cardTypeRef = useRef<GameCard["type"] | null>(null);
+  cardTypeRef.current = card?.type ?? null;
 
   useEffect(() => {
     if (!drag) {
@@ -63,11 +67,23 @@ export default function GameDragLayer() {
       return;
     }
     const rectOf = () => rootRef.current?.getBoundingClientRect() ?? null;
-    /** 屏占比 → 哪一格子（SLOT_SCREEN 是 canvas 坐标系，百分比换过去就与手指位置可比） */
+    /**
+     * 屏占比 → 哪一格子（SLOT_SCREEN 是 canvas 坐标系，百分比换过去就与手指位置可比）。
+     * ★ 2026-11-28（`feat/game-overhead-table`）：先认**卡位矩形**（压在某张卡上 = 就落那格）；
+     *   没压到再看**桌面投影**（`TABLE_SCREEN`）—— 落在桌边（离桌沿 5 cm 内也算）但没压着卡时，
+     *   取**最近的同类卡位**。判据从"卡位矩形"扩到"实际可放置区域"，桌边那一圈不再是"放不上去"。
+     *   道具（equip / remove）不参与这一步：它们必须压在角色卡上，不能靠"桌边"落。
+     */
     const hoverAt = (clientX: number, clientY: number) => {
       const rect = rectOf();
       if (!rect || rect.width === 0 || rect.height === 0) return null;
-      return slotAtScreen((clientX - rect.left) / rect.width, (clientY - rect.top) / rect.height);
+      const x = (clientX - rect.left) / rect.width;
+      const y = (clientY - rect.top) / rect.height;
+      const direct = slotAtScreen(x, y);
+      if (direct) return direct;
+      const kind = cardTypeRef.current;
+      if ((kind !== "role" && kind !== "scene") || !tableAtScreen(x, y)) return null;
+      return nearestSlotAtScreen(x, y, kind);
     };
     const onMove = (event: PointerEvent) => {
       setPoint({ x: event.clientX, y: event.clientY });

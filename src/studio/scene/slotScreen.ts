@@ -30,6 +30,59 @@ export interface SlotScreenRect {
 /** 场景每帧写、DOM 拖拽每帧读的同一个格子（模块作用域：两棵树不是父子，靠它互通） */
 export const SLOT_SCREEN: { rects: SlotScreenRect[] } = { rects: [] };
 
+/**
+ * 桌面**玩法面**（2.15×1.17 的毡面，`gameCamSpec.TABLE_AABB`）在屏幕上的四角（屏占比 0~1）。
+ *
+ * ★★ 2026-11-28（`feat/game-overhead-table`，主人第 1 条的后半句：「卡位与拖拽命中的判据
+ *   要以实际可放置区域为准」）：原来拖拽落点只认 5 个卡位的矩形 —— 手指落在**桌子左边缘
+ *   （离桌沿 5 cm 以内）**、但没压在某一张卡上的时候，hover 是 null，卡就被 rules 丢去
+ *   "这一类的第一个空位"。桌边那一圈于是读作"放不上去"，而紧挨着的黑区又让人以为那里
+ *   不是桌面（黑区本体是木端板/毡面暗角，见 docs/game-camera-phases.md §9.1）。
+ *   现在多这一份**桌面投影**：落在桌面里但没压到卡位 → 取最近的同类卡位（`nearestSlotAtScreen`）。
+ * ★ 四角顺序：世界 (x0,z0) → (x1,z0) → (x1,z1) → (x0,z1)；空数组 = 还没量出来（第一帧）。
+ */
+export const TABLE_SCREEN: { quad: Array<[number, number]> | null } = { quad: null };
+
+/**
+ * 屏幕点（屏占比 0~1）落在桌面投影里没有（凸四边形，四个叉积同号）。
+ * `quad` 还没量出来时一律 false（不许猜）。
+ */
+export function tableAtScreen(x: number, y: number): boolean {
+  const q = TABLE_SCREEN.quad;
+  if (!q || q.length !== 4) return false;
+  let sign = 0;
+  for (let i = 0; i < 4; i += 1) {
+    const a = q[i];
+    const b = q[(i + 1) % 4];
+    const cross = (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]);
+    if (Math.abs(cross) < 1e-9) continue; // 落在边上：不算出界
+    const s = cross > 0 ? 1 : -1;
+    if (sign === 0) sign = s;
+    else if (s !== sign) return false;
+  }
+  return true;
+}
+
+/**
+ * 桌面投影里**离这个点最近的同类卡位**（松手落到桌边时用）。
+ * · 只考虑同一类（角色卡只往角色位上落、场景卡只有场景位）—— 与 rules 的卡种类一致；
+ * · 背面 / 出画的卡位不算（`visible`），距离按到矩形中心的平方算（矩形小，等差够用）。
+ */
+export function nearestSlotAtScreen(x: number, y: number, kind: "role" | "scene"): TableSlot | null {
+  let best: TableSlot | null = null;
+  let bestD = Number.POSITIVE_INFINITY;
+  for (const rect of SLOT_SCREEN.rects) {
+    if (!rect.visible) continue;
+    if (kind === "scene" ? rect.slot.kind !== "scene" : rect.slot.kind !== "role") continue;
+    const d = (rect.cx - x) ** 2 + (rect.cy - y) ** 2;
+    if (d < bestD) {
+      bestD = d;
+      best = rect.slot;
+    }
+  }
+  return best;
+}
+
 /** 屏幕点（屏占比 0~1）落在哪一格上；都没落上回 null。 */
 export function slotAtScreen(x: number, y: number): TableSlot | null {
   // 从后往前找：命中区重叠时优先"更靠前"的那个（渲染顺序里场景位在角色排之前，这里反过来扫一遍）

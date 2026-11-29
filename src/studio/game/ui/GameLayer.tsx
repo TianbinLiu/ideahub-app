@@ -29,7 +29,7 @@ import { gameViewOf } from "../view";
 // ★ 2026-11-28（相机与流程机这一轮）：对局相机不再借工坊的 orbit（studioStore.enterShopCam），
 //   改成 scene/gameCam 的三机位；这一层只做一件事 —— 把**流程阶段**喂给它。
 //   阶段本身来自 store.match（matchFlow.ts），这里不判 phase + shopOpen 的组合。
-import { resetGameCam, setGameCamStage } from "../../scene/gameCam";
+import { resetGameCam, setGameCamSafeBand, setGameCamStage, TABLE_TOP_CAM } from "../../scene/gameCam";
 // 3D 命中探针（2026-11-28）：点商店栏外面时，要分得清"空白桌面 = 收起"与"NPC/卡 = 那个东西自己的动作"
 import { hitInteractiveAt } from "../../scene/interactivePick";
 import BagBar from "./BagBar";
@@ -127,6 +127,66 @@ export default function GameLayer() {
     setGameCamStage(stage);
   }, [stage]);
   useEffect(() => () => resetGameCam(), []);
+  /**
+   * HUD 有效带实测（2026-11-28，`feat/game-overhead-table`）：俯视机位要把"桌面 + 5 个卡位"
+   * 摆进顶栏下沿与底带上沿之间，那两条线是 **DOM 的位置**（不同机型安全区不同），相机侧不许
+   * 自己猜一个数。这里量一次（每次换阶段 / 尺寸变化都重量）交给 `setGameCamSafeBand`。
+   * ★ 商店阶段 HUD 与底带整条不挂（那一格是 NPC 正前，不用这条带）→ 退回兜底值；
+   *   离开商店回到桌面时阶段又变，这个 effect 会再跑一遍，量到的就是真实位置。
+   * ★ 量的是**相对画布**的像素（画布在窗口里有 p-1.5 的边距，别拿 innerHeight 算）。
+   * ★★ 第一次模拟器验收踩到的坑（852×348 实测）：底带入场有一个向上的位移动画，**第一帧量到的
+   *   带比落定位置高 45 px**（bottom 61 → 106），相机于是白拉远一档、桌面只占有效带的 63%。
+   *   所以这里不是"量一次就完"：2.5 秒内每 120 ms 重量一遍，**顶栏取最大、底带取最小**
+   *   （入场之后这两条只会往回收），落定值才是真值。
+   */
+  useEffect(() => {
+    let bestTop = 0;
+    let bestBottom = Number.POSITIVE_INFINITY;
+    /** 入场窗口（0~1.8 s）内取"顶栏最低 / 底带最低"，之后按**当前真实值**跟（手牌增减会改底带高度） */
+    let settling = true;
+    const measure = () => {
+      const cv = document.querySelector("canvas");
+      if (!cv) return;
+      const cr = cv.getBoundingClientRect();
+      const hud = document.querySelector("[data-game-hud]");
+      const band = document.querySelector("[data-game-band]");
+      const topM = hud ? hud.getBoundingClientRect().bottom - cr.top : null;
+      const bottomM = band ? cr.bottom - band.getBoundingClientRect().top : null;
+      if (settling) {
+        if (topM != null && topM > bestTop) bestTop = topM;
+        if (bottomM != null && bottomM < bestBottom) bestBottom = bottomM;
+      } else {
+        bestTop = topM ?? bestTop;
+        bestBottom = bottomM ?? bestBottom;
+      }
+      // 没挂（商店阶段整条收起）就用兜底值：那一格是 NPC 正前，本来就不看这条带
+      const top = bestTop || TABLE_TOP_CAM.safeTop;
+      const bottom = bestBottom === Number.POSITIVE_INFINITY ? TABLE_TOP_CAM.safeBottom : bestBottom;
+      setGameCamSafeBand(top, bottom);
+    };
+    measure();
+    const raf = requestAnimationFrame(measure);
+    const timer = setInterval(measure, 120);
+    /** 入场动画（底带上滑）走完 → 之后就是真实布局，手牌变多/变少要跟着改有效带 */
+    const stop = setTimeout(() => {
+      settling = false;
+      clearInterval(timer);
+      measure();
+    }, 1800);
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    for (const sel of ["[data-game-hud]", "[data-game-band]", "canvas"]) {
+      const el = document.querySelector(sel);
+      if (el) ro?.observe(el);
+    }
+    window.addEventListener("resize", measure);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearInterval(timer);
+      clearTimeout(stop);
+      ro?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [stage]);
   /**
    * 点商店栏外面收起（G4 施工单 §2 第 1/4 条；相机那一半已挪到上面的阶段 effect）。
    * ★ 收起的两条路都通：再点商店键（BagBar 那颗 toggle）与**点商店栏外面** ——
