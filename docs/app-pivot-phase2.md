@@ -176,9 +176,10 @@
 | 阶段 2 服务端依赖在线游客 | 离线本机游客兜底 + 能力位控制 | 服务端未部署时 App 仍能启动 / 游玩；在线游客按钮按能力位自动隐藏 |
 | `GUEST_NOT_ALLOWED` | `GUEST_FORBIDDEN`（403） | server 最终码；App 只做界面拦截，服务端才是门 |
 
-## 10. 落地记录（提交前补）
+## 10. 落地记录
 
 - 分支：`feat/app-boot-guest`
-- 主要提交：`<sha>` 游戏启动 / 游客登录 / 方向 / 横屏版式 / 检查脚本 / 文档
-- PR：`<url>`，CI：`<结果>`
-- merge 后 main：`<sha>`
+- 提交：`b844f75`（游戏启动 / 游客登录 / 方向 / 横屏版式 / 检查脚本 / 本文档首版）→ 本行所在的一次文档补充提交紧随其后
+- PR：[#584](https://github.com/TianbinLiu/ideahub-app/pull/584)（base main `0cad5b00`）
+- CI：PR 的 `build` job（`npm run build` + `git diff --exit-code src/locales`）
+- merge 后 main：以 PR #584 的 merge commit 为准（不为一行 sha 再开一次 PR）
