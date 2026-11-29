@@ -4,8 +4,9 @@
 // 中间整块留给 3D 的窗与月亮（绒布 / 暗角 / 纹理在 Lobby 的背景层，不在这里盖满）。
 //
 // ★ 与 3D 共存：这里**没有**任何铺满整屏的底色；所有面都压在左右两列（在窗与月亮之外）。
-//   底部「明 月 窗」小铜牌是**唯一**伸到中线的元素，而且只挂在 3D 窗真的在屏上时
-//   （windowVisible）；取消穿窗 / 老场景里没有窗，那块牌子就不出现。
+//   底部「明 月 窗」小铜牌是这一屏自己的元素，只挂在 3D 窗真的在屏上时（windowVisible）；
+//   2026-11-29 起中线下方又多了「去竖屏页面」入口（Lobby 侧的 ui/LobbyEntries，不归这里画）——
+//   铜牌上移 24px 让出底部那条带，见下面那段的 ★。
 // ★ 热区：模式卡 h-11（44）、主键 h-12（48）、票根输入与按钮 h-11、公开房入口 h-11、
 //   公开这间房那一行也按 44 撑开 —— 真机量法与读数见 docs/game-lobby-ui-b-c.md。
 // ★ 选中态 = 金边 + 轻微上浮 + 右侧 ✓（保留新手引导里「右上角亮起 ✓」那一步的说法）。
@@ -75,12 +76,17 @@ export default function MatchLobbyB({
   return (
     <div ref={moonRef} className="absolute inset-0" data-lobby-screen="match-b">
       {/* 中线唯一一块 DOM：窗下的铜牌（只在 3D 窗在屏上时出现）。定位用同一份月亮投影，
-          与匹配中（C）的光环容器同一个来源（moonAlign），不会两屏各算一个位置。 */}
+          与匹配中（C）的光环容器同一个来源（moonAlign），不会两屏各算一个位置。
+          ★ 2026-11-29（App 转向 阶段 1）：铜牌从「月亮下沿 +16」提到「-8」（上移 24px）——
+            底部正中要摆三颗「去竖屏页面」入口（ui/LobbyEntries）。真机 788×351 舞台上，
+            铜牌原来几乎贴着内容区底沿（y≈310/351），下面只剩 ~35px，摆不下 44px 的热区；
+            上移 24px 之后铜牌仍落在窗洞下沿那一圈里，入口落在它下面（真机 285~295 vs 300~354），
+            窗与月亮一个像素都没让。 */}
       {windowVisible && moon && (
         <div
           aria-hidden
           className="pointer-events-none absolute z-[1] -translate-x-1/2 -translate-y-1/2"
-          style={{ left: moon.cx, top: moon.cy + moon.r + 16 }}
+          style={{ left: moon.cx, top: moon.cy + moon.r - 8 }}
         >
           <span className="lobby-plaque">
             <Trans>明 月 窗</Trans>
