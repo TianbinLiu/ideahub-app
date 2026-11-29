@@ -29,7 +29,7 @@ import { gameViewOf } from "../view";
 // ★ 2026-11-28（相机与流程机这一轮）：对局相机不再借工坊的 orbit（studioStore.enterShopCam），
 //   改成 scene/gameCam 的三机位；这一层只做一件事 —— 把**流程阶段**喂给它。
 //   阶段本身来自 store.match（matchFlow.ts），这里不判 phase + shopOpen 的组合。
-import { resetGameCam, setGameCamStage } from "../../scene/gameCam";
+import { resetGameCam, setGameCamSafeBand, setGameCamStage, TABLE_TOP_CAM } from "../../scene/gameCam";
 // 3D 命中探针（2026-11-28）：点商店栏外面时，要分得清"空白桌面 = 收起"与"NPC/卡 = 那个东西自己的动作"
 import { hitInteractiveAt } from "../../scene/interactivePick";
 import BagBar from "./BagBar";
@@ -127,6 +127,40 @@ export default function GameLayer() {
     setGameCamStage(stage);
   }, [stage]);
   useEffect(() => () => resetGameCam(), []);
+  /**
+   * HUD 有效带实测（2026-11-28，`feat/game-overhead-table`）：俯视机位要把"桌面 + 5 个卡位"
+   * 摆进顶栏下沿与底带上沿之间，那两条线是 **DOM 的位置**（不同机型安全区不同），相机侧不许
+   * 自己猜一个数。这里量一次（每次换阶段 / 尺寸变化都重量）交给 `setGameCamSafeBand`。
+   * ★ 商店阶段 HUD 与底带整条不挂（那一格是 NPC 正前，不用这条带）→ 退回兜底值；
+   *   离开商店回到桌面时阶段又变，这个 effect 会再跑一遍，量到的就是真实位置。
+   * ★ 量的是**相对画布**的像素（画布在窗口里有 p-1.5 的边距，别拿 innerHeight 算）。
+   */
+  useEffect(() => {
+    const measure = () => {
+      const cv = document.querySelector("canvas");
+      if (!cv) return;
+      const cr = cv.getBoundingClientRect();
+      const hud = document.querySelector("[data-game-hud]");
+      const band = document.querySelector("[data-game-band]");
+      // 没挂（商店阶段整条收起）就用兜底值：那一格是 NPC 正前，本来就不看这条带
+      const top = hud ? hud.getBoundingClientRect().bottom - cr.top : TABLE_TOP_CAM.safeTop;
+      const bottom = band ? cr.bottom - band.getBoundingClientRect().top : TABLE_TOP_CAM.safeBottom;
+      setGameCamSafeBand(top, bottom);
+    };
+    measure();
+    const raf = requestAnimationFrame(measure);
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    for (const sel of ["[data-game-hud]", "[data-game-band]", "canvas"]) {
+      const el = document.querySelector(sel);
+      if (el) ro?.observe(el);
+    }
+    window.addEventListener("resize", measure);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [stage]);
   /**
    * 点商店栏外面收起（G4 施工单 §2 第 1/4 条；相机那一半已挪到上面的阶段 effect）。
    * ★ 收起的两条路都通：再点商店键（BagBar 那颗 toggle）与**点商店栏外面** ——

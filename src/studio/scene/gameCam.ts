@@ -19,20 +19,24 @@
 //   阶段（stage）本身仍然是 game/store 里那一份，这里只**跟**它，不另存一份。
 // ★ 零规则：这里不判"第几轮 / 商店能不能开"，只跟 matchFlow.cameraModeOf / freeLookOf 给的结论。
 import * as THREE from "three";
-import { defaultCamFor, gsSceneMetric } from "./layout";
+import { gsSceneMetric } from "./layout";
 import { NPC_HEAD } from "./cameraOrbit";
 import {
   FREE_LOOK_PITCH_MAX,
   FREE_LOOK_YAW_MAX,
   GAME_CAM,
+  TABLE_TOP_CAM,
   clampFreeLook,
   clampNpcDistance,
   npcFrontPose,
+  tableTopPose,
+  tableTopProbe,
   type GameCamPos,
+  type TableTopProbe,
 } from "./gameCamSpec";
 import { cameraModeOf, freeLookOf, type MatchStage } from "../game/matchFlow";
 
-export { GAME_CAM } from "./gameCamSpec";
+export { GAME_CAM, TABLE_AABB, TABLE_TOP_CAM } from "./gameCamSpec";
 
 type CamMode = "off" | "tableTop" | "npcFront";
 
@@ -52,6 +56,12 @@ interface CamState {
   pending: boolean;
   /** 上一次 step 时画布的宽高比（snapshot 读它算 tableTop 的设计机位） */
   aspect: number;
+  /** 上一次 step 时的画布高（CSS px）：俯视机位按 HUD 有效带解位姿，必须按真实尺寸算 */
+  viewH: number;
+  /** HUD 有效带（CSS px，从画布上/下沿量）：GameLayer 实测后写，量不到时用 TABLE_TOP_CAM 的兜底 */
+  band: { top: number; bottom: number };
+  /** 解出来的俯视位姿缓存（aspect/viewH/band 没变就不重解） */
+  poseCache: { key: string; pose: { pos: [number, number, number]; look: [number, number, number] } } | null;
 }
 
 const state: CamState = {
@@ -65,6 +75,9 @@ const state: CamState = {
   transition: null,
   pending: false,
   aspect: 1.8,
+  viewH: 348,
+  band: { top: TABLE_TOP_CAM.safeTop, bottom: TABLE_TOP_CAM.safeBottom },
+  poseCache: null,
 };
 
 const _dir = new THREE.Vector3();
@@ -74,11 +87,32 @@ function npcForward(out: THREE.Vector3): THREE.Vector3 {
   return gsSceneMetric() ? out.set(1, 0, 0) : out.set(0, 0, 1);
 }
 
-/** `tableTop` 的设计机位（工坊默认机位：横屏 LAND_CAM / 米制 GS_CAM / 竖屏 DEFAULT_CAM）。 */
-function tableTopPose(aspect: number, outPos: THREE.Vector3, outLook: THREE.Vector3): void {
-  const c = defaultCamFor(aspect);
-  outPos.set(c.pos[0], c.pos[1], c.pos[2]);
-  outLook.set(c.look[0], c.look[1], c.look[2]);
+/** `tableTop` 的俯视机位：位姿从桌面 AABB + 5 个卡位 + HUD 有效带解出来（`gameCamSpec.tableTopPose`）。
+ *  ★ 缓存：解一次是 ~100 次投影，画布尺寸/HUD 带不变时没必要每帧重解（正常一直命中）。 */
+function tableTopPoseCached(outPos: THREE.Vector3, outLook: THREE.Vector3): void {
+  const key = `${state.aspect.toFixed(4)}|${state.viewH.toFixed(1)}|${state.band.top.toFixed(1)}|${state.band.bottom.toFixed(1)}`;
+  if (!state.poseCache || state.poseCache.key !== key) {
+    const pose = tableTopPose(state.aspect, state.viewH, state.band.top, state.band.bottom);
+    state.poseCache = { key, pose: { pos: pose.pos, look: pose.look } };
+  }
+  const p = state.poseCache.pose;
+  outPos.set(p.pos[0], p.pos[1], p.pos[2]);
+  outLook.set(p.look[0], p.look[1], p.look[2]);
+}
+
+/**
+ * HUD 有效带（CSS px，从画布上沿 / 下沿量进画布里面多少）：GameLayer 用 DOM 实测后喂进来。
+ *  · `top` = 顶栏下沿（画布坐标）；`bottom` = 底带上沿离画布下沿的距离。
+ *  · 坏值（NaN / 负数）忽略，保持上一次的值（相机不许因为一次量错就飞走）。
+ *  · 只影响 `tableTop`（商店正前 / 拉近不看 HUD 带）。
+ */
+export function setGameCamSafeBand(top: number, bottom: number): void {
+  if (!Number.isFinite(top) || !Number.isFinite(bottom)) return;
+  const t = Math.max(0, top);
+  const b = Math.max(0, bottom);
+  if (Math.abs(state.band.top - t) < 0.5 && Math.abs(state.band.bottom - b) < 0.5) return;
+  state.band = { top: t, bottom: b };
+  state.poseCache = null;
 }
 
 /** 三机位里 NPC 正前 / 拉近那两台的读数（纯函数在 gameCamSpec，这里把头骨 / 面朝喂进去）。 */
@@ -189,20 +223,27 @@ export function gameCamLookDeg(): { yaw: number; pitch: number } {
   return { yaw: (state.yaw * 180) / Math.PI, pitch: (state.pitch * 180) / Math.PI };
 }
 
+/** 相机的过渡正在跑没有（`tableTop` 里隐藏 NPC 要等它跑完再藏 —— 过渡途中藏会"突然消失"）。 */
+export function gameCamTransitioning(): boolean {
+  return state.active && (state.pending || state.transition !== null);
+}
+
 /**
  * 每帧推一次（CameraRig 调；返回 false = 相机不归这一套，调用方继续走原来那条分支）。
  * 过渡 / 距离跟随 / 自由环视都在这里收成一个位姿，CameraRig 只负责赋给相机。
+ * ★ `size` 是画布 CSS 尺寸：`tableTop` 的俯视位姿要按画布高与 HUD 有效带解（见 gameCamSpec.tableTopPose）。
  */
 export function stepGameCam(
   dt: number,
-  aspect: number,
+  size: { width: number; height: number },
   currentPos: THREE.Vector3,
   currentLook: THREE.Vector3,
   outPos: THREE.Vector3,
   outLook: THREE.Vector3,
 ): boolean {
   if (!state.active) return false;
-  state.aspect = aspect;
+  state.aspect = size.height > 0 ? size.width / size.height : state.aspect;
+  state.viewH = size.height > 0 ? size.height : state.viewH;
   // 距离跟随（点 NPC / 捏合都是改目标值，here 做低通；dt 夹一下防止后台切回来瞬移）
   const k = 1 - Math.exp(-GAME_CAM.distanceEasePerSec * Math.min(dt, 0.1));
   state.distance += (state.distanceTarget - state.distance) * k;
@@ -210,7 +251,7 @@ export function stepGameCam(
 
   // 目标位姿
   if (state.mode === "tableTop") {
-    tableTopPose(aspect, outPos, outLook);
+    tableTopPoseCached(outPos, outLook);
   } else {
     const pose = npcPose(state.distance, state.yaw, state.pitch);
     outPos.set(pose.pos[0], pose.pos[1], pose.pos[2]);
@@ -258,12 +299,15 @@ export interface GameCamSnapshot {
   distance: { shown: number; target: number; min: number; max: number; click: number };
   npcHead: GameCamPos;
   aspect: number;
+  viewH: number;
+  /** 俯视机位的取景读数（桌面 AABB / 四角投影 / 桌面占画面 / 卡位是否让开 HUD / NPC 头骨投影） */
+  tableTopProbe: TableTopProbe;
+  /** 正在过渡（600 ms 缓动中） */
+  transitioning: boolean;
 }
 
 export function gameCamSnapshot(): GameCamSnapshot {
-  const tp = new THREE.Vector3();
-  const tl = new THREE.Vector3();
-  tableTopPose(state.aspect, tp, tl);
+  const pose = tableTopPose(state.aspect, state.viewH, state.band.top, state.band.bottom);
   const np = npcPose(GAME_CAM.npcFrontDistance, 0, 0);
   const cp = npcPose(GAME_CAM.npcCloseDistance, 0, 0);
   const deg = gameCamLookDeg();
@@ -272,7 +316,7 @@ export function gameCamSnapshot(): GameCamSnapshot {
     mode: state.mode,
     free: state.free,
     transitionMs: GAME_CAM.transitionMs,
-    tableTop: { pos: tp.toArray() as [number, number, number], look: tl.toArray() as [number, number, number] },
+    tableTop: { pos: pose.pos, look: pose.look },
     npcFront: { pos: np.pos, look: np.look },
     npcClose: { pos: cp.pos, look: cp.look },
     freeLook: {
@@ -290,6 +334,9 @@ export function gameCamSnapshot(): GameCamSnapshot {
     },
     npcHead: [NPC_HEAD.x, NPC_HEAD.y, NPC_HEAD.z],
     aspect: state.aspect,
+    viewH: state.viewH,
+    tableTopProbe: tableTopProbe(state.aspect, state.viewH, state.band.top, state.band.bottom),
+    transitioning: gameCamTransitioning(),
   };
 }
 
@@ -316,7 +363,10 @@ if (acceptHooksOn && typeof window !== "undefined") {
       return state.distanceTarget;
     },
     clickNpc: gameCamClickNpc,
+    /** 验收用：直接写 HUD 有效带（量不同画布/不挂 HUD 的构图） */
+    setSafeBand: setGameCamSafeBand,
     GAME_CAM,
+    TABLE_TOP_CAM,
     FREE_LOOK_YAW_MAX,
     FREE_LOOK_PITCH_MAX,
   };

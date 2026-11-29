@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+﻿#!/usr/bin/env node
 // 构建门禁：对局**流程机 + 三机位**（2026-11-28，主人点名的相机与流程这一轮）。
 //
 // ★★ 为什么必须有这一道：这一轮改的两件事**错了都不报错**——
@@ -267,6 +267,75 @@ console.log("7) 接线（store / GameLayer / TableScene / TripoNpc / StudioPage�
     "gameCam 接管时同步取景右移（NPC 正前不带桌面机位的移轴）",
     (table.match(/syncGsFrameShift\(/g) ?? []).length >= 2 && /gameCamMode\(\) === "tableTop"/.test(table),
   );
+}
+
+// ── 8. 俯视桌面机位（2026-11-28 `feat/game-overhead-table`）────────────────
+// 主人第 2 条：俯角 70~90°（建议 80±5）、NPC 不在画面、桌面占画面 ≥9 成（扣掉 HUD 的有效区）、
+// 4 个角色位 + 场景位不被顶栏/底带挡住。这一节拿 852×348（验收机画布）实算，并顺带跑 800×363。
+console.log("8) 俯视桌面机位（tableTop / TABLE_AABB / 拖拽落点换算）");
+{
+  const TOP = C.tableTopProbe(852 / 348, 348, 106, 61);
+  // 桌面 AABB：2.15×1.17 的玩法面，长轴 z 跟着 GS_TABLE_SHIFT 平移 −0.20
+  eq("桌面 AABB（世界米）", TOP.table.aabb, { x0: -0.585, x1: 0.585, z0: -1.275, z1: 0.875 });
+  eq("俯角 = 80°（主人给的 80±5）", +TOP.pose.depressionDeg.toFixed(6), 80);
+  ok("俯角在 70~90° 规格内且落在建议的 80±5", TOP.pose.depressionDeg >= 75 && TOP.pose.depressionDeg <= 85);
+  near("相机的 pos（852×348）", TOP.pose.pos[1], 1.6101, 0.01);
+  near("视线目标比桌面高 0.30 m（把整桌压进 HUD 之间）", TOP.pose.look[1], 0.3002, 0.01);
+  eq("相机在玩家这一侧（+x）、横向对准整张桌子的中心（z = 0）", [+TOP.pose.pos[0].toFixed(3), +TOP.pose.pos[2].toFixed(3)], [0.284, 0]);
+  ok("5 个卡位全部落在顶栏下沿与底带上沿之间（不被挡）", TOP.slots.length === 5 && TOP.slots.every((s) => s.inSafe));
+  ok("整张玩法面四角都在画布里（不裁桌）", TOP.table.insideCanvas);
+  ok("整张桌面（玩法面 + 木框/桌沿）也在画布里", TOP.whole.insideCanvas);
+  ok(
+    "整张桌面占有效可视区 ≥90%（主人第 2 条的 9 成；852×348 实测 109%）",
+    TOP.whole.areaPctOfSafe >= 90,
+  );
+  ok(
+    "玩法面（2.15×1.17）占有效可视区 ≥80%（全桌可见 + 5 卡位让开 HUD 时的几何上限 84.8%）",
+    TOP.table.areaPctOfSafe >= 80,
+  );
+  ok("NPC 头骨投影在画面上沿之外（y < 0）", TOP.npcHeadOutOfFrame && TOP.npcHead[1] < 0);
+  ok("桌面左边缘 5cm 的落点换算在画布内、且在桌面投影的左半边", (() => {
+    const [sx, sy] = TOP.leftEdge5cm.screen;
+    const leftMost = Math.min(...TOP.tableCorners.map((p) => p[0]));
+    return sx > leftMost && sx < 852 * 0.5 && sy > TOP.safe.top && sy < 348 - TOP.safe.bottom;
+  })());
+  // 真机 800×363 画布：同样的规则也要成立
+  const TOP2 = C.tableTopProbe(800 / 363, 363, 106, 61);
+  ok("800×363 上卡位全部让开 HUD、整桌在画布里", TOP2.slots.every((s) => s.inSafe) && TOP2.whole.insideCanvas);
+  ok("800×363 上整张桌面占有效可视区也 ≥90%", TOP2.whole.areaPctOfSafe >= 90);
+  // 方窗（浏览器 dev / ROM 拒绝转屏）：拉远到整桌可见，别把卡位算到画面外
+  const TOP3 = C.tableTopProbe(1.0, 800, 106, 61);
+  ok("方窗（aspect 1.0）也把整张桌面放进画布（相机自动拉远）", TOP3.whole.insideCanvas && TOP3.table.insideCanvas);
+
+  // ── 接线 ──
+  const tableScene = read("src/studio/scene/TableScene.tsx");
+  const gameLayer = read("src/studio/game/ui/GameLayer.tsx");
+  ok("CameraRig 把**画布尺寸**喂给 gameCam（俯视位姿按它解）", /stepGameCam\(dt, size,/.test(tableScene));
+  ok(
+    "俯视机位不再套取景右移（GS_FRAME_SHIFT 只留给工坊默认机位）",
+    /syncGsFrameShift\(camera as THREE\.PerspectiveCamera, size\.width, size\.height, false/.test(tableScene),
+  );
+  ok(
+    "俯视阶段藏掉 NPC（过渡跑完才藏、商店立即显示）",
+    tableScene.includes("NpcTableGate") && /gameCamTransitioning\(\)/.test(tableScene) && /NpcTableGate>/.test(tableScene),
+  );
+  ok("桌面投影（实际可放置区域）每帧写进命中层", /TABLE_SCREEN\.quad = front \? quad : null/.test(tableScene));
+  const slot = read("src/studio/scene/slotScreen.ts");
+  ok("命中层有'在不在桌面上'与'最近同类卡位'两条判据", slot.includes("export function tableAtScreen") && slot.includes("export function nearestSlotAtScreen"));
+  const dragLayer = read("src/studio/game/ui/GameDragLayer.tsx");
+  ok(
+    "拖拽落点：先认卡位、再认桌面投影（桌边 5 cm 内也能放）",
+    dragLayer.includes("tableAtScreen") && dragLayer.includes("nearestSlotAtScreen"),
+  );
+  ok(
+    "HUD 有效带实测后喂给相机（顶栏下沿 / 底带上沿，相对画布量）",
+    /setGameCamSafeBand/.test(gameLayer) && /\[data-game-hud\]/.test(gameLayer) && /\[data-game-band\]/.test(gameLayer),
+  );
+  const tableComp = read("src/studio/scene/WorkshopTable.tsx");
+  ok("木框/端板换成能接光的哑光木色（材质走 WOOD 一处）", tableComp.includes("const WOOD") && tableComp.includes("color={WOOD.color}"));
+  ok("米制毡面暗角 0.42 → 0.16（老场景不动）", /metric \? "rgba\(0,0,0,0\.16\)" : "rgba\(0,0,0,0\.42\)"/.test(tableComp));
+  ok("桌面补光（俯视这一端不再纯黑）", read("src/studio/scene/GsStep0Environment.tsx").includes("桌面补光"));
+  ok("光毯近端抬亮（design 脚本 nearDark 0.42）", /nearDark: 0\.42/.test(read("design/gen-table-lightmap.mjs")));
 }
 
 // ── 汇总 ───────────────────────────────────────────────────────────────────

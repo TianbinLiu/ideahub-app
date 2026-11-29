@@ -20,6 +20,7 @@ import { Component, Suspense, lazy, useLayoutEffect, type ReactNode } from "reac
 import * as THREE from "three";
 import MagicStudy from "./MagicStudy";
 import { GS_DAY, GS_FIRE, GS_FIRE_LIGHT, gsFillOn, gsMarkEntered, gsStep0On, setGsPhase, useGsPhase } from "./gsStep0";
+import { GS_TABLE_SHIFT } from "./layout";
 import HearthFire from "./HearthFire";
 import MoonWindow from "./MoonWindow";
 import { skipIntroCam } from "./introCam";
@@ -92,6 +93,14 @@ function DayLights() {
       {gsFillOn() && (
         <directionalLight position={GS_DAY.fill.position} intensity={GS_DAY.fill.intensity} color={GS_DAY.fill.color} />
       )}
+      {/* ★★ 桌面补光（2026-11-28，`feat/game-overhead-table`，主人第 1 条「左侧纯黑」）：
+          俯视机位把整张桌子（含 +z 那一头 0.375 m 的木端板）都摆进画面，而那一段离壁炉（−x）与
+          圆窗（−z）都最远 —— 光毯把它烘到 14%，木头/毡面就只剩环境光，成图上读作一块黑。
+          这里补一盏**小范围顶光**：只照 mesh（splat 不吃灯，墙不会跟着亮），位置在桌心上方
+          偏玩家这一端，衰减半径 3.2 m，落到桌面约 0.5~0.8 的相对照度 —— 够读出木纹与毡面，
+          又不至于把"烛光暗房"整体提亮（A/B：调它前后 splat 墙面逐像素不变）。
+          ⚠ 它同时会照亮桌面上的卡与商店里的 NPC 正面（方向是从上往下），强度别超过 2.0。 */}
+      <pointLight position={[0.12, 1.35, GS_TABLE_SHIFT.z + 0.34]} intensity={1.4} distance={3.2} decay={2} color="#e0cfb2" />
       {/* ★★ 真火（2026-11-26，方案 A）：壁炉炉膛的程序化火焰 + 闪烁点光 + 假光池。
           位置/颜色/强度全在 gsStep0.GS_FIRE_LIGHT（由落位常量现算，别在这里手抄坐标）。
           ★ 这盏光只照 mesh（桌子 / NPC / 卡牌）；splat 的墙不吃灯，别指望调它能"把墙照亮"
