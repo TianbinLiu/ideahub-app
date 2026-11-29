@@ -389,3 +389,93 @@ AI 那边：`bots.aiLikes` 先滤掉自己那条（否则 `toScreening` 会撞 `
 - 出片回合 = 第 3~8 回合，账本 **6 条**、回合号 `[3,4,5,6,7,8]`；
   每人 **60 秒**（4 人 × 6 段 × 10 秒）；第 8 回合 `phase = over`。
 - 最终排行榜按 6 段累计、段号显示 `6/6`（不是回合号 `8/6`），名次与 `scoring.matchLeaderboardOf` 同一份。
+
+## 11. 联机路径真机验证（2026-11-29，真机 3C15CJ00C8V00000）
+
+> **补的缺口**：§6.5 的联机验收是在本机浏览器（`127.0.0.1:5189`）里用 CDP 注入构造的，**不是真机**；
+> 真机上这条路径原本造不出来 —— 自定义房要 ≥2 个真人、匹配 90 秒没真人就退回 AI、公开房 0 间。
+> 这一节用**只在调试态存在的钩子**在本机构造一份与线上契约同形的结算回包，喂给
+> [`store.applyOnlineSettlement`](../src/studio/game/store.ts)（`ui/useOnlineRounds` 收到服务端结算时调的是
+> **同一个函数**），把联机实时排行榜的最后一屏在真机上验掉。
+
+### 11.1 钩子与门控（生产包无 effect）
+
+- [`src/studio/game/devOnlineAccept.ts`](../src/studio/game/devOnlineAccept.ts) 导出 `installDevOnlineAccept`，
+  装成 `window.__onlineAccept`，API：`fixture`（构造数据）/ `start()`（造一局假联机态到第 4 回合）/
+  `feedPhaseScores()` / `feedOldFormat()` / `read()`（只读读数）。
+- **安装点只有一处**：[`store.ts` 末尾](../src/studio/game/store.ts) 的 `if (acceptHooksOn)`，
+  判据与 `__game` / `__lobby` / `__rounds` 同一条 —— `import.meta.env.DEV` **或**显式写了
+  localStorage `gsAcceptDebug=1`。没有第二个调用点。
+- **生产包无 effect 的运行时证据**：debug 包用的是 `vite build` 的生产资产（与正式包同一份 JS），
+  **没写 `gsAcceptDebug=1` 时**真机读回 `typeof window.__onlineAccept === "undefined"`（record.json 的 `gate`，
+  同一拍页面已经渲染出工坊首页）；写了键、刷新之后它才出现。正式包 2.85(97) 是这次改动之前构建的，
+  不含这段代码；真机上写不了这个键（正式包没开 WebView 调试）。
+- 钩子全程**零 fetch**：`roundsStore` 没有 session，`ui/useOnlineRounds` 的轮询 / 推流都早退；
+  验收时还额外用 CDP `Network.setBlockedURLs` 把 `api.ideahubs.org` 挡掉（8 个请求被 block、
+  0 个 api 响应），App 退回 debug 包自己的本地账号 —— 不碰正式包登录态、不花 token / 券。
+- **不改游戏规则**：`start()` 只调已有的 `startGame` / `pickStyle` / `beginOnlineRound(4)`；
+  `feed*()` 只调 `applyOnlineSettlement`。没有一条 `if` 写进 rules / scoring。
+
+### 11.2 构造数据（契约同形，假 id）
+
+夹具（`devOnlineAccept.ts` 的 `devOnlineAcceptFixture()`）与 §6.5 同一份，假 id / 假昵称：
+
+| playerId | name | 段 3 total | 段 4 total | 累计 |
+|---|---|---|---|---|
+| `dev-u-a` | 阿岩 | 240 | 218 | **458** |
+| `dev-u-c` | 小蒲 | 200 | 194 | **394** |
+| `dev-u-me`（我） | 阿澈 | 190 | 184 | **374** |
+| `dev-u-b` | 折枝 | 130 | 126 | **256** |
+
+- `phaseScores` 2 段（round 3 / 4；联机回合号就是服务端回合号，没有单机前两回合的事件回合）；
+  每项 11 格齐全（`seconds / roles / items / likes / votes / base / rolePoints / itemPoints /
+  likePoints / votePoints / total`），`total` 由 `scoring.segmentScoreOf` 同一份公式现算
+  （例：段 3 阿岩 = 4 人物 + 6 道具 + 0 赞 + 2 票 = 100 + 80 + 36 + 0 + 24 = **240**）。
+- `settlement.ranking` 4 行都带 `roles / items`（这一回合的数：2/5、3/5、2/6、0/3）与
+  `likeRank / voteRank / composite / damage / hp`；`winners` 不传（= 这一局还没结束）。
+- `oldSettlement` = 同一回合、**不带** `phaseScores` 的老格式回包（`ranking` 换成 a/c/b/我 + 不同扣血），
+  用来验"退回旧结算屏、不清本机账本"。
+
+### 11.3 四项结论（真机读数）
+
+| # | 验什么 | 真机读数（record.json） |
+|---|---|---|
+| 1 | 带 `phaseScores` → 实时排行榜弹出，行名来自 `settlement.ranking[].name`，分数与构造数据一致 | `leaderboardOpen=true`、`[data-leaderboard]` 在 DOM；抬头「第 2 / 6 段」；四行 阿岩 458 / 小蒲 394 / 阿澈（我）374 / 折枝 256；每行 `+218 / +194 / +184 / +126` = 最近一段；关闭键是「关闭」 |
+| 2 | 点关闭只收窗，不触发本机 `nextRound` | 点 `[data-leaderboard-close]` 后 `leaderboardOpen=false`、DOM 无；`state.round=4`、`phase=round-end`（联机局回合由服务端翻，本机没 +1） |
+| 3 | 重复喂同一份 → 不翻倍、不重弹 | 第 2 次 `feedPhaseScores()` 后 `state.phaseScores` 仍 2 段（round 3,4）、累计 458/394/374/256 不变、`leaderboardOpen=false`、DOM 无（幂等） |
+| 4 | 不带 `phaseScores` 的旧格式 → 退回旧结算屏、不崩、不清本机账本 | `settlementHasPhaseScores=false`（下面换成旧结算屏，顺序 a/c/b/我）；`state.phaseScores` 仍 2 段、累计不变；`leaderboardOpen=false`、DOM 无；页面异常 0 条、进程还活着 |
+
+### 11.4 截图（4 张，`.tmp-online-leaderboard/shots/`，不进仓库）
+
+| # | 文件 | 截的是什么 |
+|---|---|---|
+| 1 | `01-online-leaderboard.png` | 真机联机（构造）结算后**实时排行榜弹出**（纯产品 UI） |
+| 2 | `02-closed-round-unchanged.png` | 点关闭后：小窗收起、下面联机结算屏还在、HUD 仍是「回合结算 4 / 8」 |
+| 3 | `03-duplicate-idempotent.png` | 重复喂同一份后的读数（账本 2 段、累计不变、不重弹） |
+| 4 | `04-old-format-retained-ledger.png` | 喂旧格式后：旧结算屏（顺序 a/c/b/我）、账本 2 段原样保留 |
+
+> 截 2~4 左上角的「联机验收读数」是验收脚本注入的调试浮层（`[data-accept-readout]`），
+> **不是产品 UI**；`[data-gs-hud]`（gsAcceptDebug 的角标）在截图前已摘掉。
+> 设备：`3C15CJ00C8V00000`，横屏 `innerWidth×innerHeight = 800×363`、dpr 3.5。
+
+### 11.5 装回正式包
+
+验完卸掉 debug 包、装回正式包 `2.85 / versionCode 97`，sha256 核对：
+
+- APK：`C:\Users\tliu7\ideahub\app-release-1128\android\app\build\outputs\qimeng-2.85.apk`
+- `sha256 = e0ce5b45c2db117bb7c2bd77b92aeebb1213656e3cbda13b4f6717c2da4bf30a`、
+  `109,696,797 B`（与发版包逐字节一致）；
+- `dumpsys package com.ideahub.branchvideo`：`versionCode=97` / `versionName=2.85` /
+  `lastUpdateTime=2026-11-28 23:11:36`；设备上只剩正式包（debug 包已卸载）。
+  正式包的登录态 / 数据没有被碰（同签名 `install -r`，没有卸载正式包）。
+
+### 11.6 边界与剩余风险
+
+1. **构造的是"服务端已经解析完"的那一份**：`applyOnlineSettlement` 收的是 `api/game/rounds.ts` 解析后的
+   `RemoteSettlement`。HTTP 解析层（缺字段 / 坏形状 → 不认）由 §7 的单测与 `check-game-scoring` 覆盖，
+   本节的构造数据只是形状同形，不能替代真实联机回包。
+2. **真实联机仍走真服务端**：假房间码 / 假 userId 只在调试口里；正式包不安装这个钩子，线上行为一个字节没变。
+3. **段分公式若改动**，夹具 `total` 会由 `segmentScoreOf` 跟着变，本节截图里的 458/394/374/256 是
+   2026-11-29 当天的读数（历史验收记录，不随未来系数改动回填）。
+4. **没有覆盖**：真出片 / 交片 / 服务端点赞投票链路（那要后端与两个真人），以及 6 段打满后的最终榜
+   —— 本轮只补"联机收到结算 → 排行榜小窗"这一屏。
