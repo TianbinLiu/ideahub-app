@@ -291,8 +291,11 @@ console.log("5) 源码断言（接线）");
   ok("减少动态：渐黑幕不做过渡", scoreStage.includes("motion-reduce:transition-none"));
   ok("排行榜小窗挂在 GameLayer", layer.includes("<LeaderboardWindow"));
   const leaderboard = read("src/studio/game/ui/LeaderboardWindow.tsx");
-  ok("排行榜读 view.scoreboardOf（累计分由纯函数算）", leaderboard.includes("scoreboardOf("));
-  ok("排行榜的关闭键走 store.dismissLeaderboard（回桌面进下一阶段）", leaderboard.includes("dismissLeaderboard()"));
+  // ★ 2026-11-28 接联机段分账本后：取数与闸门都收进 view.leaderboardViewOf（一本账判据），
+  //   组件里不再有 `if (online) return null` 那把第二把尺。
+  ok("排行榜读 view.leaderboardViewOf（唯一闸门 + 累计分由纯函数算）", leaderboard.includes("leaderboardViewOf("));
+  ok("排行榜不再按 online 单独判一次（老服务端退回旧面板由账本闸门负责）", !/if \(!open \|\| online \|\| !state\)/.test(leaderboard) && !/online \|\| !state/.test(leaderboard));
+  ok("排行榜的关闭键走 store.dismissLeaderboard（单机回桌面进下一阶段，联机只收窗）", leaderboard.includes("dismissLeaderboard()"));
 
   const reportCore = read("src/studio/game/reports.ts");
   ok("判据模块是零依赖（只可能 import type）", !/^\s*import\s+(?!type\b)/m.test(reportCore));

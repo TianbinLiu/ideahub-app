@@ -2,29 +2,34 @@
 //
 // ★ 主人点名的四件事：① 全员表态之后才弹（结算那一拍）；② 显示**当前累计分**排行；
 //   ③ 可关闭；④ 关闭之后回桌面进下一阶段（单机 = 发利息 + 开下一期）。
-// ★ 一分数都不在这里算：`scoreboardOf` 读 rules 记的 `state.phaseScores` 账本，
-//   累计 / 名次 / 同分规则全在零依赖的 scoring.matchLeaderboardOf。
-// ★ 为什么只在单机弹：联机局的本机 GameState.entries 只有自己那一条，服务端 RemoteSettlement
-//   也不带"桌上角色卡 / 道具卡"这两个计分输入 —— 拿它拼一份累计分就是**伪造服务端数据**。
-//   缺口与 TODO 写在 docs/game-scoring.md（服务端下发 phaseScores / cards 之后这里再开）。
-// ★ 小窗立起来 / 收起只看 store.leaderboardOpen 一个布尔（settle 置真，nextRound / dismiss 置假）。
+// ★ 一分数都不在这里算：`view.leaderboardViewOf` 读账本（单机是 rules 记的、联机是服务端下发的
+//   `settlement.phaseScores` 全量替换进来的同一格），累计 / 名次 / 同分规则全在零依赖的
+//   scoring.matchLeaderboardOf。
+// ★★ 联机也弹（2026-11-28 接服务端 PR #164）：闸门是**一本账**，不是 `online` 标志 ——
+//   `state.phaseScores` 有账本就弹（判据在 phaseLedger.leaderboardPhasesOf，view 里过一道）。
+//   老服务端没有 `phaseScores` → 没有账本 → 这一层什么都不渲染，下面原样是旧的联机结算屏。
+//   组件里**不许**再写 `if (online) return null`：那就是第二把尺，线上只表现为"联机永远不弹"。
+// ★ 小窗立起来 / 收起只看 store.leaderboardOpen 一个布尔（结算置真、nextRound / dismiss 置假）。
 import { Trans } from "@lingui/react/macro";
-import { playerName } from "../labels";
 import { MATCH_PHASES } from "../scoring";
 import { useGame } from "../store";
-import { lastPhaseScoreOf, scoreboardOf } from "../view";
+import { leaderboardViewOf } from "../view";
 
 export default function LeaderboardWindow() {
   const open = useGame((s) => s.leaderboardOpen);
   const online = useGame((s) => s.online);
   const state = useGame((s) => s.state);
+  const settlement = useGame((s) => s.onlineSettlement);
+  /** 单机是座位 id（me），联机是服务端账号 id —— 高亮"我"那一行按当前模式取 */
   const meId = useGame((s) => s.meId);
-  if (!open || online || !state) return null;
+  if (!state) return null;
+  // 唯一闸门 + 唯一取数（有账本才返回；老服务端 / 还没结算 = null）
+  const view = leaderboardViewOf({ state, online: Boolean(online), settlement });
+  if (!open || !view) return null;
 
-  const rows = scoreboardOf(state);
-  const last = lastPhaseScoreOf(state);
+  const { rows, last, nextRoundOnClose, nameOf } = view;
   const lastTotal = new Map((last?.entries ?? []).map((entry) => [entry.playerId, entry.total]));
-  const closing = state.phase === "round-end";
+  const myRowId = online ? online.myUserId : meId;
 
   return (
     <div data-leaderboard className="pointer-events-auto absolute inset-0 z-50 flex items-center justify-center bg-black/55 p-2">
@@ -47,7 +52,7 @@ export default function LeaderboardWindow() {
         {/* 排行：名次 / 谁 / 累计 / 本段 / 赞与票 / 卡数明细 */}
         <div className="mt-1 flex flex-col gap-[3px]">
           {rows.map((row) => {
-            const mine = row.playerId === meId;
+            const mine = row.playerId === myRowId;
             return (
               <div
                 key={row.playerId}
@@ -56,7 +61,7 @@ export default function LeaderboardWindow() {
               >
                 <span className="game-num w-5 flex-none text-[10px] text-[#d8b26a]">#{row.rank}</span>
                 <span className="min-w-0 flex-1 truncate text-[11px] font-semibold text-[#f7ecd8]">
-                  {playerName(row.playerId)}
+                  {nameOf(row.playerId)}
                   {mine && (
                     <span className="ml-1 rounded bg-[#d8b26a] px-1 text-[7px] font-bold text-ink">
                       <Trans>我</Trans>
@@ -87,7 +92,7 @@ export default function LeaderboardWindow() {
             <Trans>同分同名次；顺序按票、赞、座位定死（同一局永远同一张榜）。</Trans>
           </span>
           <button type="button" data-leaderboard-close className="game-primary ml-auto flex-none" onClick={() => useGame.getState().dismissLeaderboard()}>
-            {closing ? <Trans>关闭 · 回桌面（发利息）</Trans> : <Trans>关闭</Trans>}
+            {nextRoundOnClose ? <Trans>关闭 · 回桌面（发利息）</Trans> : <Trans>关闭</Trans>}
           </button>
         </div>
       </div>

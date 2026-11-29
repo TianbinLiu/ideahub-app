@@ -206,8 +206,11 @@ console.log("7) 接线（store / GameLayer / TableScene / TripoNpc / StudioPage�
   ok("生成 / 结束生成两个动作在 store 里", /beginGenerating:/.test(store) && /endGenerating:/.test(store));
   // ★ 2026-11-28（对局计分链）：leaderboard 这一格不再是占位 —— settle 弹实时排行榜小窗，
   //   关闭（dismissLeaderboard）走 nextRound 回下一期，利息提示由 nextRound 那一拍留下。
-  ok("结算弹实时排行榜（leaderboardOpen: true）", /leaderboardOpen:\s*true/.test(store));
-  ok("关闭排行榜回下一期（dismissLeaderboard → nextRound）", /dismissLeaderboard:[\s\S]{0,500}nextRound\(\)/.test(store));
+  //   ★ 同日接联机段分账本后，弹不弹改成**一本账**的判据（phaseLedger.leaderboardPhasesOf）：
+  //     单机 settle 与联机 applyOnlineSettlement 问同一处，不再写死 `true`。
+  ok("结算按账本弹实时排行榜（leaderboardPhasesOf，不再是写死 true）", /leaderboardOpen:\s*leaderboardPhasesOf\(next\.phaseScores\)\s*!==\s*null/.test(store));
+  ok("联机结算也走同一道闸门（账本换了才弹）", /leaderboardOpen:\s*ledger\.changed\s*\?\s*leaderboardPhasesOf\(ledger\.ledger\)\s*!==\s*null/.test(store));
+  ok("关闭排行榜回下一期（dismissLeaderboard → nextRound，单机才推）", /dismissLeaderboard:[\s\S]{0,900}!online && state\.phase === "round-end"[\s\S]{0,120}nextRound\(\)/.test(store));
   ok("每阶段回桌面发利息并留提示（nextRound）", /kind:\s*"interest"/.test(store) && /interestFor\(goldBefore\)/.test(store));
 
   const layer = read("src/studio/game/ui/GameLayer.tsx");

@@ -120,12 +120,14 @@ AI 那边：`bots.aiLikes` 先滤掉自己那条（否则 `toScreening` 会撞 `
 
 ### 5.2 实时排行榜小窗（`ui/LeaderboardWindow.tsx`）
 
-- 由 `store.leaderboardOpen` 一个布尔控制：`settle` 置真、`nextRound` / `dismissLeaderboard` 置假。
+- 由 `store.leaderboardOpen` 一个布尔控制：结算（单机 / 联机）按账本置真，`nextRound` / `dismissLeaderboard` 置假。
+  **弹不弹的判据只有一处**：`phaseLedger.leaderboardPhasesOf(state.phaseScores)`（联机那一节见 §7.3）。
 - 显示：名次 / 谁 / 本段人物与道具数 / 累计赞票 / **本段 +N** / **累计段分**；同分同名次，
-  显示顺序按票 → 赞 → 座位定死。数据只来自 `state.phaseScores` 账本（`view.scoreboardOf` 现算），
+  显示顺序按票 → 赞 → 座位定死。数据只来自 `state.phaseScores` 账本（`view.leaderboardViewOf` 现算），
   不另存一份总分。
-- 关闭：`round-end` → `dismissLeaderboard` 调 `nextRound` 并发利息提示，然后把商店收起一次
+- 关闭：单机 `round-end` → `dismissLeaderboard` 调 `nextRound` 并发利息提示，然后把商店收起一次
   （主人规格"关闭回桌面"）；`event` / `over` → 只关小窗（下面就是事件屏 / 结束屏）。
+  联机 → **只收窗**：回合由服务端推进，客户端不能自己 `nextRound`（见 §7.3）。
 
 ## 6. 验收（模拟器 emulator-5554）
 
@@ -178,43 +180,112 @@ AI 那边：`bots.aiLikes` 先滤掉自己那条（否则 `toScreening` 会撞 `
 `data-guide="game-like"` / `"game-vote"` 实测 `top 88.3 / bottom 124.3`（两个按钮同一排），
 已回填 `check-game-ingame` 的 `MEASURED`；该检查 301 条断言通过。
 
+### 6.5 联机（构造数据）验收（2026-11-28，没有后端的那条路）
 
-## 7. 联机的字段缺口（明确 TODO）
+> 服务端 PR #164 未合并 / 本机没有联机后端，所以**手工构造 settlement JSON** 直接喂
+> `store.applyOnlineSettlement`（与 `useOnlineRounds` 收到结算时调的是**同一个函数**），
+> 用调试口 `window.__game` 造一局联机态 + 读回 store 断言。截图在 `.tmp-online-scores/shots/`（不进仓库）。
 
-本轮**没有伪造服务端数据**：
+| # | 文件 | 截的是什么 | 读到的关键状态 |
+|---|---|---|---|
+| 1 | `01-online-leaderboard.png` | 联机（构造）结算后**实时排行榜弹出** | 抬头「第 2 / 6 期」；联机行按服务端 userId 取名（阿岩 / 小满 / 阿澈 / 折枝）；累计 458 / 394 / 374 / 256（= 服务端下发账本 2 段相加）；关闭键是「关闭」（联机不写"回桌面发利息"） |
+| 2 | `02-online-duplicate-idempotent.png` | **重复收到同一份结算**（先关掉排行榜再喂一次） | 账本仍 2 段、累计不变（**未翻倍**）；`leaderboardOpen=false`（**未重弹**）；关闭走 `dismissLeaderboard` 后本机回合仍 = 2（联机不自己 `nextRound`） |
+| 3 | `03-old-server-no-phase-scores.png` | **老服务端回包**（没有 `phaseScores`） | 排行榜不弹（`leaderboardOpen=false`），下面原样是旧的联机结算屏；同一局先收到过带账本的新结算时，账本 2 段**原样保留**（不清空） |
 
-- 联机局的回合阶段 / 赞 / 票 / 扣血仍以服务端为准，界面继续走
-  `ui/OnlineScreeningPanel` / `ui/OnlineVotingPanel` / `RemoteSettlement`，这条链路不变；
-- 本机的 `GameState.entries` 联机时只有自己那一条，服务端 `RemoteSettlement.ranking` 只给
-  `likes / votes / composite / damage / hp`，**没有**"桌上参与本段的人物卡 / 道具卡"这两个计分输入；
-- 所以 `LeaderboardWindow` 只在单机弹（`!online`）。等 server 在回合结算回包或单独的计分接口里
-  下发 `phaseScores`（每期每人的 roles / items / likes / votes / total）之后，再把
-  `applyOnlineSettlement` 接进同一本账；`scoring.matchLeaderboardOf` 与整张榜的渲染一行都不用改。
-- 联机局的段数 / 每段时长也由服务端回合引擎决定（本机 `MAX_ROUNDS = 6` 只约束单机循环；
-  联机 beginRound 走 `allowPastLimit`），不要把单机 6 段当成服务端的硬上限。
+- 断言（截图那一局读完就记）：`applyOnlineSettlement` 后 `state.phaseScores` 长度 2、累计分 458/394/374/256；
+  再喂同一份 → 长度仍 2、累计不变、`leaderboardOpen` 不变（幂等）；喂不带 `phaseScores` 的 → 账本不清空、不弹。
+- 真联机（服务端 PR #164 部署后）走同一条：`roundsStore` 拉回 settlement → `useOnlineRounds` 按
+  `房间码:回合号` 去重后调 `applyOnlineSettlement` —— 上面的断言覆盖的就是这一发。
+
+
+## 7. 联机结算的段分账本（`phaseScores`，2026-11-28，服务端 PR #164）
+
+> 服务端 PR **#164**（`feat/phase-score-fields`）给交片请求加了两个计分输入（`roles` / `items`，
+> 可选、缺省 0），给结算回包的 `ranking[]` 每行加了这两个数，并下发 `settlement.phaseScores`
+> （**到这一回合为止**每段一条，形状与 App 的 `PhaseScore` **逐字同形**；历史回合的 `settlement` 里也有）。
+> 字段名以 App 的 `scoring.ts` 为准：`roles` / `items`，不是 `charCards` / `propCards`。
+
+### 7.1 交片时上报两个数（`roles` / `items`）
+
+- [`ui/entryPayload.ts`](../src/studio/game/ui/entryPayload.ts) 的请求体新增 `roles` / `items`：
+  来自 [`rules.castCountsOf`](../src/studio/game/rules.ts) —— 从 `castCardsOf`（桌面角色卡 + 挂在
+  角色上的道具）里数 `type === "role"` / `"item"` 的张数；与单机账本 `scoring.phaseScoreOf` 读的
+  `scoring.castCountsOf` 是**同一份实现**（场景卡不算人物、背包里没摆上桌的不算、道具只算挂在角色上的）。
+- **不是 `cardNames.length`**：卡名截到服务端上限 20（满配 21 时少一格），截了服务端就会少算段分。
+- 老服务端不认识这两个字段（白名单之外）→ 忽略；老客户端不发 → 服务端缺省 0。两个方向都能交片。
+
+### 7.2 收结算时用 `phaseScores` 全量替换（幂等）
+
+- 解析**只有一处**：零依赖的 [`phaseLedger.parsePhaseScores`](../src/studio/game/phaseLedger.ts)，
+  `api/game/rounds.ts` 的结算 / 历史解析都调它：
+  - 字段缺省（老服务端）/ 空数组 / 形状不认识 → **没有这一位**（不是空账本）；
+  - 同一回合出现多次 → 只留最后一份；按回合号升序（累计分靠逐段相加，重复一条就是翻倍）；
+- `store.applyOnlineSettlement` 用 `phaseLedger.applySettlementLedger` **全量替换**本机
+  `state.phaseScores`，**不是追加**：联机里重复收到同一份结算是常态（2 秒轮询 / 重连 / 两端同时结算），
+  追加一次就翻倍一次。
+- 幂等：同一份重复收到 → 返回原引用、`changed=false` —— 累计分不翻倍，也不会把玩家已经关掉的
+  小窗重新弹出来。缺字段 → 账本原样保留、**绝不清空**（老服务端打一局不会把已经累起来的分弄没），
+  其余流程（hp / 事件 / 结束判定）照旧。
+
+### 7.3 联机排行榜闸门（唯一一处）
+
+- `phaseLedger.leaderboardPhasesOf(state.phaseScores)` 是**唯一判据**：有账本就弹，没有就退回旧面板。
+  三路问同一份：单机 `settle`（rules 追加一段 → 有账本）、联机 `applyOnlineSettlement`（服务端账本
+  替换进来 → 有账本）、历史回合（`rounds/history` 的 `settlement.phaseScores` 走同一份解析）。
+- `ui/LeaderboardWindow` 不再写 `if (online) return null`；取数在 `view.leaderboardViewOf`：
+  - 联机行是**服务端 userId**，名字取 `settlement.ranking[].name`（找不到才退回 id）；
+    不补 0 分的座位 —— 本机 `state.players` 是 `me` / `ai-N`，不是服务端 id，补进去就是一排假行；
+  - 关闭键：单机 `round-end` = 「关闭 · 回桌面（发利息）」；联机只收窗，**不许**调本机 `nextRound`
+    （回合由服务端翻，客户端自己 +1 会跑到服务端前面，下一次轮询又把它拽回来）。
+- 老服务端联机：没有 `phaseScores` → 不弹，下面原样是 `RoundResultPanel` 的联机结算屏（旧面板、旧数据）。
+  **不拿本机卡数硬拼一份账本**：那是伪造服务端不知道的数据（服务端契约原文）。
+
+### 7.4 取舍与边界
+
+- **空数组当"没有账本"**：一次结算至少一段（第 1 回合就 1 条），空数组只可能是服务端 bug / 还没结算。
+  按"有账本"处理会清空已累计的分、还弹一张空榜 —— 两种做法都比"如实当成没有"更坏。
+- **半份坏账本整份不认**：能读多少读多少会让累计分静默缺一段，比不弹更难查。
+- **不重算任何分**：分项与 `total` 一律信服务端，App 只验形状（服务端从落库结算榜现算，
+  改系数会连历史段分一起变 —— 服务端契约有 ⚠；App 本机账本不受影响）。
+- **服务端 PR #164 未合并期间上线**：联机实时排行榜不弹（退回旧结算屏），单机完全不受影响；
+  交片请求多带的两个字段会被老服务端忽略（白名单之外不落库、不报错）。
+- **联机局的段数 / 每段时长仍由服务端回合引擎决定**（本机 `MAX_ROUNDS = 6` 只约束单机循环；
+  联机 `beginRound` 走 `allowPastLimit`），不要把单机 6 段当成服务端的硬上限 —— 联机榜按服务端
+  下发的账本渲染，长度是多少就是多少。
 
 ## 8. 构建与检查
 
 - `npm run build`：**通过**（tsc + lingui extract + 全部构建期检查 + vite build）。
-- 新增 `scripts/check-game-scoring.mjs`（200 条断言）并接进 `build` 串；`scoring.ts` 进
-  `check-import-direction` 的零依赖表（值导出为零，只 `import type` 两个账本形状）。
+- 新增 `scripts/check-game-scoring.mjs`（**245** 条断言；2026-11-28 联机账本那一批在 §8 段：
+  解析正反例 / 重复回合去重 / 全量替换幂等 / 闸门 / 交片计数）并接进 `build` 串；
+  `scoring.ts` 与 `phaseLedger.ts` 进 `check-import-direction` 的零依赖表（值导出为零，只 `import type`）。
 - 相邻检查同步更新：`check-game-rules`（6 回合 / 10 秒 / 事件 2·4 / 自赞拒 / 段分账本）、
-  `check-game-bots`（自赞拒、事件回合、6 回合文案）、`check-game-ingame`（计分页与排行榜接线 / 新锚点）。
+  `check-game-bots`（自赞拒、事件回合、6 回合文案）、`check-game-ingame`（计分页与排行榜接线 / 新锚点）、
+  `check-game-matchflow`（排行榜闸门改问账本，不再是写死 `true`）。
 - 分支 `feat/game-scoring-chain` → PR → CI → merge 的记录见 PR 页面（报告里带 PR 号 / CI run / main commit）。
 
 ## 9. 剩余风险
 
-1. **联机计分缺口**（最大）：服务端还不下发角色 / 道具数，联机局的实时排行榜本轮没有开；
-   同一房间的两位真人看到的累计分只能是本机账（现在干脆不显示），等 server 字段。
-2. **6 回合是否够长**：从 8 回合砍到 6 回合是为了 6×10=60 秒规格。扣血阶梯没改，4 人局里
+1. **服务端 PR #164 未合并期间的线上行为**（最大）：老服务端不返回 `phaseScores`，联机局的实时排行榜
+   在本 App 版本里**不弹**（退回旧的联机结算屏）——单机完全不受影响、不会崩、不会清空本机账本；
+   服务端 PR 合并并部署后，联机榜自动开始弹（App 侧判据是一本账，不需要再发版）。
+   反过来：本 App 给老服务端交片会多带 `roles` / `items`，老服务端按未知字段忽略（白名单校验只认
+   它认识的字段），不影响交片。
+2. **服务端改系数会连历史段分一起变**：`phaseScores` 由服务端从落库结算榜**现算**（服务端契约的 ⚠），
+   所以改 `gameScoring` 系数时，历史回合的联机榜分会跟着变；App 本机账本存的是当时算好的，不跟着变。
+   要冻结历史分数，得让服务端把每段段分落库（服务端侧还没做）。
+3. **6 回合是否够长**：从 8 回合砍到 6 回合是为了 6×10=60 秒规格。扣血阶梯没改，4 人局里
    最后一名 6 回合最多掉 120 血 ⇒ 第 5~6 期就可能出局；`check-game-bots` 的 seed=20261123 那一局
    第 6 期淘汰真人、AI 胜出，这符合"剩 ≤2 人或打满 6 回合"的既有胜负口径，但**平衡需要主人再拍一次**。
-3. **事件从 3 次变 2 次**：6 回合下第 6 期打完就 over，`[2,4,6]` 的第三格永远抽不到，所以改成 `[2,4]`；
+4. **事件从 3 次变 2 次**：6 回合下第 6 期打完就 over，`[2,4,6]` 的第三格永远抽不到，所以改成 `[2,4]`；
    如果主人想要"最后一期也给一个事件"，得改 `drawEventAfterRound` 在 over 那一拍也抽（会与"打满即结束"冲突）。
-4. **真出片 10 秒的成本**：每段从 5 秒变 10 秒，按秒计价的档位成本约翻倍（约 2×）；本轮只改时长，
+5. **真出片 10 秒的成本**：每段从 5 秒变 10 秒，按秒计价的档位成本约翻倍（约 2×）；本轮只改时长，
    没有动价目表。免费账号在 L1 草稿档仍可出，但"一局 6 段"的总成本比上一版高，发版前要按账单复核。
-5. **排行榜小窗与事件屏的先后**：第 2/4 期结算后先在事件屏上面弹排行，关掉才选事件；
+6. **排行榜小窗与事件屏的先后**：第 2/4 期结算后先在事件屏上面弹排行，关掉才选事件；
    这是有意的（先看分再选事件），但如果主人希望"选完事件再排行"，只需把 `settle` 里的
-   `leaderboardOpen: true` 挪到 `applyEventChoice` 收尾那一拍。
-6. **真机未验**：本轮只在模拟器 `emulator-5554` 上验；真机 `3C15CJ00C8V00000` 本轮没插，
+   `leaderboardOpen` 挪到 `applyEventChoice` 收尾那一拍。联机同理（`applyOnlineSettlement` 那一拍）。
+7. **联机榜的"我"高亮与补位**：联机行是服务端 userId，只补账本里出现过的人（不补 0 分的座位）；
+   被早早淘汰、后面几期没再交片的人仍会靠前面几期的段分留在榜上，名字取最近一次结算榜的
+   `ranking[].name`，取不到时显示 userId（服务端没有单独的人员名接口）。
+8. **真机未验**：本轮只在模拟器 / 浏览器构造联机结算验收；真机 `3C15CJ00C8V00000` 本轮没插，
    10 秒真出片播放与 800×363 下的全屏页排版还要在真机上再看一眼。

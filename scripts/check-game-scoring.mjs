@@ -20,6 +20,8 @@ const load = (rel) => import(url.pathToFileURL(path.join(root, rel)).href);
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 const S = await load("src/studio/game/scoring.ts");
 const R = await load("src/studio/game/rules.ts");
+// 联机结算的段分账本（2026-11-28，服务端 PR #164）：解析 / 全量替换 / 闸门都是零依赖纯函数
+const L = await load("src/studio/game/phaseLedger.ts");
 
 const problems = [];
 let positive = 0;
@@ -316,8 +318,138 @@ console.log("7) 规则接线（likeEntry / voteEntry / settleRoundFromVotes / 6 
   eq("view.scoreboardOf 读同一份账本（界面不重算）", S.matchLeaderboardOf(state.phaseScores, IDS).map((r) => r.total), board.map((r) => r.total));
 }
 
-// ── 8. 接线（源码断言：生成 10 秒 / store 结算记账 / UI 读纯函数）────────────
-console.log("8) 接线（gen / store / view / UI / 构建串 / 依赖方向）");
+// ── 8. 联机结算的段分账本（2026-11-28，服务端 PR #164）───────────────────────
+// ★★ 为什么必须正反例：服务端下发 `settlement.phaseScores` 之后，App 的联机榜与单机账本读的是
+//   同一本账 —— 解析错一格 / 重复回合没去重 / 老服务端缺字段时清空了本机账本，**都不报错**，
+//   只表现为"联机榜的分比单机低一截"或"打完一局分没了"。闸门（弹不弹）也收在这里，判据只有一处。
+console.log("8) 联机段分账本（parsePhaseScores / applySettlementLedger / leaderboardPhasesOf）");
+{
+  const entry = (patch = {}) => ({
+    playerId: "u1",
+    seconds: 10,
+    roles: 2,
+    items: 1,
+    likes: 3,
+    votes: 1,
+    base: 100,
+    rolePoints: 40,
+    itemPoints: 6,
+    likePoints: 12,
+    votePoints: 12,
+    total: 170,
+    ...patch,
+  });
+  const phase = (round, entries = [entry()]) => ({ round, entries });
+
+  // ── 正例：一份正常账本原样认得 ──
+  eq("一份 2 段的正常账本原样认得", L.parsePhaseScores([phase(1), phase(2, [entry({ playerId: "u2", total: 120 })])]), [
+    phase(1),
+    phase(2, [entry({ playerId: "u2", total: 120 })]),
+  ]);
+  eq("形状与 App PhaseScore 逐字同形（字段一个不多一个不少）", Object.keys(L.parsePhaseScores([phase(1)])[0].entries[0]), [
+    "playerId",
+    "seconds",
+    "roles",
+    "items",
+    "likes",
+    "votes",
+    "base",
+    "rolePoints",
+    "itemPoints",
+    "likePoints",
+    "votePoints",
+    "total",
+  ]);
+  eq("小数计数向下取整（卡数 / 秒数没有半个）", L.parsePhaseScores([phase(1, [entry({ roles: 2.9, total: 170.9 })])])[0].entries[0], {
+    ...entry({ roles: 2, total: 170 }),
+  });
+
+  // ── 反例：缺字段 / 空数组 / 坏形状 → 没有可用账本（老服务端那条退路）──
+  eq("缺字段（老服务端没有这一位）→ null", L.parsePhaseScores(undefined), null);
+  eq("null → null", L.parsePhaseScores(null), null);
+  eq("空数组 → null（不是一份 0 段的账本，见 phaseLedger 文件头）", L.parsePhaseScores([]), null);
+  eq("不是数组 → null", L.parsePhaseScores("[{\"round\":1}]"), null);
+  eq("回合号 0 / 小数 → null", [L.parsePhaseScores([phase(0)]), L.parsePhaseScores([phase(1.5)])], [null, null]);
+  eq("缺 entries → null", L.parsePhaseScores([{ round: 1 }]), null);
+  eq("entries 不是数组 → null", L.parsePhaseScores([{ round: 1, entries: "u1" }]), null);
+  eq("playerId 空串 → null", L.parsePhaseScores([phase(1, [entry({ playerId: "" })])]), null);
+  eq("缺一个分项 → null", L.parsePhaseScores([phase(1, [{ ...entry(), total: undefined }])]), null);
+  eq("total 是字符串 → null", L.parsePhaseScores([phase(1, [entry({ total: "170" })])]), null);
+  eq("total 是 NaN → null", L.parsePhaseScores([phase(1, [entry({ total: Number.NaN })])]), null);
+  eq("负数 → null", L.parsePhaseScores([phase(1, [entry({ roles: -1 })])]), null);
+  eq(
+    "半份坏的整份不认（不做'能读多少读多少'：少一段的累计分是静默错）",
+    L.parsePhaseScores([phase(1), { round: 2, entries: [{ playerId: "u1" }] }]),
+    null,
+  );
+
+  // ── 重复回合：只留最后一份、按回合号升序（累计分不翻倍）──
+  const dedup = L.parsePhaseScores([
+    phase(2, [entry({ playerId: "late", total: 999 })]),
+    phase(1),
+    phase(2, [entry({ playerId: "u1", total: 130 })]),
+  ]);
+  eq("同一回合出现多次：只留最后一份（不是两条相加）", dedup.length, 2);
+  eq("按回合号升序（不依赖下发顺序）", dedup.map((one) => one.round), [1, 2]);
+  eq("重复的那一段用的是最后一份的内容", [dedup[1].entries.length, dedup[1].entries[0].total], [1, 130]);
+
+  // ── 全量替换（幂等）+ 老服务端兼容 ──
+  const one = L.parsePhaseScores([phase(1)]);
+  const two = L.parsePhaseScores([phase(1), phase(2)]);
+  const first = L.applySettlementLedger([], one);
+  eq("第一次收到：替换本机账本（changed=true）", [first.changed, first.ledger === one], [true, true]);
+  const duplicate = L.applySettlementLedger(first.ledger, L.parsePhaseScores([phase(1)]));
+  eq("重复收到同一份：changed=false、账本引用不变（幂等不翻倍）", [duplicate.changed, duplicate.ledger === first.ledger], [false, true]);
+  const grown = L.applySettlementLedger(first.ledger, two);
+  eq("下一回合：全量替换（2 段 = 服务端那 2 段，不是在本机 1 段上又追加 2 段）", [grown.changed, grown.ledger.length], [true, 2]);
+  const legacy = L.applySettlementLedger(grown.ledger, L.parsePhaseScores(undefined));
+  eq("老服务端（缺字段）：账本原样保留、不清空", [legacy.changed, legacy.ledger === grown.ledger, legacy.ledger.length], [false, true, 2]);
+  const emptyIncoming = L.applySettlementLedger(grown.ledger, []);
+  eq("空数组也不清空本机账本（最不能发生的事）", [emptyIncoming.changed, emptyIncoming.ledger.length], [false, 2]);
+
+  // ── 闸门：有账本就弹、没有就退回旧面板（弹不弹只问这一处）──
+  eq("闸门：null / undefined / 空数组都不弹", [L.leaderboardPhasesOf(null), L.leaderboardPhasesOf(undefined), L.leaderboardPhasesOf([])], [null, null, null]);
+  eq("闸门：有账本就弹（引用原样交出）", L.leaderboardPhasesOf(one) === one, true);
+  eq("带 phaseScores 的结算 → 账本非空 → 弹", L.leaderboardPhasesOf(L.applySettlementLedger([], one).ledger) !== null, true);
+  eq("不带 phaseScores 的结算 → 本机空账本 → 不弹", L.leaderboardPhasesOf(L.applySettlementLedger([], null).ledger), null);
+
+  // ── 重复收到同一份结算：累计分 / 段数不翻倍 ──
+  const boardOnce = S.matchLeaderboardOf(first.ledger);
+  const twice = L.applySettlementLedger(first.ledger, L.parsePhaseScores([phase(1)])).ledger;
+  eq("重复收到不翻倍：累计分不变", S.matchLeaderboardOf(twice).map((row) => row.total), boardOnce.map((row) => row.total));
+  eq("重复收到不翻倍：段数仍是 1", [twice.length, twice[0].entries.length], [1, 1]);
+
+  // ── 交片上报的两个数：与单机账本同一张卡表（castCardsOf）──
+  const card = (type, id) => ({ id, type, quality: 1, name: id });
+  const player = (patch = {}) => ({ table: { roles: [null, null, null, null], scene: null }, equipment: [], bag: [], ...patch });
+  eq(
+    "交片计数：2 人物 + 1 场景 + 2 件道具 = 2/2（场景卡不算人物，背包里没摆的不算）",
+    R.castCountsOf(
+      player({
+        table: { roles: [card("role", "r1"), card("role", "r2"), null, null], scene: card("scene", "s1") },
+        equipment: [
+          { roleCardId: "r1", item: card("item", "i1") },
+          { roleCardId: "r2", item: card("item", "i2") },
+        ],
+        bag: [card("role", "r3"), card("item", "i3")],
+      }),
+    ),
+    { roles: 2, items: 2 },
+  );
+  eq("空桌 = 0/0（空镜照样能交片）", R.castCountsOf(player()), { roles: 0, items: 0 });
+  eq(
+    "只有场景卡：不算人物也不算道具",
+    R.castCountsOf(player({ table: { roles: [null, null, null, null], scene: card("scene", "s1") } })),
+    { roles: 0, items: 0 },
+  );
+  eq("scoring.castCountsOf 与 rules.castCountsOf 同一份实现", S.castCountsOf([card("role", "a"), card("item", "b"), card("scene", "c")]), {
+    roles: 1,
+    items: 1,
+  });
+}
+
+// ── 9. 接线（源码断言：生成 10 秒 / store 结算记账 / UI 读纯函数）────────────
+console.log("9) 接线（gen / store / view / UI / 构建串 / 依赖方向）");
 {
   const gen = read("src/studio/game/gen.ts");
   ok("真出片那一发按 VIDEO_SECONDS 下单（10 秒，不再是写死的 5）", /durationSec:\s*VIDEO_SECONDS/.test(gen));
@@ -337,11 +469,29 @@ console.log("8) 接线（gen / store / view / UI / 构建串 / 依赖方向）")
   ok("check-game-scoring 接进 build 串", (pkg.scripts?.build ?? "").includes("node scripts/check-game-scoring.mjs"));
   const direction = read("scripts/check-import-direction.mjs");
   ok("scoring.ts 在 check-import-direction 的零依赖表里", /"src\/studio\/game\/scoring\.ts"/.test(direction));
+  ok("phaseLedger.ts 在 check-import-direction 的零依赖表里", /"src\/studio\/game\/phaseLedger\.ts"/.test(direction));
   // scoring.ts 值导出为零依赖：只允许 import type
   const scoringSrc = read("src/studio/game/scoring.ts");
   ok("scoring.ts 只 import type（Node 能直接 import 它跑）", !/^\s*import\s+(?!type\b)/m.test(scoringSrc));
+  ok("phaseLedger.ts 只 import type（Node 能直接 import 它跑）", !/^\s*import\s+(?!type\b)/m.test(read("src/studio/game/phaseLedger.ts")));
   // 6 段 = 60 秒这条规格在文档里也钉着（下面文档段会读它）
   ok("docs/game-scoring.md 存在", fs.existsSync(path.join(root, "docs/game-scoring.md")));
+
+  // ── 联机段分账本的接线（2026-11-28，服务端 PR #164）──
+  // ★ 一处判据 / 一处取数：解析与闸门在 phaseLedger，store 只做全量替换 + 问闸门，
+  //   交片上报问 rules.castCountsOf。任何一处退回"自己数 / 自己判 online"，这里当场变红。
+  const payload = read("src/studio/game/ui/entryPayload.ts");
+  ok("交片请求带上 roles / items（数的是 castCountsOf，不是 cardNames.length）", /castCountsOf\(view\.player\)/.test(payload) && /roles,\s*\n\s*items,/.test(payload));
+  const rounds = read("src/api/game/rounds.ts");
+  ok("settlement.phaseScores 的解析只在 phaseLedger（api 层不自己抄一份）", /parsePhaseScores\(s\.phaseScores\)/.test(rounds));
+  ok("结算榜每行读 roles / items（老服务端缺省 0）", /roles:\s*numOf\(row\.roles\)\s*\?\?\s*0/.test(rounds) && /items:\s*numOf\(row\.items\)\s*\?\?\s*0/.test(rounds));
+  ok("联机结算全量替换本机账本（不是追加）", /applySettlementLedger\(state\.phaseScores/.test(store) && /phaseScores:\s*ledger\.ledger/.test(store));
+  ok("联机结算也走同一道闸门", /leaderboardPhasesOf\(ledger\.ledger\)/.test(store));
+  ok("单机 settle 走同一道闸门（不再写死 true）", /leaderboardOpen:\s*leaderboardPhasesOf\(next\.phaseScores\)/.test(store));
+  ok("排行榜取数 + 闸门只有一处（view.leaderboardViewOf 问 leaderboardPhasesOf）", /leaderboardPhasesOf\(input\.state\.phaseScores\)/.test(view));
+  ok("排行榜不再按 online 单独判一次", !/if \(!open \|\| online \|\| !state\)/.test(read("src/studio/game/ui/LeaderboardWindow.tsx")));
+  const docs = read("docs/game-scoring.md");
+  ok("文档写明联机 phaseScores 的来源与降级", docs.includes("phaseScores") && docs.includes("PR #164"));
 }
 
 // ── 汇总 ───────────────────────────────────────────────────────────────────

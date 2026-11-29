@@ -121,14 +121,31 @@ export interface ScoreableSegment {
 }
 
 /**
+ * 一张卡 → 这一期计分/上报要的两个读数：角色卡数 / 道具卡数（场景卡两项都不算）。
+ *
+ * ★ 只有这一处按 `type` 数卡：单机账本（`phaseScoreOf`）与联机交片上报（`rules.castCountsOf` →
+ *   `ui/entryPayload`）读同一份 —— 两处各 filter 一遍，哪天卡种枚举变了就会"本机榜按人物算、
+ *   服务端收到 0"，而屏幕上只看得出"分怪怪的"。
+ * ★ 与服务端 `config/gameScoring.phaseScoreEntryOf` 同一口径（服务端只认传来的数，数错不会报错）。
+ */
+export function castCountsOf(cards: readonly { readonly type: string }[]): { roles: number; items: number } {
+  let roles = 0;
+  let items = 0;
+  for (const card of cards) {
+    if (card.type === "role") roles += 1;
+    else if (card.type === "item") items += 1;
+  }
+  return { roles, items };
+}
+
+/**
  * 一期的段分账本：把这一期的每条作品折成 PhaseScoreEntry。
- * ★ 只有这一处从作品推出"角色数 / 道具数"，规则层结算时调一次，界面不再自己数卡。
+ * ★ 只有这一处从作品推出"角色数 / 道具数"（`castCountsOf`），规则层结算时调一次，界面不再自己数卡。
  * ★ 顺序 = 传进来的顺序（规则层传 state.entries 的本期顺序，回放 / 检查脚本可复现）。
  */
 export function phaseScoreOf(round: number, segments: readonly ScoreableSegment[]): PhaseScore {
   const entries: PhaseScoreEntry[] = segments.map((segment) => {
-    const roles = segment.cards.filter((card) => card.type === "role").length;
-    const items = segment.cards.filter((card) => card.type === "item").length;
+    const { roles, items } = castCountsOf(segment.cards);
     const score = segmentScoreOf({ roles, items, likes: segment.likes, votes: segment.votes });
     return {
       playerId: segment.playerId,
