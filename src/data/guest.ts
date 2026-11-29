@@ -149,16 +149,24 @@ export function clearGuestKey(): void {
  * ★ 主人原话：「游客不可游玩、不给券和 AI 额度，游客只能点击手机入口去浏览视频。」
  *   所以这里挡掉的每一项都必须在界面上给出**明确的升级入口**（components/auth/GuestGateHost），
  *   不许出现"点了必 401 / 必 403"的按钮；而视频流 / 分区 / 详情 / 评论只读 / 搜索必须照常能用。
- * ★★ **两个来源，一处判据（本轮新增，铁律六）**：
- *   ① 在线游客以服务端为准 —— `GET /api/auth/capabilities` 的
- *      `guestPlay / guestAi / guestTickets / guestWallet`（服务端另一仓在加，缺省都是 false）；
- *      读到哪一位就按哪位，读到的值经 setGuestServerCaps() 落到本模块（data/guestCaps 负责去问）。
- *   ② 离线游客 / 老服务端 / 还没问到 —— 按本机规则 `GUEST_ALLOWED`（四项全 false）。
+ * ★★ **两个来源，一处判据（铁律六）**：
+ *   ① 在线游客以服务端为准 —— `GET /api/auth/capabilities` 里的 **`guests` 对象**
+ *      （2026-11-29 线上实测 `https://api.ideahubs.org`，服务端**已部署**）：
+ *      `{ browse: true, play: false, write: false, aiGenerate: false, aiCredits: 0, tickets: 0 }`
+ *        · `browse`     → 浏览视频（视频流 / 分区 / 详情 / 评论只读 / 搜索）
+ *        · `play`       → 游玩（开局 / 匹配 / 房间 / 对局内商店）
+ *        · `write`      → 发布 + 社交写（关注 / 评论 / 点赞 / 收藏 / 弹幕）
+ *        · `aiGenerate` → 生成内容；`aiCredits` 是额度数（0 = 没有，与 aiGenerate 一起看）
+ *        · `tickets`    → 游戏券**张数**（0 = 没有；数字，不是布尔）
+ *      解析只有 `parseGuestCaps()` 一处（零依赖；构建里 `scripts/check-guest.mjs` 直接拿上面这份
+ *      线上真实 payload 当 fixture 实跑）。**老字段名（顶层 `guestPlay / guestAi / guestTickets /
+ *      guestWallet`）只当兼容别名读** —— 线上没有它们，别再照着写新代码。
+ *   ② 离线游客 / 老服务端 / 还没问到 —— 按本机规则 `GUEST_ALLOWED`（只留 browse + localSave）。
  *   ★ **不知道 ≠ 允许**：猜"能玩"的代价是界面上摆着开局键、点下去吃 403；猜"不能玩"的代价
  *     只是多一次升级提示。与 data/serverCaps 那几位「不知道 = 放行」的乐观口径**相反**。
  *   ★ 服务端那份结论**只活在这一场会话里**（data/guestCaps 不落盘、换账号作废）：跨会话拿旧结论，
  *     等于把一台刚刚收紧的服务器当成还开着（或反过来），而这一条决定的是"能不能玩 / 能不能花钱"。
- * ★ 服务的门在服务端（GUEST_FORBIDDEN 403，另一仓并行开发）；这里只决定**看不看得见 / 点不点得动**。
+ * ★ 服务的门在服务端（GUEST_FORBIDDEN 403，另一仓）；这里只决定**看不看得见 / 点不点得动**。
  */
 export type GuestFeature =
   | "browse" // 浏览视频（游客唯一允许的那件事）
@@ -177,16 +185,106 @@ export type GuestFeature =
 export const GUEST_ALLOWED: readonly GuestFeature[] = ["browse", "localSave"];
 
 /**
- * 服务端有能力位的那几项（`GET /api/auth/capabilities`）。
- * ★ 只放"服务端确实会按开关下发"的；其余（发布 / 社交 / 购买 / 跨设备）服务端一律 403，
- *   没有可放的余地，就恒按本机规则。
- * ★ 新增一位时三处一起动：这里、api/auth.AuthCapabilities 的解析、data/guestCaps 的映射。
+ * 服务端 `guests` 对象里那几位（线上 payload 的键名）。
+ * ★ 这是**服务端的键名**，不是本模块的 GuestFeature：`write` 一位同时管发布与社交写，
+ *   `aiGenerate` + `aiCredits` 合成 `ai`，`tickets` 是张数。
+ * ★ 新增一位时三处一起动：这里、`parseGuestCaps()`、api/auth.AuthCapabilities 的 `guests` 字段。
  */
-export const SERVER_GUEST_FEATURES = ["play", "ai", "tickets", "wallet"] as const;
+export const SERVER_GUEST_FEATURES = ["browse", "play", "write", "ai", "tickets", "wallet"] as const;
 export type ServerGuestFeature = (typeof SERVER_GUEST_FEATURES)[number];
 
 /** 服务端下发的游客能力位（**缺一位 = 不知道**，按本机规则走，不是 false） */
 export type GuestServerCaps = Partial<Record<ServerGuestFeature, boolean>>;
+
+/**
+ * 本模块的 GuestFeature → 服务端那一位。**唯一的翻译表**。
+ * ★ 只列"服务端确实会下发"的：workshop / purchase / crossDevice / localSave 服务端没有对应位，
+ *   恒按本机规则（那几项服务端本来也一律 403，没有可放的余地）。
+ */
+const SERVER_BIT_OF: Partial<Record<GuestFeature, ServerGuestFeature>> = {
+  browse: "browse",
+  play: "play",
+  ai: "ai",
+  tickets: "tickets",
+  wallet: "wallet",
+  publish: "write",
+  social: "write",
+};
+
+/**
+ * 把一位"可能是布尔 / 可能是数字 / 可能是字符串"的能力位读成布尔。
+ * ★ 线上 `tickets` / `aiCredits` 是**数字**（张数 / 额度）：0 = false、>0 = true。
+ * ★ 读不出来的形状一律 undefined（= 不知道），不猜。
+ */
+function bitOf(v: unknown): boolean | undefined {
+  if (typeof v === "boolean") return v;
+  if (typeof v === "number") return Number.isFinite(v) ? v > 0 : undefined;
+  if (v === "true") return true;
+  if (v === "false") return false;
+  return undefined;
+}
+
+/**
+ * `GET /api/auth/capabilities` 的回包（或它里面的 `guests` 对象）→ 能力位。
+ *
+ * 线上形状（2026-11-29 实测，服务端已部署）：
+ * ```json
+ * { "guestEnabled": true, "guestUpgrade": ["email","phone"],
+ *   "guests": { "browse": true, "play": false, "write": false,
+ *               "aiGenerate": false, "aiCredits": 0, "tickets": 0 } }
+ * ```
+ * ★ `aiGenerate` 与 `aiCredits` 一起看：`aiGenerate=false` → 不能生成；
+ *   `aiGenerate=true` 但 `aiCredits=0` → 也不能（说能、其实没额度，等于让用户点出一句 403）。
+ * ★ 一位都没读到 → **null**（= 不知道，调用方按本机规则）；不返回空对象装作"问到了"。
+ * ★ 兼容别名：顶层 `guestPlay / guestAi / guestTickets / guestWallet`（线上没有，只在缺位时补）。
+ */
+export function parseGuestCaps(raw: unknown): GuestServerCaps | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  // 传整份回包时读 guests；直接传 guests 对象时就用它自己
+  const g = (o.guests && typeof o.guests === "object" ? o.guests : o) as Record<string, unknown>;
+  const out: GuestServerCaps = {};
+
+  const browse = bitOf(g.browse);
+  if (browse !== undefined) out.browse = browse;
+  const play = bitOf(g.play);
+  if (play !== undefined) out.play = play;
+  const write = bitOf(g.write);
+  if (write !== undefined) out.write = write;
+
+  const gen = bitOf(g.aiGenerate);
+  const credits = bitOf(g.aiCredits);
+  if (gen !== undefined || credits !== undefined) {
+    // 两位都有时取"且"：能生成 + 还有额度 = 真能生成；只有一位时按那一位（不知道的那半不拦）
+    out.ai = gen !== undefined && credits !== undefined ? gen && credits : (gen ?? credits);
+  }
+  // 「有没有额度」也是钱包/商店那一格的事（游客没有余额 = 没有钱包），同一份 aiCredits 读出来
+  if (credits !== undefined) out.wallet = credits;
+
+  const tickets = bitOf(g.tickets);
+  if (tickets !== undefined) out.tickets = tickets;
+
+  // 兼容别名（老字段名；线上没有）：只在这几位还缺的时候补
+  for (const [key, names] of [
+    ["browse", ["guestBrowse"]],
+    ["play", ["guestPlay"]],
+    ["ai", ["guestAi"]],
+    ["tickets", ["guestTickets"]],
+    ["wallet", ["guestWallet"]],
+    ["write", ["guestWrite"]],
+  ] as Array<[ServerGuestFeature, string[]]>) {
+    if (out[key] !== undefined) continue;
+    for (const n of names) {
+      const b = bitOf(o[n]);
+      if (b !== undefined) {
+        out[key] = b;
+        break;
+      }
+    }
+  }
+
+  return Object.keys(out).length > 0 ? out : null;
+}
 
 /**
  * 这一场会话读到的服务端能力位（null = 离线 / 老服务端 / 还没问到）。
@@ -206,13 +304,13 @@ export function guestServerCaps(): GuestServerCaps | null {
 
 /**
  * 游客能不能用某一项能力 —— **全 app 唯一的判断处**。
- * 顺序：服务端有能力位的那几项先问服务端（在线游客以服务端为准），
- * 没问到 / 不归服务端管的（browse / localSave / publish / social / purchase / crossDevice /
- * workshop）按本机白名单 GUEST_ALLOWED。
+ * 顺序：服务端有位的那几项先问服务端（在线游客以服务端为准），
+ * 没问到 / 不归服务端管的（localSave / workshop / purchase / crossDevice）按本机白名单 GUEST_ALLOWED。
  */
 export function guestAllows(feature: GuestFeature): boolean {
-  if ((SERVER_GUEST_FEATURES as readonly string[]).includes(feature)) {
-    const bit = serverCaps?.[feature as ServerGuestFeature];
+  const bitName = SERVER_BIT_OF[feature];
+  if (bitName) {
+    const bit = serverCaps?.[bitName];
     // ★ `!== undefined` 而不是 `if (bit)`：服务端明确说 false 与"没这一位"是两件事，
     //   后者要继续往下走本机规则（今天两者结论相同，但一边是服务端的话、一边是本机兜底）
     if (bit !== undefined) return bit;

@@ -6,13 +6,19 @@
 //     同一台设备每次进来都换一个匿名账号，用户读到的是"我的游客数据又没了"；
 //   · 能力矩阵漏挡 publish / social / purchase / crossDevice 中任意一项：界面上不拦、
 //     点下去吃 403（且升级入口也不会出现）；
+//   · ★ 能力位**名字对不上**（2026-11-29 真出过一次）：线上是 `capabilities.guests` 对象
+//     （`{ browse, play, write, aiGenerate, aiCredits, tickets }`，后两个是**数字**），
+//     照着 `guestPlay / guestAi / …` 接的话一位都读不到 ⇒ 在线游客一律落进"不知道 ⇒ 本机规则"。
+//     方向是安全的（从严），但"服务端明明放行 browse，App 却按最严处理"是一种静默的错，
+//     所以下面 ③c 直接拿**线上真实 payload** 当 fixture。
 //   · 启动入口开关的优先级写反（localStorage 压过地址栏 / 认错大小写）：回退演练时
 //     `?boot=legacy` 不生效，只能重新出包 —— 这是"退路"本身，必须钉住。
 //   规则一条都不在这里重打：直接 import 那两个模块（Node 只剥类型，所以它们必须零依赖）。
 // ★ 仓内门禁纪律：写完先造真违规试红（--guest= / --boot= 指向改坏的副本）。逐条试过，
-//   下面这几条各自变红：① 删掉 GUEST_ALLOWED 里的 "play"；② 把 publish 加进白名单；
+//   下面这几条各自变红：① 删掉 GUEST_ALLOWED 里的 "browse"；② 把 publish 加进白名单；
 //   ③ GUEST_KEY_RE 放宽成 /.*/；④ encodeBase64Url 用标准 base64 字母表（带 +/=）；
-//   ⑤ bootEntry 里 localStorage 压过地址栏；⑥ DEFAULT_BOOT_ENTRY 写回 legacy。
+//   ⑤ bootEntry 里 localStorage 压过地址栏；⑥ DEFAULT_BOOT_ENTRY 写回 legacy；
+//   ⑦ parseGuestCaps 改回读顶层 guestPlay（③c 立刻红）。
 //
 // 用法：node scripts/check-guest.mjs [--guest=<另一份 guest.ts>] [--boot=<另一份 bootEntry.ts>]
 import path from "node:path";
@@ -115,24 +121,78 @@ eq(
 ok("白名单里不含任何需要正式账号的能力", G.GUEST_FORMAL_ONLY.every((f) => !G.GUEST_ALLOWED.includes(f)));
 
 // ── ③b 两个来源一处判据：在线游客以服务端为准 / 离线按本机规则 ──────
-eq("服务端能力位只覆盖这四项", [...G.SERVER_GUEST_FEATURES], ["play", "ai", "tickets", "wallet"]);
+eq(
+  "服务端那几位就是 guests 对象里的键（browse/play/write/ai/tickets/wallet）",
+  [...G.SERVER_GUEST_FEATURES],
+  ["browse", "play", "write", "ai", "tickets", "wallet"],
+);
 eq("没问到（离线 / 老服务端）时手上是空的", G.guestServerCaps(), null);
 
-// 服务端说能玩（老服务端还没收紧）：在线游客**以它为准**
+// 服务端说能玩：在线游客**以它为准**
 G.setGuestServerCaps({ play: true });
-eq("服务端 guestPlay:true → 游客能玩（在线以服务端为准）", G.guestAllows("play"), true);
+eq("服务端 play:true → 游客能玩（在线以服务端为准）", G.guestAllows("play"), true);
 eq("服务端没说 ai → 回到本机规则（不能生成）", G.guestAllows("ai"), false);
-eq("服务端不归它管的位仍然按本机规则（不能发布）", G.guestAllows("publish"), false);
+eq("服务端没说 write → 发布仍按本机规则（不能）", G.guestAllows("publish"), false);
 
-// 服务端明确说不能（本轮契约里的 guestPlay:false）→ 与本机规则同结论
-G.setGuestServerCaps({ play: false, ai: false, tickets: false, wallet: false });
-for (const f of ["play", "ai", "tickets", "wallet"]) eq(`服务端 ${f}:false → 不能`, G.guestAllows(f), false);
-eq("服务端四位之外仍按本机规则（不能进创意工坊）", G.guestAllows("workshop"), false);
+// 服务端明确说不能（本轮线上口径）→ 与本机规则同结论
+G.setGuestServerCaps({ browse: true, play: false, write: false, ai: false, tickets: false, wallet: false });
+for (const f of ["play", "ai", "tickets", "wallet", "publish", "social"]) {
+  eq(`服务端 ${f}:false → 不能`, G.guestAllows(f), false);
+}
+eq("browse:true → 能浏览", G.guestAllows("browse"), true);
+eq("服务端不归它管的位仍按本机规则（不能进创意工坊）", G.guestAllows("workshop"), false);
+eq("服务端不归它管的位仍按本机规则（不能跨设备）", G.guestAllows("crossDevice"), false);
 
-// 服务端放行券 / 额度（部分开）：只影响对应那一位
-G.setGuestServerCaps({ tickets: true });
-eq("服务端 guestTickets:true → 券放行", G.guestAllows("tickets"), true);
+// 部分放行：只影响对应那一位（write 同时管发布与社交写）
+G.setGuestServerCaps({ tickets: true, write: true });
+eq("服务端 tickets:true → 券放行", G.guestAllows("tickets"), true);
 eq("但额度没放行 → 仍然不能", G.guestAllows("wallet"), false);
+eq("write:true → 发布放行", G.guestAllows("publish"), true);
+eq("write:true → 社交写放行", G.guestAllows("social"), true);
+eq("play 没放行 → 仍然不能玩", G.guestAllows("play"), false);
+
+// ── ③c 解析器：拿**线上真实 payload** 当 fixture（2026-11-29 实测 api.ideahubs.org）──
+// ★★ 这一条是"名字对不对"的唯一钉子：线上是 `guests` 对象，`tickets` / `aiCredits` 是**数字**。
+//   曾经照着 guestPlay / guestAi / guestTickets / guestWallet 接过 —— 那时线上一个字段都读不到，
+//   所有在线游客会一律落进"不知道 ⇒ 本机规则"（方向安全，但服务端明明放行 browse 时也会被按最严处理）。
+const LIVE = {
+  guestEnabled: true,
+  guestUpgrade: ["email", "phone"],
+  guests: { browse: true, play: false, write: false, aiGenerate: false, aiCredits: 0, tickets: 0 },
+};
+const live = G.parseGuestCaps(LIVE);
+eq("线上 payload：browse 读成 true", live?.browse, true);
+eq("线上 payload：play 读成 false", live?.play, false);
+eq("线上 payload：write 读成 false", live?.write, false);
+eq("线上 payload：aiGenerate:false → ai false", live?.ai, false);
+eq("线上 payload：tickets:0（数字）→ 没有券", live?.tickets, false);
+eq("线上 payload：aiCredits:0（数字）→ 没有额度（wallet）", live?.wallet, false);
+eq("线上 payload 六位全读到", Object.keys(live ?? {}).length, 6);
+
+// 传整份回包 / 直接传 guests 对象 都认
+eq("直接传 guests 对象（没有外层）也认", G.parseGuestCaps({ browse: true, play: false })?.play, false);
+// 数字键的正方向
+eq("tickets:3（张数）→ 有券", G.parseGuestCaps({ guests: { tickets: 3 } })?.tickets, true);
+eq("aiGenerate:true + aiCredits:5 → 能生成", G.parseGuestCaps({ guests: { aiGenerate: true, aiCredits: 5 } })?.ai, true);
+eq(
+  "aiGenerate:true 但 aiCredits:0 → 不能生成（别让用户点出一句 403）",
+  G.parseGuestCaps({ guests: { aiGenerate: true, aiCredits: 0 } })?.ai,
+  false,
+);
+// 兼容别名（线上没有；只在缺位时补）
+eq("兼容别名 guestPlay:true → play true", G.parseGuestCaps({ guestPlay: true })?.play, true);
+eq("兼容别名不覆盖 guests 里的真值", G.parseGuestCaps({ guestPlay: true, guests: { play: false } })?.play, false);
+// 读不出来 = 不知道（null），不装作"服务端说不行"
+eq("空对象 → null（不知道）", G.parseGuestCaps({}), null);
+eq("null → null（不知道）", G.parseGuestCaps(null), null);
+eq("形状不合法（guests 是字符串）→ 当没有 guests", G.parseGuestCaps({ guests: "x", play: true })?.play, true);
+
+// 线上 payload 套进规则层：能浏览，别的一律不能
+G.setGuestServerCaps(live);
+eq("线上：能浏览视频", G.guestAllows("browse"), true);
+for (const f of ["play", "ai", "tickets", "wallet", "publish", "social"]) {
+  eq(`线上：${f} 不能`, G.guestAllows(f), false);
+}
 
 // 作废（换账号 / 断网）：回到本机规则，不留上一场的结论
 G.setGuestServerCaps(null);
@@ -175,8 +235,9 @@ if (problems.length) {
   console.error(`\n❌ 游客 / 启动入口检查没过（${problems.length} / ${ran}）：\n`);
   for (const p of problems) console.error("  · " + p);
   console.error(
-    "\n改法：规则只在 src/data/guest.ts（key 形状 / 能力矩阵）与 src/data/bootEntry.ts（入口优先级）；" +
-      "页面只读它们，别把判断抄第二份。\n",
+    "\n改法：规则只在 src/data/guest.ts（key 形状 / 能力矩阵 / parseGuestCaps 的字段名）与 " +
+      "src/data/bootEntry.ts（入口优先级）；页面只读它们，别把判断抄第二份。" +
+      "能力位名字对不上时先看 https://api.ideahubs.org/api/auth/capabilities 的 guests 对象。\n",
   );
   process.exit(1);
 }

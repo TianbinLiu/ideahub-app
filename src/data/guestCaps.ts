@@ -14,7 +14,7 @@
 import { fetchCapabilities, type AuthCapabilities } from "../api/auth";
 import { getToken } from "../api/client";
 import { isRemoteMode } from "./account";
-import { setGuestServerCaps, type GuestServerCaps } from "./guest";
+import { parseGuestCaps, setGuestServerCaps, type GuestServerCaps } from "./guest";
 
 /** 两次自动重问之间至少隔多久（App 根会在登录态变化时调它，页面重渲不该每次都发一发） */
 const RETRY_MS = 60_000;
@@ -43,18 +43,15 @@ function emit(): void {
 }
 
 /**
- * 能力位（整份 `GET /api/auth/capabilities` 的回包）→ 游客那四位的映射。**唯一一处**。
- * ★ 缺一位就不写这一位（= 不知道），别补 false：服务端以后放开某一位时 App 这一半不用改。
+ * 能力位（整份 `GET /api/auth/capabilities` 的回包）→ 游客那几位的映射。**唯一一处**。
+ *
+ * ★ 语义解析本身在零依赖的 data/guest.parseGuestCaps（线上形状是 `guests` 对象：
+ *   `{ browse, play, write, aiGenerate, aiCredits, tickets }`；构建里 check-guest.mjs 拿真实 payload 实跑）。
+ *   这里只负责"把整份回包交给它"——**不在这里再压一遍布尔**，否则形状一变就要改两处。
+ * ★ 一位都没读到（老服务端）→ null（= 不知道，回到本机规则），不回一个空对象。
  */
 export function guestCapsOf(caps: AuthCapabilities | null): GuestServerCaps | null {
-  if (!caps) return null;
-  const out: GuestServerCaps = {};
-  if (caps.guestPlay !== undefined) out.play = caps.guestPlay;
-  if (caps.guestAi !== undefined) out.ai = caps.guestAi;
-  if (caps.guestTickets !== undefined) out.tickets = caps.guestTickets;
-  if (caps.guestWallet !== undefined) out.wallet = caps.guestWallet;
-  // 四位一个都没下发 = 老服务端：回 null（本机规则），不要回一个空对象装作"问到了"
-  return Object.keys(out).length > 0 ? out : null;
+  return caps ? parseGuestCaps(caps) : null;
 }
 
 /**
