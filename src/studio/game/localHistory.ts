@@ -13,8 +13,9 @@
  * ★ 联机回包的严格解析在 `api/game/rounds.ts`（防服务端契约漂）；这里的读侧校验是**另一件事**：
  *   这份数据是本机自己写的，要防的是存储损坏 / 老版本残留 —— 判据只覆盖界面会读到的字段
  *   （rounds / entries / settlement.ranking / summary.perPlayer），认不出就整条判坏。
- * ★ 零依赖（只 import type）：`scripts/check-game-history.mjs` 用 Node 直接 import 跑正反例。
- *   展示名与卡名是界面语言的事（labels 里那两份），由调用方以 `nameOf` / `cardNameOf` 递进来。
+ * ★ 零依赖（只 import type + 零依赖的 scoring.castCountsOf）：`scripts/check-game-history.mjs`
+ *   用 Node 直接 import 跑正反例。展示名与卡名是界面语言的事（labels 里那两份），由调用方以
+ *   `nameOf` / `cardNameOf` 递进来。
  * ★ 按**账号**分开存（键是 `deviceOwner()` 那个"现在给谁看"，没登录的人用 "guest"）：
  *   同一台设备上换一个人，看不到别人的对局 —— 与 data/searchHistory、data/deviceOwner 同一条规矩。
  * ★★ 2026-11-24 Bug B：**联机局也往这里落**。服务端的 `rounds/history` 要房间成员身份，退出房间
@@ -36,6 +37,7 @@ import type {
   RemoteHistoryRound,
   RemoteSettlementRow,
 } from "../../api/game/rounds";
+import { castCountsOf } from "./scoring.ts";
 import type { RoundEntry, RoundSettlement, RoundTally } from "./types";
 
 /** localStorage 的键（一整个桶：owner → 这一台设备上那个人最近的几局）。 */
@@ -102,11 +104,17 @@ export function localRoundOf(input: LocalRoundInput): RemoteHistoryRound {
   const rowOf = (playerId: string): RemoteSettlementRow => {
     const tally = tallyOf(playerId);
     const damage = damageOf(playerId);
+    // 两个计分输入（2026-11-28）：与联机结算榜同一形状 —— 本机回放也带上，免得两套形状各长各的。
+    // 数的是这一期**这位玩家**交片时的那张卡表（`entries[].cards`，与 rules.castCardsOf 同一份）。
+    const cards = input.entries.find((entry) => entry.playerId === playerId)?.cards ?? [];
+    const { roles, items } = castCountsOf(cards);
     return {
       userId: playerId,
       name: input.nameOf(playerId),
       likes: tally?.likes ?? 0,
       votes: tally?.votes ?? 0,
+      roles,
+      items,
       likeRank: tally?.likeRank ?? 0,
       voteRank: tally?.voteRank ?? 0,
       composite: tally?.score ?? 0,

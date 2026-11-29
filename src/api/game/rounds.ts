@@ -10,9 +10,13 @@
  *     `{ ok, round, phase, entries:[{entryId,userId,name,prompt,cardNames,videoUrl,posterUrl,placeholder,
  *       likes,likedByMe,votes,votedByMe}], allSubmitted, likesPending, votesPending }`
  *     （`entryId` 是 2026-11-24 加的；老房间的存量投稿为 null）
- *   · settle → `{ ok, round, phase:"settled", settlement:{ ranking:[{userId,name,likes,votes,
- *       likeRank,voteRank,composite,damage,hp,eliminated}], winners? } }`（`winners` 是 userId 数组，
- *     只在「剩到胜者名额」时出现；没有这一位 = 还没结束）
+ *   · settle → `{ ok, round, phase:"settled", settlement:{ ranking:[{userId,name,likes,votes,roles,items,
+ *       likeRank,voteRank,composite,damage,hp,eliminated}], winners?, phaseScores? } }`（`winners` 是
+ *     userId 数组，只在「剩到胜者名额」时出现；没有这一位 = 还没结束）。
+ *     ★ `roles` / `items` / `phaseScores`（2026-11-28，服务端 PR #164）：这一段交片时报的人物卡 /
+ *     道具卡数，以及**到这一回合为止**每段一条的段分账本（形状 = App `PhaseScore`）。
+ *     老服务端没有这三处 —— 解析层如实缺省（`roles/items` 缺省 0、`phaseScores` 缺省 = 没有这一位），
+ *     不清空本机账本、不伪造。
  *   · next → 新回合快照；已结束回 409 `GAME_OVER` + **顶层 `winners`**
  *   · events → `{ ok, round, eventId, title, options:[{ id, cost, label, effects:{ server, client } }],
  *      myChoice, allChosen }`；events/choice → `{ ok, myChoice, allChosen }`（2026-11-23 服务端出题）
@@ -28,6 +32,12 @@
  *   **一个名次、一个合计数都不在本机重算**（与联机回合同一条纪律）。
  */
 import { ApiError, apiGet, apiPost } from "../client";
+// ★ 计分链的账本形状（2026-11-28）：`PhaseScore` 是 App 那一层的正本，服务端契约写明逐字同形
+//   （ideahub-server `config/gameScoring.js` 文件头），所以这里**不另抄一份** remote 形状 ——
+//   抄一份就等于两个会漂的类型。只 `import type`，运行时零依赖（解析走下面 phaseLedger）。
+import type { PhaseScore } from "../../studio/game/types";
+// 账本解析（缺字段 / 空数组 / 重复回合的判据）只在零依赖的 phaseLedger 一处，构建期有正反例
+import { parsePhaseScores } from "../../studio/game/phaseLedger";
 
 /** 服务端的四个回合阶段（`config/gameRound.PHASES`）：`settled` 之后只能 next。 */
 export type RemoteRoundPhase = "creating" | "screening" | "voting" | "settled";
@@ -73,6 +83,14 @@ export interface RemoteSettlementRow {
   name: string | null;
   likes: number;
   votes: number;
+  /**
+   * 这一段交片时报的**人物卡数 / 道具卡数**（2026-11-28，服务端 PR #164 起随榜下发；也就是
+   * `PhaseScoreEntry.roles / .items` 那两个计分输入）。
+   * ★ 老服务端 / 老结算行没有这两格 → 解析层按 0（与 App `scoring.whole` 同一条），不报错、不整份不认。
+   * ★ 这两个数**不进扣血排序键**（服务端契约原文）：它们是段分的输入，不是这一回合的名次依据。
+   */
+  roles: number;
+  items: number;
   /** 点赞榜名次（并列同名次） */
   likeRank: number;
   /** 投票榜名次（并列同名次） */
@@ -89,6 +107,17 @@ export interface RemoteSettlement {
   ranking: RemoteSettlementRow[];
   /** userId 数组（可能为空数组 = 同归于尽） */
   winners?: string[];
+  /**
+   * **到这一回合为止**每段一条的段分账本（2026-11-28，服务端 PR #164 起下发；历史回合的
+   * `settlement` 里也有，同一份现算）。
+   * ★ 形状 = App `PhaseScore` 逐字同形：`{ round, entries: [{ playerId, seconds, roles, items, likes,
+   *   votes, base, rolePoints, itemPoints, likePoints, votePoints, total }] }`，`playerId` = 服务端 userId。
+   * ★ 是可缺省位：老服务端没有这一格 = 联机实时排行榜不弹、退回旧面板（判据在
+   *   `studio/game/phaseLedger.leaderboardPhasesOf`）；**不要**拿本机卡数硬拼一份。
+   * ★ 解析已经去过重（同一回合只留最后一份）并按回合号升序 —— 消费方拿到就能直接进
+   *   `scoring.matchLeaderboardOf`，不必自己防重复。
+   */
+  phaseScores?: PhaseScore[];
 }
 
 /** 界面要显示的胜者（名字从结算榜 / 房间成员里现拼；服务端只存 userId）。 */
@@ -246,6 +275,14 @@ export interface RemoteEventChoice {
 export interface RemoteRoundEntryInput {
   prompt: string;
   cardNames: string[];
+  /**
+   * 这一段**实际点名使用的人物卡数 / 道具卡数**（2026-11-28，联机计分链的两个输入；
+   * 字段名与服务端契约 / App `PhaseScoreEntry.roles / .items` 逐字一致）。
+   * ★ 来自 `rules.castCountsOf`（桌面角色卡 + 挂在角色上的道具）；**可选、缺省 0**：
+   *   服务端只挡"明显不是卡数"的值（非负整数 ≤ 64），老服务端不认识这两个字段会忽略。
+   */
+  roles?: number;
+  items?: number;
   videoUrl?: string;
   posterUrl?: string;
   placeholder?: boolean;
@@ -487,6 +524,9 @@ function settlementRowOf(raw: unknown): RemoteSettlementRow | null {
     name: strOf(row.name),
     likes: numOf(row.likes) ?? 0,
     votes: numOf(row.votes) ?? 0,
+    // 两个计分输入（2026-11-28）：老服务端 / 老结算行没有这两格 → 0（服务端契约的同一口径）
+    roles: numOf(row.roles) ?? 0,
+    items: numOf(row.items) ?? 0,
     likeRank: numOf(row.likeRank) ?? 0,
     voteRank: numOf(row.voteRank) ?? 0,
     composite: numOf(row.composite) ?? 0,
@@ -517,12 +557,16 @@ function settlementResultOf(raw: unknown): RemoteSettlementResult | null {
     ranking.push(row);
   }
   const winnersRaw = s.winners;
+  // 段分账本（2026-11-28）：缺字段 / 空数组 / 形状不认识 → 没有这一位（老服务端那条退路，
+  // 判据全在 phaseLedger.parsePhaseScores）。不认时**不**给一个空账本：那会被当成"服务端说没有分"。
+  const phaseScores = parsePhaseScores(s.phaseScores);
   return {
     round: numOf(r.round),
     settlement: {
       ranking,
       // 缺省 ≠ 空数组：服务端只在「剩到胜者名额」时带 winners，缺省就是还没结束
       ...(Array.isArray(winnersRaw) ? { winners: winnersOf(winnersRaw) } : {}),
+      ...(phaseScores ? { phaseScores } : {}),
     },
   };
 }

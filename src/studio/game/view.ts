@@ -11,8 +11,11 @@
  *   labels.ts，失败原因的人话在 reasons.ts —— 三个文件各管一段，别混。
  */
 import { modelUpgradeGate } from "./genTier";
+import { playerName } from "./labels";
+import { leaderboardPhasesOf } from "./phaseLedger";
 import { matchLeaderboardOf, likeStateOf, voteStateOf } from "./scoring";
 import type { LikeState, MatchScoreRow, VoteState } from "./scoring";
+import type { RemoteSettlement } from "../../api/game/rounds";
 import {
   bagUsage,
   entryById,
@@ -249,12 +252,68 @@ export function lastPhaseScoreOf(state: GameState): PhaseScore | null {
  * 一局的累计排行（实时排行榜小窗读它）：6 期段分相加，名次 / 顺序 / 同分规则都在 zero-dep 的
  * scoring.matchLeaderboardOf 一处。★ 这里只补上"账本里没有段分的人"（淘汰 / 还没交片的人显示 0 分），
  * 不重算任何一个数。
+ * ★ 单机专用：补的人是**本机座位 id**。联机那一路的行是服务端 userId，补不得（见 leaderboardViewOf）。
  */
 export function scoreboardOf(state: GameState): MatchScoreRow[] {
   return matchLeaderboardOf(
     state.phaseScores ?? [],
     state.players.map((player) => player.id),
   );
+}
+
+/** 实时排行榜小窗要的全部读数（`ui/LeaderboardWindow` 一行都不自己拼）。 */
+export interface LeaderboardView {
+  /** 要用哪本账（已过闸：非空才返回这一份视图） */
+  phases: PhaseScore[];
+  /** 累计排行（含 0 分的补位；联机不补 —— 座位 id 不是服务端 userId） */
+  rows: MatchScoreRow[];
+  /** 最近一期（小窗抬头"第 N 期"与本段 +N 读它） */
+  last: PhaseScore | null;
+  /**
+   * 关闭键是不是"回桌面进下一期（发利息）"。
+   * ★ 只有**单机**的 round-end 是：联机的回合由服务端推进，客户端绝不能自己 nextRound
+   *   （见 store.dismissLeaderboard —— 那里按同一个判据分流）。
+   */
+  nextRoundOnClose: boolean;
+  /** 行里的 playerId → 展示名（联机是服务端昵称，来自结算榜；单机是座位名） */
+  nameOf: (playerId: string) => string;
+}
+
+/**
+ * 实时排行榜小窗的**唯一取数 + 闸门**（2026-11-28 联机接账本时收的口子）。
+ *
+ * ★ 弹不弹只看一本账：`phaseLedger.leaderboardPhasesOf(state.phaseScores)`。
+ *   · 单机：`rules.settleRoundFromVotes` 结算那一拍追加了一段 → 有账本 → 弹（与改版前一致）；
+ *   · 联机：`store.applyOnlineSettlement` 用服务端下发的 `phaseScores` **全量替换**本机账本 →
+ *     服务端给了才有一本 → 弹；老服务端 / 空数组 → 没有可用账本 → 这一份视图回 null，界面退回旧面板；
+ *   · 历史回合：`rounds/history` 的 `settlement.phaseScores` 走同一份解析，若将来从历史屏开榜也是同一判据。
+ *   ★ 组件里不再写 `if (online) return null` 那种第二把尺 —— 联机不再单独判一次。
+ *
+ * ★ 联机为什么**不补 0 分的人**：本机 state.players 是座位 id（me / ai-N），服务端账本是 userId，
+ *   两组 id 不是一个世界；补进去会出现一排 0 分的假行。
+ */
+export function leaderboardViewOf(input: {
+  state: GameState;
+  online: boolean;
+  /** 联机结算（名字从 `ranking[].name` 来；单机 / 老服务端为 null） */
+  settlement: RemoteSettlement | null;
+}): LeaderboardView | null {
+  const phases = leaderboardPhasesOf(input.state.phaseScores);
+  if (!phases) return null;
+  const names = new Map<string, string>();
+  if (input.online) {
+    for (const row of input.settlement?.ranking ?? []) {
+      const name = row.name?.trim();
+      if (name) names.set(row.userId, name);
+    }
+  }
+  return {
+    phases,
+    rows: input.online ? matchLeaderboardOf(phases) : scoreboardOf(input.state),
+    last: phases[phases.length - 1] ?? null,
+    nextRoundOnClose: !input.online && input.state.phase === "round-end",
+    nameOf: (playerId) => names.get(playerId) ?? playerName(playerId),
+  };
 }
 
 /** 一条作品按 entryId 取出来（结算屏要把榜单上的 entryId 换回卡名 / 提示词）。 */

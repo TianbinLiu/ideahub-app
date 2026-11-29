@@ -64,6 +64,10 @@ const ZERO_DEP = [
   // 联机房的"谁是房主 / 这局结束没有"判据（2026-11-24 房主转移 + 平局收口）：
   // scripts/check-game-online.mjs 直接 import 它跑正反例；值引用 rules.ts（表里另一个零依赖模块）。
   "src/studio/game/onlineHost.ts",
+  // 联机结算的段分账本（2026-11-28，服务端 PR #164）：`settlement.phaseScores` → 本机账本的解析 /
+  // 全量替换 / 「弹不弹实时排行榜」唯一闸门。scripts/check-game-scoring.mjs 直接 import 它跑正反例；
+  // 只 import type（api/game/rounds.ts 与 store.ts 是它的两个消费方）。
+  "src/studio/game/phaseLedger.ts",
   // 本局战绩 / 回放的取数与退路判据（2026-11-24）：scripts/check-game-history.mjs 直接 import 跑正反例；
   // 只 import type（api/game/rounds 的类型），运行时零依赖。
   "src/studio/game/history.ts",

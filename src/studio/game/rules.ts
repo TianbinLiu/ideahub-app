@@ -45,6 +45,7 @@ import {
   INTEREST_STEP_GOLD,
   MATCH_PHASES,
   SEGMENT_SECONDS,
+  castCountsOf as castCountsOfCards,
   interestOf,
   likePhaseOpen,
   likeRejectionOf,
@@ -1612,6 +1613,18 @@ export function entryById(state: GameState, entryId: string): RoundEntry | null 
  */
 export function castCardsOf(player: GamePlayer): GameCard[] {
   return [...tableCardsOf(player), ...player.equipment.map((entry) => entry.item)];
+}
+
+/**
+ * 这一期交片要上报的**两个计分输入**：人物卡 / 挂在这些人物卡上的道具卡各几张（联机 `roles` / `items`）。
+ *
+ * ★ 来源只有 `castCardsOf`（桌面角色卡 + 装备的道具），与单机账本 `scoring.phaseScoreOf` 数的是
+ *   **同一张卡表**；场景卡不进人物、背包里没摆上桌的也不算（没参与这一段）。
+ * ★ 为什么不让界面自己数：服务端 PR #164 契约的 `roles/items` 就是这两个数，数错不报错 ——
+ *   屏幕上只会表现为"联机榜的分比单机低一截"，最难查的那种。
+ */
+export function castCountsOf(player: GamePlayer): { roles: number; items: number } {
+  return castCountsOfCards(castCardsOf(player));
 }
 
 /**

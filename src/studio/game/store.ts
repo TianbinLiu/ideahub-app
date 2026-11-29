@@ -82,6 +82,9 @@ import { LOCAL_SEAT_ID, seatIdsFor } from "./lobby";
 // 本机战绩（2026-11-24 晚）：每期结算那一刻收一条，对局结束落盘；读回来的是联机 history 同一份形状
 import { localGameOf, localRoundOf, saveLocalGame, type LocalGameOutcome } from "./localHistory";
 import { localGameOwner } from "./localHistoryOwner";
+// 联机结算的段分账本（2026-11-28）：解析在 api/game/rounds.ts（走 phaseLedger），这里只做
+// "全量替换 + 幂等"与"弹不弹排行榜"两件事 —— 判据都收在零依赖的 phaseLedger 一处。
+import { applySettlementLedger, leaderboardPhasesOf } from "./phaseLedger";
 import type { RemoteHistoryRound, RemoteSettlement, RemoteWinner } from "../../api/game/rounds";
 import type { GameCard, GameState, RoundSettlement, RoundTally, Rng, TableSlot } from "./types";
 
@@ -212,7 +215,12 @@ export interface GameStore {
   report: RoundReport | null;
   /**
    * 实时排行榜小窗立起来没有（2026-11-28 主人规格：全员投票/点赞结束、结算完就弹）。
-   * ★ `settle` 置真、`nextRound` / `dismissLeaderboard` 置假：小窗只由这一个布尔控制，
+   * ★ 只由**这一拍的账本**决定，判据只有一处：`phaseLedger.leaderboardPhasesOf`（零依赖模块，
+   *   构建期正反例在 check-game-scoring）。单机 `settle` 与联机 `applyOnlineSettlement` 都问它：
+   *   · 单机：rules 结算时追加了一段 → 有账本 → 弹；
+   *   · 联机：服务端下发 `phaseScores`（PR #164 之后）并替换进本机账本 → 有账本 → 弹；
+   *     老服务端没有这一位 → 没有账本 → **不弹**，界面退回旧的结算屏。
+   * ★ `nextRound` / `dismissLeaderboard` 置假：小窗只由这一个布尔控制，
    *   不在组件里猜"这一期是不是已经弹过"（猜法漏一个阶段就是弹两次或永远不弹）。
    */
   leaderboardOpen: boolean;
@@ -666,6 +674,16 @@ export const useGame = create<GameStore>((rawSet, get) => {
     applyOnlineSettlement: (settlement, winners, eventStart) => {
       const { state, online } = get();
       if (!state || !online) return;
+      /**
+       * ★★ 段分账本（2026-11-28，服务端 PR #164）：用服务端下发的**全量**替换本机账本。
+       *   · `settlement.phaseScores` 在 api/game/rounds.ts 已经解析好（去重 / 升序 / 空数组与坏形状
+       *     都折成"没有这一位"），这里只做替换 —— 不追加。追加一次就翻倍一次，而"重复收到同一份
+       *     结算"（轮询 / 重连 / 两个设备同时结算）在联机里是常态。
+       *   · `applySettlementLedger` 在**同一份重复收到**时返回原引用、`changed=false`：
+       *     分数不翻倍，也不会把玩家已经关掉的小窗重新弹出来（幂等）。
+       *   · 老服务端没有 `phaseScores` → incoming = null → 账本原样保留、不弹新榜，其余照旧。
+       */
+      const ledger = applySettlementLedger(state.phaseScores, settlement.phaseScores ?? null);
       const myRow = settlement.ranking.find((row) => row.userId === online.myUserId);
       const meBefore = state.players.find((player) => player.id === LOCAL_PLAYER_ID);
       const players = myRow
@@ -682,6 +700,7 @@ export const useGame = create<GameStore>((rawSet, get) => {
       let next: GameState = {
         ...state,
         players,
+        phaseScores: ledger.ledger,
         phase: over ? "over" : "round-end",
         // 上一期的事件已经消费掉（单机那一路在 settleRound 里清；联机这一路从来不经它）
         ...(over ? {} : { currentEventId: null, eventPicks: {} }),
@@ -713,16 +732,12 @@ export const useGame = create<GameStore>((rawSet, get) => {
         onlineLocalEvents: localEvents,
         eliminatedAtRound: myRow?.eliminated ? state.round : get().eliminatedAtRound,
         shopOpen: false,
-        leaderboardOpen: false,
+        // 账本**换了**（新的一段到了）才按闸门决定弹不弹；同一份重复收到时保持现状（幂等，见上面 ★★）。
+        // 判据 `leaderboardPhasesOf` 只有一处 —— 与单机 settle / LeaderboardWindow 同一个。
+        leaderboardOpen: ledger.changed ? leaderboardPhasesOf(ledger.ledger) !== null : get().leaderboardOpen,
         drag: null,
         report: null,
       });
-      // TODO(计分链 · 服务端字段缺口，2026-11-28)：联机局这里**不写 phaseScores**、也不弹实时排行榜。
-      //   本机 GameState.entries 联机时只有自己那一条，服务端 RemoteSettlement.ranking 只给
-      //   likes / votes / composite / damage / hp —— 没有"桌上参与本段的人物卡 / 道具卡"这两个计分输入。
-      //   硬拼一份"本地聚合"的段分会把服务端不知道的数据算进排名（伪造），所以先不接；
-      //   等 server 下发 phaseScores（或每期 cards 数）之后，在**这一拍**追加一条账本，再让
-      //   LeaderboardWindow 的 `!online` 闸放开 —— scoring 的公式与榜单渲染一行都不用改。
     },
 
     applyOnlineEvent: ({ round, eventId }) => {
@@ -1179,8 +1194,16 @@ export const useGame = create<GameStore>((rawSet, get) => {
       }
       // 这一局打完了：把每回合的战绩落盘（结束屏与大厅的「最近一局回放」都读这一份）
       if (next.phase === "over") saveLocalHistory(next);
-      // 计分链（2026-11-28 主人规格）：结算完就把实时排行榜小窗立起来（全员表态这一拍已经过了）
-      done({ state: next, report, eliminatedAtRound, shopOpen: false, leaderboardOpen: true });
+      // 计分链（2026-11-28 主人规格）：结算完就把实时排行榜小窗立起来（全员表态这一拍已经过了）。
+      // ★ 判据与联机同一个（phaseLedger.leaderboardPhasesOf）：settleRoundFromVotes 刚追加了一段账本，
+      //   所以这里一定非空 —— 写成一格常量就与联机那条路各判各的（以后谁改闸门都会漏一边）。
+      done({
+        state: next,
+        report,
+        eliminatedAtRound,
+        shopOpen: false,
+        leaderboardOpen: leaderboardPhasesOf(next.phaseScores) !== null,
+      });
     },
 
     finishScoring: () => {
@@ -1200,17 +1223,20 @@ export const useGame = create<GameStore>((rawSet, get) => {
     },
 
     dismissLeaderboard: () => {
-      const { state } = get();
+      const { state, online } = get();
       if (!state) return;
       set({ leaderboardOpen: false, drag: null });
       // 回合结算那一屏：关闭小窗 = 回桌面进下一期（利息在 nextRound 那一拍发并留提示）。
       // ★ 主人规格明写"关闭回桌面"：nextRound 会按 shopAutoOpen 把商店打开（第 2 期起），
       //   这里再收起一次，落点就是**桌子**（利息提示看得见，想买卡点商店键）。
-      // ★ event / over：只关小窗 —— 下面就是事件屏 / 结束屏，阶段不再前进。
-      if (state.phase === "round-end") {
+      // ★ 联机**绝不能**在这儿调本机 nextRound：回合是服务端翻的，本机自己 +1 会跑到服务端前面
+      //   （下一次轮询又把本机按服务端的回合拽回来，表现为"商店闪一下又没了"）。联机只关小窗，
+      //   下面的联机结算屏 / 阶段条照旧等房主推进（与 view.leaderboardViewOf.nextRoundOnClose 同一份判据）。
+      if (!online && state.phase === "round-end") {
         get().nextRound();
         if (get().match.stage === "shop") get().toggleShop(false);
       }
+      // ★ event / over：只关小窗 —— 下面就是事件屏 / 结束屏，阶段不再前进。
     },
 
     chooseEvent: (optionId) => {
