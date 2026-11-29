@@ -12,6 +12,7 @@
 //   · 交片 / 投票人人能做，但要等所有人；服务端的 `allSubmitted` / `votesPending` 直接拿来念，不自己数人头。
 //   · 结算：房主随时可以点；**全员表态后任何成员都能结算**（服务端也是这么判的，界面上就是"自动结算"那一拍）。
 import { Trans, useLingui } from "@lingui/react/macro";
+import { duelSegmentOf, isDuel } from "../duel/duelGame";
 import { useGame } from "../store";
 import { useRounds } from "../roundsStore";
 import { phaseKeyOf } from "../onlineHost";
@@ -42,6 +43,8 @@ export default function PhaseBar({
   const memberHp = useRounds((s) => s.memberHp);
   const roundsBusy = useRounds((s) => s.busy);
   if (!state) return null;
+  /** 对对碰（阶段 3B）：没有商店 / 利息 / 事件 / "下一回合"，推进只有"交片 → 投票 / 点赞 → 看排行 → 下一段" */
+  const duelMode = isDuel(state);
   const me = view.player;
   const roundView = roundViewOf(state, meId);
 
@@ -50,8 +53,34 @@ export default function PhaseBar({
   /** 联机非房主那一句「等房主推进」（与 hint 分开：它要显眼一点，别混在说明文字里） */
   let waitingForHost: string | null = null;
 
-  // ── 联机回合：交片 / 展映 / 投票 / 结算 / 下一回合（服务端是推进权的唯一出处） ──
-  if (online && session) {
+  // ── 对对碰：这一条只有四格（没有商店键，见下面那颗键的判据） ──
+  if (duelMode) {
+    const segment = duelSegmentOf(state);
+    switch (state.phase) {
+      case "create":
+        hint = roundView?.mine
+          ? t`这一段已经交片了（${roundView.mine.entry.cards.length} 张卡 + 一句想法）`
+          : t`把 5 张手牌拖进桌面虚框（角色位 / 场景位），道具拖到人身上；写一句想法就能出片`;
+        action = {
+          label: t`▶ 开始投票 / 点赞`,
+          onClick: () => useGame.getState().enterScreening(),
+          tone: "primary",
+        };
+        break;
+      case "round-end":
+        hint = t`第 ${segment} 段结算完了——累计段分在排行榜上`;
+        action = { label: t`➡ 下一段`, onClick: () => useGame.getState().nextDuelSegment(), tone: "primary" };
+        break;
+      case "over":
+        hint = t`6 段打完了：累计段分排名看排行榜`;
+        action = { label: t`🔁 再来一局`, onClick: () => useGame.getState().restart(), tone: "gold" };
+        break;
+      default:
+        // screening / voting 是整屏投票页（ui/ScoringVoteStage，z-40 盖住底带）；这里不给键
+        hint = t`投票 / 点赞页：给别人的段点赞、投一票`;
+        break;
+    }
+  } else if (online && session) {
     const mySubmitted = Boolean(snapshot?.entries.some((entry) => entry.userId === session.myUserId));
     const submittedCount = snapshot?.entries.length ?? 0;
     // 同桌还活着几个人：hp 读 roundsStore 的**跨回合**记录（开局房间快照 + 每次结算覆盖），
@@ -256,8 +285,9 @@ export default function PhaseBar({
       {/* 商店键：只显示利息图案 + 数字（施工单点名），"商店"只在 title / aria-label 里。
           44×44 起（与主键同一档命中区），开着的商店描边变亮 —— 键面就是状态。
           ★ 2026-11-28（事件回合）：事件屏这一格商店根本开不了（rules 只允许 table / shop），
-            摆一颗点了没反应的键比不摆更糟 —— 事件阶段整颗收起。 */}
-      {state.phase !== "event" && (
+            摆一颗点了没反应的键比不摆更糟 —— 事件阶段整颗收起。
+          ★ 2026-11-29（阶段 3B）：对对碰**没有金币 / 没有商店**，这颗键整颗不出现（主人点名的 HUD 变体）。 */}
+      {!duelMode && state.phase !== "event" && (
         <button
           type="button"
           data-game-shopkey

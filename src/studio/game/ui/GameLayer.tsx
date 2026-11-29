@@ -35,6 +35,8 @@ import { hitInteractiveAt } from "../../scene/interactivePick";
 import BagBar from "./BagBar";
 import ConnectionBanner from "./ConnectionBanner";
 import CreatePanel from "./CreatePanel";
+import DuelHandRail from "./DuelHandRail";
+import DuelPanel from "./DuelPanel";
 import EventPanel from "./EventPanel";
 import GameDragLayer from "./GameDragLayer";
 import GenPreview from "./GenPreview";
@@ -263,6 +265,12 @@ export default function GameLayer() {
   if (!state) return null;
   const view = gameViewOf(state, meId);
   if (!view) return null;
+  /**
+   * 这一局是不是**创意对对碰**（阶段 3B）：判据只在 duel/duelGame.isDuel 一处（view 里也带了一份）。
+   * ★ 对局下要换的三处：底带手牌条（DuelHandRail）、创作面板（DuelPanel）、右侧道具栏（不挂）。
+   *   商店 / 事件 / 风格那几屏流程机根本进不去（matchFlow 的 duel 那张表），所以这里不用再判它们。
+   */
+  const duelMode = view.mode === "duel";
   // 还没选风格：**全屏浮层**（3D 不卸载，只由 StudioPage 停帧）；选完回桌面 —— 第 1 轮不开商店。
   // ★ 判据是流程机的 stylePick（含 rules.phase "ready"：我选完、AI 没选完时仍是这一屏）。
   if (stage === "stylePick") return <StylePick view={view} />;
@@ -353,6 +361,8 @@ export default function GameLayer() {
       }
       case "online-submitted":
         return t`已交片，等其他人`;
+      case "discarded":
+        return t`换下来的卡进了废纸篓（不回手牌）`;
     }
   };
 
@@ -383,7 +393,8 @@ export default function GameLayer() {
           ★ 2026-11-29（feat/ui-topbar-leaderboard）：HUD 与 StudioPage 右上角那排圆键**同一行**
             （行首 --safe-float-top、行高 44）；相机有效带的上沿就是它的下沿（见上面量带的 effect）。 */}
       {!shopVisible && !inEvent && (
-        <GameHud view={view} center={!rosterOpen ? <OpponentStrip /> : null} />
+        // ★ 对阵条只画血 / 出局：对对碰没有 HP，摆出来就是一行假的 ❤ —— duel 下整格不挂
+        <GameHud view={view} center={!rosterOpen && !duelMode ? <OpponentStrip /> : null} />
       )}
       {/* ── 商店栏：**屏幕上方**那一条（施工单 §2 第 2 条）──
           ★ 2026-11-28：从"居中的圆角面板"改成 A 案的满宽横带（顶部 94% 黑 → 全透明的渐变 +
@@ -400,7 +411,7 @@ export default function GameLayer() {
           右侧这一列避开它们、也不压 HUD 与背包条。
           ★ 事件屏与结算屏两个阶段收起来（见 inEvent / inResult）：那两屏的面板都是满宽的，
             它会有一半被面板压住（拆除工具被切掉半颗），而它在这两个阶段没有一个能用的动作。 */}
-      {!shopVisible && !inEvent && !inResult && (
+      {!shopVisible && !inEvent && !inResult && !duelMode && (
         <div className="absolute right-1 top-1/2 -translate-y-1/2">
           <ItemRail view={view} />
         </div>
@@ -471,7 +482,8 @@ export default function GameLayer() {
         ) : null}
 
         {/* ── 阶段对应的那一屏（商店那一屏在顶部，见上面） ── */}
-        {state.phase === "create" && <CreatePanel view={view} />}
+        {/* 对对碰（阶段 3B）：创作这一屏换成 DuelPanel（虚框 + 想法 + 生成，没有商店 / 卖卡） */}
+        {state.phase === "create" && (duelMode ? <DuelPanel view={view} /> : <CreatePanel view={view} />)}
         {!inShop && state.phase === "screening" && (online ? <OnlineScreeningPanel /> : <ScreeningPanel />)}
         {!inShop && state.phase === "voting" && (online ? <OnlineVotingPanel /> : <VotingPanel />)}
         {/* ★ 事件屏两块牌子：服务端出题时渲染服务端那一份（OnlineEventPanel，[id] 同一张卡）；
@@ -480,7 +492,7 @@ export default function GameLayer() {
         {!inShop &&
           stage === "event" &&
           (online && !onlineLocalEvents ? <OnlineEventPanel /> : <EventPanel view={view} />)}
-        {!inShop && inResult && <RoundResultPanel />}
+        {!inShop && inResult && !duelMode && <RoundResultPanel />}
 
         {/* ── 底带（A 案）：**一条横带** —— 左手牌、右手主操作。设计稿 `?v=a&s=table` 的
             `.a-band`：上沿一条从中间淡出的 1px 铜线，整条不铺底板。
@@ -495,7 +507,7 @@ export default function GameLayer() {
           data-game-band
           className="game-band pointer-events-none flex w-full items-end justify-between gap-2"
         >
-          {!inEvent ? <BagBar view={view} /> : <span aria-hidden />}
+          {duelMode ? <DuelHandRail view={view} /> : !inEvent ? <BagBar view={view} /> : <span aria-hidden />}
           <PhaseBar view={view} extra={inEvent ? null : <StickerPanel view={view} />} />
         </div>
       </div>

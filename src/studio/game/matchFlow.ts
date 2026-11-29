@@ -79,6 +79,11 @@ export function matchFlowAfterStart(): MatchFlowState {
   return { stage: "stylePick", phaseIndex: 0 };
 }
 
+/** 对对碰开局（阶段 3B）：**直接落在桌面** —— 没有选风格、没有事件、没有商店。 */
+export function matchFlowAfterDuelStart(): MatchFlowState {
+  return { stage: "table", phaseIndex: 0 };
+}
+
 /**
  * 规则层的回合号（1 起始）→ **出片回合的序号**（0 起始）—— 只数"已经打过的出片回合"，事件回合不算。
  *
@@ -239,12 +244,47 @@ export function reconcileMatchFlow(
     round?: number | null;
     /** 事件回合有几个（单机 = rules.EVENT_ROUNDS.length，联机 = 0）。 */
     eventRoundCount?: number;
+    /** 玩法（阶段 3B）：duel 时下面那张表换成"跳过 shop / stylePick / event"那一份。 */
+    mode?: import("./types").GameMode;
   },
 ): MatchFlowState {
   const { phase, shopOpen } = input;
   const round = input.round ?? null;
   const eventRoundCount = input.eventRoundCount ?? 0;
   if (phase === null) return INITIAL_MATCH_FLOW;
+
+  /**
+   * ★★ 对对碰（阶段 3B）：阶段表是
+   *   table → generating → waiting → voting → leaderboard（→ 下一段回 table）
+   *   规则层的 style / ready / event / shop 在对对碰里**根本不存在**（建局不经过 rules.beginRound，
+   *   没有金币 / 商店 / 事件 / 风格），真落到这几格也一律回桌面 —— 一整屏商店或事件屏在这套玩法里
+   *   没有一个可用的动作，摆出来只会让人以为点错了。
+   * ★ create 保留 generating / waiting 两格（同经典：那两格不在规则阶段里）。
+   * ★ 投票页仍然复用 classic 的 screening / voting 两格（点赞在展映页、投票在投票页，界面同一屏）。
+   */
+  if (input.mode === "duel") {
+    let duelStage: MatchStage;
+    switch (phase) {
+      case "create":
+        duelStage = flow.stage === "generating" || flow.stage === "waiting" ? flow.stage : "table";
+        break;
+      case "screening":
+      case "voting":
+        duelStage = "voting";
+        break;
+      case "round-end":
+      case "over":
+        duelStage = "leaderboard";
+        break;
+      default:
+        // style / ready / shop / event：对对碰没有这几格（见上面 ★★）
+        duelStage = "table";
+        break;
+    }
+    if (flow.stage === duelStage) return flow;
+    return { ...flow, stage: duelStage };
+  }
+
   let stage: MatchStage;
   switch (phase) {
     case "style":

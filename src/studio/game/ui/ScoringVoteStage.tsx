@@ -15,6 +15,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { gameCardArt, placeholderColors, placeholderHue } from "../art";
+import { duelSegmentOf, isDuel } from "../duel/duelGame";
 import { gameCardName, playerName } from "../labels";
 import { MATCH_PHASES, SEGMENT_SECONDS, segmentScoreOf } from "../scoring";
 import { segmentNoOf } from "../rules";
@@ -88,6 +89,13 @@ export default function ScoringVoteStage() {
 
   if (!state || !view) return null;
 
+  /**
+   * 页头念的段号：
+   *   · 经典 = rules.segmentNoOf(round)（账本 / round 是回合号 3~8）；
+   *   · 对对碰 = duelSegmentOf(state)（回合号就是段号，没有事件回合）—— 判据只在 duelGame 一处。
+   */
+  const segmentNo = isDuel(state) ? duelSegmentOf(state) : segmentNoOf(round) || MATCH_PHASES;
+
   // 一屏里"我这一条"的段分预览（数与结算同一份公式）
   const scoreOf = (entry: ScoringEntryView) => {
     const roles = entry.entry.cards.filter((card) => card.type === "role").length;
@@ -132,9 +140,9 @@ export default function ScoringVoteStage() {
               <Trans>投票 / 点赞</Trans>
             </span>
             <span className="game-num text-[10px] text-[#d8b26a]">
-              {/* ★ 2026-11-28（事件回合）：账本 / state.round 是**回合号**（3~8），这里念的是段号（1~6） */}
+              {/* ★ 2026-11-28（事件回合）：段号只看 segmentNo / duelSegmentOf 这一处（别拿 round 直接印） */}
               <Trans>
-                第 {segmentNoOf(round) || MATCH_PHASES} / {MATCH_PHASES} 段
+                第 {segmentNo} / {MATCH_PHASES} 段
               </Trans>
             </span>
             <span className="text-[8px] tracking-[0.26em] text-[#a08a66]">

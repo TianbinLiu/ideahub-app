@@ -138,7 +138,11 @@ export default function GenSheet({ view, onClose }: { view: GameView; onClose: (
     <div className="pointer-events-auto w-full max-w-[40rem] rounded-xl bg-panel/95 p-2 ring-1 ring-brand/40 backdrop-blur">
       <div className="flex items-center gap-2">
         <span className="text-[11px] font-semibold text-slate-100">
-          <Trans>第 {round} 回合 · 视频生成</Trans>
+          {view.mode === "duel" ? (
+            <Trans>第 {view.hud.segment} 段 · 生成这一段</Trans>
+          ) : (
+            <Trans>第 {round} 回合 · 视频生成</Trans>
+          )}
         </span>
         <span className="text-[9px] text-slate-400">
           <Trans>用桌面上的卡（{view.table.roles.filter(Boolean).length} 角色 / {view.table.scene ? 1 : 0} 场景）+ 这句提示词</Trans>

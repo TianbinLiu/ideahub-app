@@ -34,7 +34,7 @@
 // ★ 对手条进中间那一格（GameLayer 传 center）：并排之后 800 宽上这一格只剩几十 px，
 //   容器查询（index.css `.game-hud-center`）在窄到读不出一个对手时整格收起 —— 完整名单在
 //   左上角「玩家」面板里，同一行左侧，点一下就有。
-import { useLingui } from "@lingui/react/macro";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { phaseName } from "../labels";
 import { MAX_ROUNDS, START_HP } from "../rules";
 import type { HudModel, GameView } from "../view";
@@ -92,9 +92,101 @@ function RoundTicks({ round }: { round: number }) {
   );
 }
 
+/**
+ * 对对碰的顶栏（阶段 3B）：**没有金币 / 没有利息 / 没有血量**，换成主人点名的三格 ——
+ *   「段 N/6」+「手牌 N」+「废纸篓 N」。
+ * ★ 一个数都不在这里算：三格全来自 `view.hud.duel`（duel/duelGame.duelInfoOf）。
+ * ★ 商店键根本不在这一屏（ui/PhaseBar 在 duel 下不挂那颗键）——这颗键在这里也不出现。
+ * ★ 行高 / 位置 / `data-game-hud` 与经典那一份完全一样：相机有效带靠量它的下沿（见 ui/GameLayer），
+ *   换一套内容不影响那条带。
+ */
+function DuelHud({
+  duel,
+  center,
+}: {
+  duel: NonNullable<HudModel["duel"]>;
+  center?: React.ReactNode;
+}) {
+  const { t } = useLingui();
+  return (
+    <div
+      data-game-hud
+      data-duel-hud
+      className="pointer-events-none absolute inset-x-0 z-10 flex h-[var(--game-hud-row)] items-center gap-2 pl-[var(--game-hud-left)] pr-[var(--game-keys-right,17rem)]"
+      style={{ top: "var(--game-hud-top)", textShadow: "0 1px 3px rgb(0 0 0 / 0.8)" }}
+    >
+      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+        {/* 段：主数字 + 6 道刻线（与经典的回合那一格同一套骨架，换成段号） */}
+        <span data-duel-segment className="flex flex-col gap-[3px] leading-none">
+          <Eyebrow>{t`段`}</Eyebrow>
+          <span className="flex items-center gap-2">
+            <b className="game-num text-[16px] font-semibold leading-none text-[#f7ecd8]">
+              {duel.segment}
+              <small className="ml-0.5 text-[8px] font-normal tracking-[0.06em] text-[#a08a66]">/ {duel.segments}</small>
+            </b>
+            <span
+              role="progressbar"
+              aria-valuemin={1}
+              aria-valuemax={duel.segments}
+              aria-valuenow={duel.segment}
+              aria-label={t`对局进度`}
+              className="flex items-center gap-[3px]"
+            >
+              {Array.from({ length: duel.segments }, (_, i) => {
+                const passed = i + 1 < duel.segment;
+                const current = i + 1 === duel.segment;
+                return (
+                  <span
+                    key={i}
+                    className={`h-[2px] w-[9px] ${current ? "bg-[#f7e3ae]" : passed ? "bg-[#d8b26a]/50" : "bg-[#d8b26a]/25"}`}
+                    style={current ? { boxShadow: "0 0 6px rgb(247 227 174 / 0.8)" } : undefined}
+                  />
+                );
+              })}
+            </span>
+          </span>
+        </span>
+
+        <span className="lobby-serif flex items-center gap-1 pb-[3px] text-[11.5px] leading-none tracking-[0.16em] text-[#f0e2c6]">
+          <i aria-hidden className="inline-block h-1 w-1 rounded-full bg-[#f7e3ae]" style={{ boxShadow: "0 0 6px rgb(247 227 174 / 0.85)" }} />
+          <Trans>创意对对碰</Trans>
+        </span>
+
+        {/* 计时：本地"这一段已进行多久"（不是倒计时，见 ui/PhaseClock 的文件头） */}
+        <span data-game-clockbox className="flex flex-col gap-[3px] leading-none">
+          <Eyebrow>{t`计时`}</Eyebrow>
+          <PhaseClock round={duel.segment} phase="duel" timeOnly />
+        </span>
+
+        <div className="game-hud-center flex min-w-0 flex-1 items-center justify-end overflow-hidden pr-1">{center}</div>
+      </div>
+
+      {/* 右：手牌 / 废纸篓两格（没有金币那一格） */}
+      <div className="flex flex-none items-center gap-3.5 leading-none">
+        <span data-duel-hand-stat className="flex flex-col items-end gap-[1px]">
+          <Eyebrow>{t`手牌`}</Eyebrow>
+          <b className="game-num text-[21px] font-semibold leading-none text-[#f7e3ae]">{duel.hand}</b>
+          <span className="text-[8px] leading-none tracking-[0.08em] text-[#a08a66]">
+            <Trans>每段抽 5 张</Trans>
+          </span>
+        </span>
+        <span data-duel-trash-stat className="flex flex-col items-end gap-[1px]">
+          <Eyebrow>{t`废纸篓`}</Eyebrow>
+          <b className="game-num text-[21px] font-semibold leading-none text-[#d79a8c]">{duel.trash}</b>
+          <span className="text-[8px] leading-none tracking-[0.08em] text-[#a08a66]">
+            <Trans>不回手牌</Trans>
+          </span>
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export default function GameHud({ view, center }: { view: GameView; center?: React.ReactNode }) {
   const { t } = useLingui();
   const hud: HudModel = view.hud;
+  // 对对碰：整条顶栏换成「段 / 手牌 / 废纸篓」（没有金币 / 利息 / 血量）——判据是 view 里的那一格
+  if (hud.duel) return <DuelHud duel={hud.duel} center={center} />;
   // 血条宽度按 rules.START_HP 归一；血量在规则层已被夹在 0~100（settleRound），这里只防越界
   const hpPct = Math.max(0, Math.min(100, (hud.hp / START_HP) * 100));
   const round = Math.max(1, hud.round);

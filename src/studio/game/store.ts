@@ -66,12 +66,30 @@ import {
 } from "./phases";
 import { aiPromptPool, gameCardName, playerName } from "./labels";
 import { effectiveModelLevel, modelUpgradeGate } from "./genTier";
+// 创意对对碰（阶段 3B）：对局玩法全在零依赖的 duel/duelGame.ts 里；这一层只做"递进去 → 写回来"，
+// ★ 经典那几条路径（startGame / nextRound / buy / settle）一个判据都没动 —— duel 分支一律先看 isDuel。
+import {
+  advanceDuelSegment,
+  aiDuelPlay,
+  aiDuelSetup,
+  createDuelGame,
+  dealDuelSegment,
+  duelEquipItem,
+  duelPlaceCard,
+  duelReturnCard,
+  duelUnequipAll,
+  isDuel,
+  settleDuelSegment,
+  type DuelCardMeta,
+  type DuelSeatSetup,
+} from "./duel/duelGame";
 // 对局流程机（2026-11-28）：阶段 / 相机 / 第 1 轮不开商店的唯一真相在这一份纯模块里。
 // ★ 这一层只**跟着它写**（reconcileMatchFlow），不自己判 stage —— 组件也不许各自判 phase+shopOpen。
 import {
   INITIAL_MATCH_FLOW,
   finishGenerating,
   markSubmitted,
+  matchFlowAfterDuelStart,
   phaseIndexOf,
   reconcileMatchFlow,
   setShopOpen,
@@ -132,7 +150,9 @@ export type GameNoticeKind =
   // 计分链：每阶段回桌面按当前金币发的利息（2026-11-28 主人规格，必须有一句可见提示）
   | "interest"
   // 联机回合：交片已经交给服务端（任务点名要显式说"已交片，等其他人"）
-  | "online-submitted";
+  | "online-submitted"
+  // 对对碰（阶段 3B）：换下台的卡 / 卸下的道具进了废纸篓（不回手牌）
+  | "discarded";
 
 export interface GameNotice {
   kind: GameNoticeKind;
@@ -267,6 +287,12 @@ export interface GameStore {
    *   `endGame`（中途退出）**不清** —— 回大厅之后还要靠它分辨"这一局没存下来"与"上一局"。
    */
   localHistory: LocalHistoryOutcome;
+  /**
+   * 这一局对对碰的开局输入（卡组 + 账号卡库快照）：只给「🔁 再来一局」用。
+   * ★ 经典局恒 null（`restart` 走原来的 startGame，人数沿用）。不放进 GameState：
+   *   它是"这一局是怎么开出来的"，不是对局事实（重开一局要重新抽牌）。
+   */
+  duelSetup: { deck: { id: string; name: string; cardIds: string[] }; cards: DuelCardMeta[]; playerCount: number } | null;
 
   /**
    * 开一局。`playerCount` = 大厅给的座位数（缺省沿用上一局，首次是 4）。
@@ -275,6 +301,20 @@ export interface GameStore {
    *   别先把大厅收掉、让玩家对着没开局的桌面猜）。
    */
   startGame: (seed?: number, opts?: { playerCount?: number; online?: OnlineGameHandoff }) => boolean;
+  /**
+   * 开一局**创意对对碰**（阶段 3B）：预选卡组 + 账号卡库快照 → 6 段（每段抽 5 张手牌）。
+   * ★ 不走 `startGame` 的经典那一套（那条路会抽风格卡、发金币、进选风格屏）：建局由
+   *   `duel/duelGame.createDuelGame` 直接落在 `round = 1 / phase = "create"`。
+   * ★ AI 对手用合成卡组（CARD_LIBRARY ×2）补位；开局的 AI 手牌 / 摆卡 / 交片在这一拍办好。
+   */
+  startDuelGame: (input: {
+    deck: { id: string; name: string; cardIds: string[] };
+    cards: DuelCardMeta[];
+    playerCount?: number;
+    seed?: number;
+  }) => boolean;
+  /** 对对碰：结算完关掉排行榜 → 下一段（清台进废纸篓 + 发手牌 + AI 摆卡交片） */
+  nextDuelSegment: () => void;
   /** 轮询读到服务端新回合（round + 1）→ 本机也开下一回合（收入 + 商店；AI 不在联机里行动） */
   beginOnlineRound: (serverRound: number) => void;
   /**
@@ -459,6 +499,8 @@ export const useGame = create<GameStore>((rawSet, get) => {
           shopOpen,
           round: state?.round ?? null,
           eventRoundCount,
+          // 玩法（阶段 3B）：duel 时流程机跳过 shop / stylePick / event（见 matchFlow.reconcileMatchFlow）
+          mode: state?.mode,
         });
       return {
         ...prev,
@@ -567,6 +609,8 @@ export const useGame = create<GameStore>((rawSet, get) => {
     onlineWinners: null,
     onlineLocalEvents: false,
     localHistory: null,
+    // 还没开过对对碰：经典局与开局失败时都留 null（见 duelSetup 的 ★）
+    duelSetup: null,
 
     startGame: (seed, opts) => {
       const nextSeed = typeof seed === "number" && Number.isFinite(seed) ? seed >>> 0 : freshSeed();
@@ -615,10 +659,91 @@ export const useGame = create<GameStore>((rawSet, get) => {
         onlineLocalEvents: false,
         // 新的一局：上一局记没记下来归上一局（回放已经落盘或已经说了没存下来）
         localHistory: null,
+        // 经典局：上一次对对碰的开局输入不再有效（见 GameStore.duelSetup 的 ★）
+        duelSetup: null,
       });
       // 本机战绩的累积从开局清起：`restart` 也走这里（留着就是两局的回合混在一起）
       localRounds = [];
       return true;
+    },
+
+    // ─────────────────────────── 创意对对碰（阶段 3B） ───────────────────────────
+    // ★ 这一节只做三件事：建局（duelGame.createDuelGame）、发手牌（dealDuelSegment）、
+    //   AI 摆卡交片（aiDuelPlay）。一条玩法规则都不在这里写 —— 全在零依赖的 duel/duelGame.ts，
+    //   构建期 scripts/check-game-duel.mjs 直接 import 那一份把一局跑完。
+    startDuelGame: (input) => {
+      const nextSeed = typeof input.seed === "number" && Number.isFinite(input.seed) ? input.seed >>> 0 : freshSeed();
+      const playerCount = Math.max(2, Math.min(8, Math.floor(input.playerCount ?? get().playerCount)));
+      const seats = seatIdsFor(playerCount);
+      // 座位表第一个是本机（与经典同一份 seatIdsFor）；其余 AI 用合成卡组 —— 真卡组是玩家的，抽给 AI 就等于玩家少一张
+      const setups: DuelSeatSetup[] = seats.map((id, index) =>
+        index === 0
+          ? { playerId: id, deck: input.deck, cards: input.cards }
+          : aiDuelSetup(id),
+      );
+      const r = createRng(nextSeed);
+      rng = r;
+      let state = createDuelGame(setups, r);
+      // 第 1 段手牌 + AI 的摆卡 / 交片（人自己的交片在创作面板上，由玩家点）
+      const dealt = dealDuelSegment(state);
+      if (!dealt.ok) {
+        fail(dealt);
+        return false;
+      }
+      state = dealt.state;
+      const played = aiDuelPlay(state, seats.slice(1), aiPromptPool(), r);
+      if (!played.ok) {
+        fail(played);
+        return false;
+      }
+      state = played.state;
+      set({
+        state,
+        seed: nextSeed,
+        playerCount: seats.length,
+        shopOpen: false,
+        rejection: null,
+        notice: null,
+        report: null,
+        leaderboardOpen: false,
+        // 对对碰没有 HP / 淘汰：这一格只给经典用（阶段 3B 明确不做淘汰）
+        eliminatedAtRound: null,
+        drag: null,
+        createPrompt: "",
+        previewOpen: false,
+        online: null,
+        onlineSettlement: null,
+        onlineWinners: null,
+        onlineLocalEvents: false,
+        localHistory: null,
+        // 开局直接落桌面：没有选风格 / 没有事件 / 没有商店（判据在 matchFlow.matchFlowAfterDuelStart）
+        match: matchFlowAfterDuelStart(),
+        duelSetup: { deck: input.deck, cards: input.cards, playerCount: seats.length },
+      });
+      localRounds = [];
+      return true;
+    },
+
+    nextDuelSegment: () => {
+      const { state } = get();
+      if (!state || !isDuel(state)) return;
+      const advanced = advanceDuelSegment(state);
+      if (!advanced.ok) {
+        fail(advanced);
+        return;
+      }
+      const dealt = dealDuelSegment(advanced.state);
+      if (!dealt.ok) {
+        fail(dealt);
+        return;
+      }
+      const played = aiDuelPlay(dealt.state, aiIdsOf(dealt.state), aiPromptPool(), rng);
+      if (!played.ok) {
+        fail(played);
+        return;
+      }
+      // 段首：桌面清空、手牌 5 张、AI 已交片；小窗收起（下一段的人还没投，榜不立着）
+      done({ state: played.state, shopOpen: false, leaderboardOpen: false, drag: null, notice: null });
     },
 
     endGame: () => {
@@ -643,6 +768,8 @@ export const useGame = create<GameStore>((rawSet, get) => {
         onlineSettlement: null,
         onlineWinners: null,
         onlineLocalEvents: false,
+        // 中途结束：这一局的对对碰开局输入不留（「再来一局」是"打完这一局"的出口）
+        duelSetup: null,
       });
     },
 
@@ -896,6 +1023,8 @@ export const useGame = create<GameStore>((rawSet, get) => {
     pickStyle: (styleCardId) => {
       const { state, meId } = get();
       if (!state) return;
+      // 对对碰没有风格选择（整局 styleCardId 恒 null，出片走默认风格）
+      if (isDuel(state)) return;
       const picked = pickStyleCard(state, meId, styleCardId);
       if (!picked.ok) {
         fail(picked);
@@ -929,6 +1058,8 @@ export const useGame = create<GameStore>((rawSet, get) => {
     toggleShop: (open) => {
       const { match, state } = get();
       if (!state) return;
+      // 对对碰没有商店（流程机也不会有 shop 这一格，见 matchFlow.reconcileMatchFlow）
+      if (isDuel(state)) return;
       // 目标态：显式传了就按它；没传就按**流程机**的当前阶段取反（不读另一个布尔，两个来源迟早漂）
       const desired = open ?? match.stage !== "shop";
       // ★ 幂等：同一目标态重复调用（连点 / StrictMode 双跑）什么都不写 —— setShopOpen 原样返回同一个对象
@@ -952,6 +1083,7 @@ export const useGame = create<GameStore>((rawSet, get) => {
     buy: (slot) => {
       const { state, meId } = get();
       if (!state) return;
+      if (isDuel(state)) return; // 对对碰没有商店
       const bought = buyShopCard(state, meId, slot);
       if (!bought.ok) {
         fail(bought);
@@ -963,6 +1095,7 @@ export const useGame = create<GameStore>((rawSet, get) => {
     refresh: () => {
       const { state, meId } = get();
       if (!state) return;
+      if (isDuel(state)) return; // 对对碰没有商店
       // 有免费刷新券时 rules 自己先用券（界面只在提示里显示券数，不判）
       const refreshed = refreshShop(state, meId, rng);
       if (!refreshed.ok) {
@@ -975,6 +1108,7 @@ export const useGame = create<GameStore>((rawSet, get) => {
     toggleLock: () => {
       const { state, meId } = get();
       if (!state) return;
+      if (isDuel(state)) return; // 对对碰没有商店
       const toggled = toggleShopLock(state, meId);
       if (!toggled.ok) {
         fail(toggled);
@@ -987,6 +1121,7 @@ export const useGame = create<GameStore>((rawSet, get) => {
     sell: (cardId) => {
       const { state, meId } = get();
       if (!state) return;
+      if (isDuel(state)) return; // 对对碰没有金币：卖卡换不了任何东西
       const card = state.players.find((p) => p.id === meId)?.bag.find((c) => c.id === cardId);
       if (!card) {
         // 走到这里说明界面画了一张背包里已经没有的卡（卖掉 / 摆到桌上之后没重渲）：说清楚，别当没点。
@@ -1063,7 +1198,8 @@ export const useGame = create<GameStore>((rawSet, get) => {
     placeCard: (cardId, slot = null) => {
       const { state, meId } = get();
       if (!state) return;
-      const placed = placeOnTable(state, meId, cardId, slot);
+      // 对对碰：被替换下来的卡进废纸篓（duel/duelGame.duelPlaceCard，判据仍走 rules）
+      const placed = isDuel(state) ? duelPlaceCard(state, meId, cardId, slot) : placeOnTable(state, meId, cardId, slot);
       if (!placed.ok) {
         fail(placed);
         return;
@@ -1074,6 +1210,16 @@ export const useGame = create<GameStore>((rawSet, get) => {
     returnCard: (slot) => {
       const { state, meId } = get();
       if (!state) return;
+      // 对对碰：从桌面下架的卡**进废纸篓**（不回手牌、不回卡组 —— 主人 2026-11-29 的规则）
+      if (isDuel(state)) {
+        const discarded = duelReturnCard(state, meId, slot);
+        if (!discarded.ok) {
+          fail(discarded);
+          return;
+        }
+        done({ state: discarded.state, notice: { kind: "discarded", at: Date.now() } });
+        return;
+      }
       const returned = returnToBag(state, meId, slot);
       if (!returned.ok) {
         fail(returned);
@@ -1085,7 +1231,7 @@ export const useGame = create<GameStore>((rawSet, get) => {
     equipOn: (roleCardId, itemCardId) => {
       const { state, meId } = get();
       if (!state) return;
-      const equipped = equipItem(state, meId, roleCardId, itemCardId);
+      const equipped = isDuel(state) ? duelEquipItem(state, meId, roleCardId, itemCardId) : equipItem(state, meId, roleCardId, itemCardId);
       if (!equipped.ok) {
         fail(equipped);
         return;
@@ -1096,6 +1242,16 @@ export const useGame = create<GameStore>((rawSet, get) => {
     unequipFrom: (roleCardId) => {
       const { state, meId } = get();
       if (!state) return;
+      // 对对碰：卸下来的道具进废纸篓（不回手牌）
+      if (isDuel(state)) {
+        const discarded = duelUnequipAll(state, meId, roleCardId);
+        if (!discarded.ok) {
+          fail(discarded);
+          return;
+        }
+        done({ state: discarded.state, notice: { kind: "discarded", at: Date.now() } });
+        return;
+      }
       const unequipped = unequipAll(state, meId, roleCardId);
       if (!unequipped.ok) {
         fail(unequipped);
@@ -1118,6 +1274,8 @@ export const useGame = create<GameStore>((rawSet, get) => {
     enterCreate: () => {
       const { state } = get();
       if (!state) return;
+      // 对对碰段首就是创作（没有商店那一步）：AI 的摆卡 / 交片在段首（nextDuelSegment）已经办好
+      if (isDuel(state)) return;
       // AI 的片子在这一拍就交好（先摆好它自己的桌面，再用它的卡 + 一句随机提示词）
       const created = toCreation(state, aiIdsOf(state), aiPromptPool(), rng);
       if (!created.ok) {
@@ -1206,6 +1364,25 @@ export const useGame = create<GameStore>((rawSet, get) => {
     settle: () => {
       const { state, meId } = get();
       if (!state) return;
+      /**
+       * 对对碰（阶段 3B）：结算走 `duel/settleDuelSegment` —— 两个榜 / 段分公式与经典同一份
+       * （rules.tallyRound + scoring.phaseScoreOf），但**不扣血、不淘汰**，第 6 段之后直接 over。
+       * ★ 不落本机战绩（那是经典的回放形状：扣血 / 淘汰 / 8 回合），也不发利息（没有金币）。
+       */
+      if (isDuel(state)) {
+        const settled = settleDuelSegment(state);
+        if (!settled.ok) {
+          fail(settled);
+          return;
+        }
+        done({
+          state: settled.state,
+          report: null,
+          shopOpen: false,
+          leaderboardOpen: leaderboardPhasesOf(settled.state.phaseScores) !== null,
+        });
+        return;
+      }
       const settled = settleRoundFromVotes(state, rng);
       if (!settled.ok) {
         fail(settled);
@@ -1271,6 +1448,11 @@ export const useGame = create<GameStore>((rawSet, get) => {
       const { state, online } = get();
       if (!state) return;
       set({ leaderboardOpen: false, drag: null });
+      // 对对碰：关掉排行榜 = 下一段（清台进废纸篓 + 重抽手牌 + AI 摆卡）；第 6 段后只关小窗。
+      if (isDuel(state)) {
+        if (state.phase === "round-end") get().nextDuelSegment();
+        return;
+      }
       // 出片回合结算那一屏：关闭小窗 = 回桌面进下一回合（利息在 nextRound 那一拍发并留提示）。
       // ★ 主人规格明写"关闭回桌面"：nextRound 会按 shopAutoOpen 把商店打开（第 2 个出片回合起），
       //   这里再收起一次，落点就是**桌子**（利息提示看得见，想买卡点商店键）。
@@ -1288,6 +1470,7 @@ export const useGame = create<GameStore>((rawSet, get) => {
     chooseEvent: (optionId) => {
       const { state, meId } = get();
       if (!state) return;
+      if (isDuel(state)) return; // 对对碰没有事件回合
       // gate 与 view.eventViewOf（摆哪些选项）/ genTier.genTierIdOf（发哪一档）同一个：
       // 免费账号的 L2 / L3 升级项既摆不出来、也扣不动钱（见 rules.ModelGate）
       const chosen = applyEventChoice(state, meId, optionId, rng, modelUpgradeGate());
@@ -1306,6 +1489,7 @@ export const useGame = create<GameStore>((rawSet, get) => {
     skipEvent: () => {
       const { state, meId } = get();
       if (!state) return;
+      if (isDuel(state)) return; // 对对碰没有事件回合
       const skipped = skipEventChoice(state, meId);
       if (!skipped.ok) {
         fail(skipped);
@@ -1320,6 +1504,7 @@ export const useGame = create<GameStore>((rawSet, get) => {
     closeEvent: () => {
       const { state } = get();
       if (!state) return;
+      if (isDuel(state)) return; // 对对碰没有事件回合
       const closed = closeEventRound(state);
       if (!closed.ok) {
         fail(closed);
@@ -1332,6 +1517,8 @@ export const useGame = create<GameStore>((rawSet, get) => {
     nextRound: () => {
       const { state, meId, online } = get();
       if (!state) return;
+      // 对对碰没有"下一回合发收入"这一步：推进段只有 nextDuelSegment（清台 + 抽手牌）
+      if (isDuel(state)) return;
       // 利息（主人规格：每阶段回到桌面按**当前金币**发；10~19→1 … ≥50→5，上限 5）：
       // 在 openRound 之前读金币 —— 利息按发钱前算（rules.incomeFor 一条式子，界面只说这一句）。
       const goldBefore = state.players.find((player) => player.id === meId)?.gold ?? 0;
@@ -1372,6 +1559,12 @@ export const useGame = create<GameStore>((rawSet, get) => {
       // 联机局不在这里重开：服务端那间房还挂着，重开本机局会把对局和房间拆成两份（界面在联机局结束
       // 时走的是「返回大厅」，由 ui/PhaseBar 决定；这里留一道防线，真被调到时什么也不做）。
       if (get().online) return;
+      // 对对碰：同一套卡组、同一张桌再来一局（新种子 → 新的一手牌）
+      const duel = get().duelSetup;
+      if (duel) {
+        get().startDuelGame(duel);
+        return;
+      }
       // 同一张桌（人数沿用）：8 人局点「再来一局」还是 8 人，不掉回默认 4 人
       get().startGame(undefined, { playerCount: get().playerCount });
     },

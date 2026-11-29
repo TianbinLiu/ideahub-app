@@ -1,18 +1,20 @@
-// 创意对对碰 · 匹配准备页（2026-11-29，阶段 3A）。
+// 创意对对碰 · 匹配准备页（2026-11-29，阶段 3A 做门面；阶段 3B 接上对局）。
 //
 // 预选页按下「使用这套卡组」之后到这里：显示**当前卡组（可换）**、**模式 4 / 8 人**、**券数**，
 // 主键「开始匹配」。
 //
-// ★★ 这一轮主键只做 UI + 跳转：按下之后**不发任何匹配请求**（duel 队列与对局下一轮接），
-//   所以那个"跳转"落在同屏的「已经记下这一局」面板上，并如实写「队列下一轮接入」——
-//   绝不假装在排队、也不拿经典对局的 match4/match8 队列顶替（那会真的配到人、开成一局经典对局）。
-//   下一轮接队列时唯一要改的是 `startDuelSearch` 之后那一段：拿 `duelSnapshot` 去调
-//   `api/game/rooms.findMatch({ mode: "duel4" | "duel8", deck })`，其余布局不动。
+// ★★ 阶段 3B（2026-11-29）：主键**真的开局**了 —— 但开的是**本机 AI 对局**（4 / 8 人，AI 补位）：
+//   `ui/startFromLobby.startDuelFromLobby` → `game/store.startDuelGame` → 6 段、每段抽 5 张手牌。
+//   **服务端队列与 `rules:"duel"` 的联机对局下一轮接**（清单见 docs/duel-mode.md §9.6），
+//   所以这一轮不调用 `lobbyStore.startDuelSearch`（那条路只记快照，留给下一轮的队列）。
+//   按钮下面那句如实写"这一轮在机上直接与 AI 对手开局"，不假装在排队、也不拿经典对局的
+//   match4/match8 队列顶替（那会真的配到人、开成一局经典对局）。
 // ★ 券与经典对局是**同一套**（主人点名）：这里读的也是 `hooks/useGameTickets`，不另开一个"对对碰券"。
 //   这台服务器没有券能力位时如实说「没读到券，按 token 出片」，不编一个数字出来。
 // ★ 游客（主人 2026-11-29 收紧）：主键不 disabled —— 点下去由 `blockedForGuest("play")` 弹升级卡，
 //   与经典大厅那颗铜主键同一条（disabled 的键点不出任何解释，看起来像坏了）。
 // ★ 热区：4/8 两颗、换卡组、主键、取消全部 ≥44×44；横屏 864×360 下左右两列各占一边，中间留给 3D 窗。
+import { useState } from "react";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { myCards, myDecks } from "../../../data/account";
 import { useAccountVersion } from "../../../hooks/useAccount";
@@ -23,6 +25,7 @@ import type { MatchSize } from "../lobby";
 import { useLobby } from "../lobbyStore";
 import { duelDeckOf, validateDuelDeck } from "../duel/draft";
 import { duelDeckIssueText } from "../duel/duelReasons";
+import { startDuelFromLobby } from "./startFromLobby";
 
 /** 4 / 8 两颗模式键（与经典对局同一个默认 = 4 人）。 */
 const SIZES: readonly MatchSize[] = [4, 8];
@@ -32,11 +35,10 @@ export default function DuelMatchReady({ guest }: { guest: boolean }) {
   useAccountVersion();
   const deckId = useLobby((s) => s.duelDeckId);
   const size = useLobby((s) => s.duelSize);
-  const snapshot = useLobby((s) => s.duelSnapshot);
   const pickDuelSize = useLobby((s) => s.pickDuelSize);
-  const startDuelSearch = useLobby((s) => s.startDuelSearch);
-  const cancelDuelSearch = useLobby((s) => s.cancelDuelSearch);
   const backToDuelDeck = useLobby((s) => s.backToDuelDeck);
+  /** 开局没起来：原因在 store 的 rejection（大厅不收），这里只标一句"没开起来" */
+  const [failed, setFailed] = useState(false);
 
   const ticket = useGameTickets();
   const showTickets = ticket.mode === "ticket" || ticket.mode === "empty";
@@ -59,7 +61,10 @@ export default function DuelMatchReady({ guest }: { guest: boolean }) {
     // ★ 游客：这一下就是"游玩"（开局前的最后一步），弹升级卡；不发任何东西
     if (blockedForGuest("play")) return;
     if (!deckRow || !deckRow.check.ok) return;
-    startDuelSearch({ deckId: deckRow.deck.id, deckName: deckRow.deck.name, cardIds: deckRow.deck.cardIds.slice() });
+    // 阶段 3B：这一轮是**本机 AI 对局**（服务端 duel 队列下一轮接），开局直接进对局层
+    if (!startDuelFromLobby({ deckId: deckRow.deck.id, deckName: deckRow.deck.name, cardIds: deckRow.deck.cardIds.slice(), size })) {
+      setFailed(true);
+    }
   };
 
   /** 券那一格（游客 / 有券 / 没读到三种说法）。 */
@@ -91,37 +96,25 @@ export default function DuelMatchReady({ guest }: { guest: boolean }) {
     </p>
   );
 
-  // ── 已经按下「开始匹配」：同屏的"已记下这一局"面板（队列下一轮接，先如实说清）──
-  if (snapshot) {
+  // ── 开局没起来：留在这一屏说清楚（大厅没收掉，rejection 由 Lobby 摆出来）──
+  if (failed) {
     return (
-      <div className="absolute inset-0" data-lobby-screen="duel-search">
+      <div className="absolute inset-0" data-lobby-screen="duel-start-failed">
         <div aria-hidden className="lobby-c-scrim pointer-events-none absolute inset-0 opacity-90" />
         <div className="absolute inset-0 flex items-center justify-center px-4">
-          <div className="lobby-duel-search-card" data-lobby-duel-snapshot>
+          <div className="lobby-duel-search-card" data-lobby-duel-start-failed>
             <span className="lobby-eyebrow">
-              <Trans>QUEUE · 创意对对碰</Trans>
+              <Trans>START · 创意对对碰</Trans>
             </span>
             <b className="lobby-serif mt-1 block text-[17px] leading-none tracking-wide text-[#f8efdd]">
-              <Trans>已记下这一局</Trans>
+              <Trans>这一局没开起来</Trans>
             </b>
-            <p className="mt-1 text-[10px] leading-snug text-[#d9c69c]" data-lobby-duel-snapshot-line>
-              <Trans>
-                {snapshot.deckName} · {snapshot.cardIds.length} 张 · {snapshot.size} 人局
-              </Trans>
-            </p>
-            <p className="mt-1 text-[9px] leading-relaxed text-[#d98a74]">
-              <Trans>匹配队列与 6 段对局下一轮接入：这一下没有发出匹配请求，也不会开成一局经典对局。</Trans>
-            </p>
-            <p className="mt-1 text-[9px] leading-relaxed text-[#9c8967]">
-              {guest ? (
-                <Trans>游客不能开局：真正接上队列后，这一下仍然要正式账号。</Trans>
-              ) : (
-                <Trans>卡组与人数按你按下键的那一刻记下；匹配期间改卡组不影响这一局。</Trans>
-              )}
+            <p className="mt-1 text-[10px] leading-snug text-[#d9c69c]">
+              <Trans>原因在下面那条红字里（卡组 / 卡片库 / 人数）。改好再按一次「开始匹配」。</Trans>
             </p>
             <div className="mt-2 flex items-center gap-2">
-              <button type="button" onClick={cancelDuelSearch} className="lobby-ghost-btn flex h-11 items-center px-3">
-                <Trans>取消</Trans>
+              <button type="button" onClick={() => setFailed(false)} className="lobby-ghost-btn flex h-11 items-center px-3">
+                <Trans>再试一次</Trans>
               </button>
               <button type="button" onClick={backToDuelDeck} className="lobby-ghost-btn flex h-11 items-center px-3">
                 <Trans>换一套卡组</Trans>
@@ -242,7 +235,7 @@ export default function DuelMatchReady({ guest }: { guest: boolean }) {
           ) : guest ? (
             <Trans>游客不能开局：这一下要正式账号（点它看怎么升级）。</Trans>
           ) : (
-            <Trans>券与经典对局同一套；队列本轮只到这一步，下一轮接入。</Trans>
+            <Trans>券与经典对局同一套。这一轮在机上直接与 AI 对手开局（服务端队列下一轮接入）。</Trans>
           )}
         </p>
       </div>
