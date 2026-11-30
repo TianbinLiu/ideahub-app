@@ -1,3 +1,15 @@
+启梦 2.88
+
+· 创意对对碰：中途换设备、清掉数据或重进对局，当前这一段的桌面会恢复成你上次摆好的样子；旧段留下的记录不会盖掉现在的桌面。
+· 摆卡上报更省：连续拖动卡片只发一次，交片时与交片一起提交，网络不稳也不容易丢桌面。
+· 其余：稳定性与文案修正。
+
+QiMeng 2.88
+
+· Creative Duel: switching devices, clearing data, or rejoining mid-match restores the current segment's table the way you left it; stale records from earlier segments never overwrite it.
+· Fewer seat updates: dragging cards in a row sends one, and the table also rides along with the clip you submit, so a weak connection is less likely to lose it.
+· Also: stability and copy fixes.
+
 启梦 2.87
 
 · 打开 App 先进游戏加载页，可「以游客身份开始」一键进入；正式账号可用密码、邮箱验证码、手机号或第三方登录。
