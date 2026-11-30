@@ -9,12 +9,11 @@
 
 QiMeng 2.87
 
-· The app now opens as a game: a game loading screen first, where you can "Start as a guest" in one tap; full accounts can still sign in with password, email code, phone or a third-party login.
-· With a full account, signing in takes you straight to the lobby; the video feed, Workshop and Me are the three doors in it.
-· Guests can only browse videos: no matches, no tickets and no AI quota; upgrading to a full account takes you straight to the lobby.
-· Two main tables in the lobby: Classic (the original economy game, unchanged) and Creative Duel. A duel has 6 segments of 10 seconds with your own 40-50 card deck, drawing 5 cards per segment; the first segment is 1 scene + 2 characters + 2 props, topped up with Blank Map / Passerby and other fallback cards; cards you swap out go to the trash - no coins, interest, shop or events; online matchmaking for 4 or 8 players.
-· In a match the top bar now shares one row with the top-right buttons and the table's visible band grows from 157px to 205px (the table fills 101% of it on a real phone, up from 92%); stitched card slots and a live leaderboard; Classic still has 8 rounds (the first two are event rounds) and interest.
-· Bottom navigation now only stays on Home and Discover (the +, Workshop and Me slots are gone); Workshop and Me are landscape pages of their own.
+· Game boot, one-tap guest; accounts sign in and land in the lobby (Video feed, Workshop, Me).
+· Guests browse videos only — no matches, tickets or AI quota; upgrade leads to the lobby.
+· Classic unchanged; Creative Duel: 6×10s, 40-50 deck, 5 cards/segment, first segment 1 scene + 2 characters + 2 props, no coins/interest/shop/events.
+· Top bar on the button row (band 157→205px, 101% vs 92%), stitched slots, live leaderboard.
+· Bottom nav only Home/Discover; Workshop/Me are landscape pages.
 
 启梦 2.86
 
