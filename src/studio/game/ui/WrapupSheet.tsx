@@ -35,6 +35,7 @@ export default function WrapupSheet({
   title,
   clips,
   best,
+  duel = false,
   busy,
   onClose,
   onPublish,
@@ -51,6 +52,8 @@ export default function WrapupSheet({
   clips: WrapupClip[];
   /** 默认带过去发布的那一段（`wrapupOf` 给的；为 null 时发布那一屏不摆主键） */
   best: WrapupClip | null;
+  /** 对对碰：一局 6 段，屏幕上说「第 N 段」而不是「第 N 回合」（2026-11-29 第一件） */
+  duel?: boolean;
   /** 发布页正在准备（量时长 + 写合成稿） */
   busy: boolean;
   onClose: () => void;
@@ -72,9 +75,13 @@ export default function WrapupSheet({
         clipId,
         title,
         createdAt,
-        clips: clips.map((clip) => ({ round: clip.round, url: clip.url, label: t`第 ${clip.round} 回合` })),
+        clips: clips.map((clip) => ({
+          round: clip.round,
+          url: clip.url,
+          label: duel ? t`第 ${clip.round} 段` : t`第 ${clip.round} 回合`,
+        })),
       }),
-    [clipId, title, createdAt, clips, t],
+    [clipId, title, createdAt, clips, t, duel],
   );
   const targets = plan.ok ? plan.plan.targets : [];
   const rows = mine ? dl.rows : [];
@@ -233,9 +240,15 @@ export default function WrapupSheet({
           </p>
           {bestClip ? (
             <p className="mt-1 text-xs text-slate-400">
-              <Trans>
-                第 {bestClip.round} 回合 · ❤ {bestClip.likes} · 🗳 {bestClip.votes}
-              </Trans>
+              {duel ? (
+                <Trans>
+                  第 {bestClip.round} 段 · ❤ {bestClip.likes} · 🗳 {bestClip.votes}
+                </Trans>
+              ) : (
+                <Trans>
+                  第 {bestClip.round} 回合 · ❤ {bestClip.likes} · 🗳 {bestClip.votes}
+                </Trans>
+              )}
               {bestClip.rank !== null ? t` · 第 ${bestClip.rank} 名` : ""}
             </p>
           ) : (

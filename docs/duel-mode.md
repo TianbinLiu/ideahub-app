@@ -660,3 +660,131 @@ CDP `Network.requestWillBeSent` 抓到实际发出的 `POST /api/game/queue`（�
   功能键（服务端推进 / 结算）是对的，纯文案待收。
 - 段内刷新只恢复段与手牌；桌面摆到一半的卡不恢复（与经典轻量重连同一条取舍）。
 
+
+---
+
+## 12. 阶段 3C 打磨（2026-11-29，分支 `feat/duel-polish`）
+
+三件已知瑕疵：① duel 的 PhaseBar 仍说「回合 / 开始展映」；② 段内刷新只回到「段 + 手牌」，桌面上的卡丢了；
+③ 服务端并发撮合的 409 抖动在 App 侧要收成一处、幂等。
+
+### 12.1 文案：duel 一律「段 N/6 / 展映 / 下一段」，经典一字不动
+
+改法：`ui/PhaseBar.tsx` 的**联机**那一支引入 `duelMode = isDuel(state)`，同一批键与闸只换文案；
+段号只从 `duel/duelGame.duelSegmentOf` 读（对对碰回合号就是段号，经典第 3 回合才是第 1 段，两个口径）。
+
+| 位置 | duel 现在说 | 经典 |
+|---|---|---|
+| PhaseBar · 创作（没交片） | 「第 N/6 段：交片后其他人也能看到——全员交片之后房主才能开始展映」 | 「交片后其他人也能看到：…」 |
+| PhaseBar · 创作（已交片） | 「第 N/6 段已交片，等其他人（x/y 已交）」「第 N/6 段：全员都交片了（x/y）」 | 原文 |
+| PhaseBar · 结算 | 「第 N/6 段结算完了——段分榜是服务端给的」/「第 N/6 段结算完了」 | 「第 N 回合结算完了——榜与扣血是服务端给的」 |
+| PhaseBar · 推进键 | 「➡ 下一段」/「等房主开下一段」 | 「➡ 下一回合」/「等房主开下一回合」 |
+| PhaseBar · 结束 | 「6 段打完了：累计段分排名看排行榜」 | 「这一局打完了」 |
+| RoundResultPanel（联机结束） | 「共 N/6 段（联机）」 | 「共 N 回合（联机）」 |
+| RoundResultPanel（联机结算） | 「📊 第 N/6 段结算（联机）」「你第 X 名」「榜与段分来自服务端」，**不摆扣血 / ❤血 / 出局**（duel 结算行没有这三格） | 原四格全摆 |
+| OnlineScreeningPanel | 「服务端这一段还没有收到片子」「一段每人一票赞」 | 「这一回合…」 |
+| OnlineVotingPanel | 「这一段没有别人的片子可投（只有你自己）」 | 「这一回合…」 |
+| WrapupPanel / WrapupSheet（收尾保存 / 发布） | 「工坊对局 · 第 N 段」「第 N 段 · ❤ … · 🗳 …」 | 「第 N 回合」 |
+| LeaderboardWindow | 已是「第 N/6 段」（`duelSegmentOf`，2026-11-29 阶段 3B） | 段号规则不变 |
+| GameHud（DuelHud） | 已是「段 N/6 · 手牌 · 废纸篓」，没有「回合」 | 经典 HUD 原样 |
+| DuelPanel / DuelHandRail / DuelMatchReady / DuelDeckPreselect / GenSheet | 已是「段」措辞（3B 落地） | — |
+
+**核过但没改的**：
+- `labels.phaseName("round-end")` 仍是「回合结算」，但只有经典 HUD 调它（`GameHud` 在 `hud.duel` 时直接返回 `DuelHud`），duel 看不到。
+- `MatchHistory` 的回放条 / 「已结算 x/y 回合」仍按回合编号：服务端历史契约 **不带玩法字段**
+  （`rounds/history` 的 `round` 是回合号），大厅「最近一局回放」也没有本机对局态可判。
+  要对齐得服务端在历史抬头加 `rules`；本轮记为剩余风险。
+
+所有新文案走 lingui 宏，中英都补了（`npm run build` 里的 `lingui extract` + `check-i18n` 绿，en 缺译 0）。
+
+### 12.2 段内刷新恢复桌面（桌面 / 手牌 / 废纸篓三者一致）
+
+**存哪**：`localStorage["ideahub.game.duelTable"]`，一条记录 = `{ roomCode, myUserId, at, seat }`；
+`seat` 是这一段的牌桌快照（`duel/tableSnapshot.DuelSeatSnapshot`）：
+
+```ts
+{ round, roles: [id|null ×4], scene: id|null,
+  items: [{ roleCardId, itemCardId }],        // 道具挂载
+  hand: [id…], trash: [id…] }                 // 手牌 / 废纸篓与桌面一起存
+```
+
+- **写**：`store.done()` 每拍写一次（摆卡 / 换卡 / 装备 / 拆除 / 下架 / 翻段 / 结算 / 恢复成功都走它）。
+  只存桌面不存手牌 / 废纸篓是不行的：这一段里换下 / 拆掉的卡在快照里同时在「废纸篓」与「重放清台」里，
+  恢复时必须按快照把多余的手牌剔掉、把废纸篓整份换回来，三者才对得上。
+- **读 / 恢复**：`ui/startFromLobby.startDuelOnlineFromLobby` 只读「同房间 + 同账号 + 服务端当前段」那一份，
+  交给 `startDuelGame({ resumeSeat })`；后者在 `beginOnlineDuelRound` 重放到当前段之后调
+  `restoreDuelSeat`：按**显式卡位**摆角色（不走"第一个空位"）、摆场景、逐条装备道具、按快照重排手牌、
+  整份替换废纸篓。
+- **严格失败**：快照段号与当前段不符 / 任何一张卡在重连那一局里认不出 / 快照自相矛盾（手牌缺卡）→
+  **整份不还原**，保留重发的那一手牌（只 `console.warn`，不拦开局）。半份桌面比空桌面更像"卡丢了"。
+- **清**：`onlineResume.clearOnlineResume()`（"这一局不再恢复"的唯一出口）顺手 `clearDuelTable()`；
+  `endGame()` 也清。
+
+**降级（重要）**：这是**本机 localStorage** 方案，服务端回合快照本轮**没有**加桌面字段。后果：
+- ✅ 同一台设备、同一账号：刷新 / 切后台被回收 / 断线重连 → 桌面、手牌、废纸篓逐位恢复；
+- ⚠️ 换设备 / 清 App 数据 / 换账号登录同一间房：段号与手牌仍按 `roomCode+playerId` 种子重放，**桌面是空的**；
+- 服务端加字段之后，只需把「读本机快照」换成「读服务端回合快照里的座位数据」，
+  `restoreDuelSeat` 的合并逻辑不用动。
+
+**构建期断言**：`scripts/check-game-duel-resume.mjs`（已进 `build` 串）—— 摆 2 角色 + 场景 + 道具 →
+打快照 → 同 seed 重建 + `beginOnlineDuelRound(当前段)` → 恢复 → **逐位比对**；第 1 段与第 3 段各一遍，
+外加「段号不符 / 卡认不出 / 不是对对碰」四条反例。
+
+### 12.3 409 / 409-with-room：一处处理、幂等、连发两次只开一局
+
+`duel/matchRace.ts`（零依赖，构建期正反例 `scripts/check-game-duel-race.mjs`）：
+
+- `createRoomEntryGate()`：**同一房号同时只跑一发**认房。自己发的那一发与轮询那一拍几乎同时收到 409 时，
+  第二发复用第一发的结果 —— 不会 readRoom×2、不会 adopt×2。
+- `duelOpenRequired(have, want)`：开局那一拍的幂等判据。`stateOpen && roomCode === 目标房 && myUserId === 我`
+  → **不许再 `startDuelGame`**（它会重发手牌 / 清桌面 / 清废纸篓，屏幕上就是"刷新一下重开了一局"）。
+
+接线：
+- `lobbyStore.enterDuelRoomByCode` 已进闸，且"这一屏已经在同一间房"直接回 true；
+- 新增 `resolveDuelAlreadyInRoom(res, readQueueFirst)`：`startDuelMatch` 与 `pollDuelQueue` 原来各抄一份
+  「先读队列、再按房号读快照」的两段代码，现在只走这一处；
+- `startFromLobby.startDuelOnlineFromLobby` 用 `duelOpenRequired` 判「已开着这一局」：只补回合会话，
+  不再建局；真正建局时才把段内快照一起交给 `startDuelGame`。
+
+**断言读数**（`node scripts/check-game-duel-race.mjs`）：13 条全过 ——
+两发同时 409 时 `readRoom` 只跑 **1** 次；同一请求连发两次后 `startDuelGame` 计数 **1**；
+不同房号 / 换账号 / 单机局都照常建局。
+
+### 12.4 验收（模拟器 + 真实服务端，2026-11-29）
+
+**环境**：`emulator-5554`（Android 16，864×360 dpr 2.625，横屏）+ 本分支 production debug 包
+（`VITE_API_BASE=https://api.ideahubs.org`；健康端点 `gameDuel: true`）。四个真实服务端账号
+（`1129neta/b/c/d`）：a 在模拟器上跑 App，b/c/d 用队列契约进同一池，服务端撮合出真房
+（本轮 `XMSPCA`，4/4 真人，`rules:"duel"`），房主是 a。截图与读数在 `.tmp-polish-accept/`
+（不进仓库；另有一份在 `../_agent98_evidence/`）。
+
+| # | 截图 | 读数 |
+|---|---|---|
+| 1 | `01-duel-phasebar.png` | PhaseBar：「第 1/6 段：交片后其他人也能看到——全员交片之后房主才能开始展映」+「▶ 开始展映」；HUD「段 1/6 · 手牌 5 · 废纸篓 0」 |
+| 2 | `02-table-three-cards.png` | 桌面摆好 2 角色 + 1 场景 + 挂 1 道具（「2 角色 / 1 场景 / 1 道具」），手牌 1、废纸篓 0 |
+| 3 | `03-after-refresh.png` | `location.reload()` 后同一屏：角色位 / 场景位 / 道具挂载 / 手牌 / 废纸篓**逐位一致**（`allEqual: true`，见下） |
+| 4 | `04-classic-phasebar.png` | 经典单机事件回合收尾：HUD「回合 1/8」、PhaseBar「第 1 回合（事件回合）结束——回桌面，进下一回合」+「➡ 下一回合」——经典一字未动 |
+| 5 | `05-409-enter.png` | 真 409 `ALREADY_IN_ROOM` + 房号 `XMSPCA` → `pollDuelQueue(true)` 走 `resolveDuelAlreadyInRoom`：`out: "matched"`、`screen: "room"`、`room: "XMSPCA"`（409 兜底后直接进局） |
+
+**刷新前后逐位比对**（`readings.json` 的 `before` / `after` / `diffs`）：
+
+```
+roles  ["1129net-a-ch-2","1129net-a-ch-0",null,null]  → 同左
+scene  "1129net-a-sc-0"                                → 同左
+items  ["1129net-a-ch-2<-1129net-a-pr-25"]             → 同左
+hand   ["1129net-a-pr-23"]                             → 同左
+trash  []                                              → 同左
+diffSummary: { allEqual: true, round: [1,1],
+               slotCount: { roles: [2,2], scene: [1,1], items: [1,1] } }
+```
+
+刷新前的 `localStorage["ideahub.game.duelTable"]` 与屏幕上一致（`readings.beforeStored`：
+同房间 `XMSPCA` / 同 userId / `round:1` / 同五个字段）；页面错误 0 条。
+
+**409 读数**：直接对 `POST /api/game/queue` 发一发（a 已在房里）→ `409 ALREADY_IN_ROOM` +
+`roomCode:"XMSPCA"`；把大厅放回 `duelMatch` 后调 `pollDuelQueue(true)` → `out:"matched"`、
+`screen:"room"`、`room:"XMSPCA"`，**没有重复开局**（回合会话仍是同一份）。构建期断言见 §12.3。
+
+**没验到的**：真机 `3C15CJ00C8V00000` 在会话开始时还在 `adb devices` 里，验收跑到这一步时已掉线
+（`adb -s 3C15CJ00C8V00000` 回 `device not found`）—— 所以真机这轮**没测**，四账号联机验收只在模拟器完成；
+"两个 App 同屏"仍没跑到（与 §11.3 同一条）。
