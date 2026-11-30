@@ -1,3 +1,21 @@
+启梦 2.87
+
+· 打开 App 先进游戏加载页，可「以游客身份开始」一键进入；正式账号可用密码、邮箱验证码、手机号或第三方登录。
+· 正式账号登录后直接进工坊大厅；视频流、创意工坊、我的收成大厅里的三扇门。
+· 游客只能浏览视频：不能进对局，不给券与 AI 额度；升级为正式账号后自动进大厅。
+· 工坊首屏两张主卡：经典对局（原经济玩法，原样保留）和创意对对碰。对对碰用自己的 40~50 张卡组打 6 段，每段 10 秒、抽 5 张；首段 1 场景 + 2 人物 + 2 道具，不够用「空白地图」「路人甲」等保底卡；换下的卡进废纸篓，没有金币、利息、商店和事件；支持 4/8 人联机匹配。
+· 对局：顶栏与右上按钮并成一行，桌面可视带 157→205px（真机口径桌面占 101%，上一版 92%）；缝线卡位、实时排行榜；经典对局仍是 8 回合（前两回合为事件）与利息。
+· 界面：底部导航只在首页 / 分区保留（去掉 +、工坊、我的）；创意工坊与我的改成横屏独立页。
+
+QiMeng 2.87
+
+· The app now opens as a game: a game loading screen first, where you can "Start as a guest" in one tap; full accounts can still sign in with password, email code, phone or a third-party login.
+· With a full account, signing in takes you straight to the lobby; the video feed, Workshop and Me are the three doors in it.
+· Guests can only browse videos: no matches, no tickets and no AI quota; upgrading to a full account takes you straight to the lobby.
+· Two main tables in the lobby: Classic (the original economy game, unchanged) and Creative Duel. A duel has 6 segments of 10 seconds with your own 40-50 card deck, drawing 5 cards per segment; the first segment is 1 scene + 2 characters + 2 props, topped up with Blank Map / Passerby and other fallback cards; cards you swap out go to the trash - no coins, interest, shop or events; online matchmaking for 4 or 8 players.
+· In a match the top bar now shares one row with the top-right buttons and the table's visible band grows from 157px to 205px (the table fills 101% of it on a real phone, up from 92%); stitched card slots and a live leaderboard; Classic still has 8 rounds (the first two are event rounds) and interest.
+· Bottom navigation now only stays on Home and Discover (the +, Workshop and Me slots are gone); Workshop and Me are landscape pages of their own.
+
 启梦 2.86
 
 · 联机对局的结算验证与加固：服务端结算回包带上每段分数账本时，实时排行榜在联机对局里也会弹出，名次与分数按服务端下发的各段累计；同一份结算重复送达（轮询、重连、双方同时结算）不会重复计分，也不会重复弹窗。
