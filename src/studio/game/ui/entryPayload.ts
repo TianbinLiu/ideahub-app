@@ -18,6 +18,7 @@ import { ROUND_CARD_NAMES_MAX, type RemoteRoundEntryInput } from "../../../api/g
 import { effectiveModelLevel } from "../genTier";
 import { gameCardName } from "../labels";
 import { castCardsOf, castCountsOf, MODEL_LEVEL_TIERS } from "../rules";
+import { duelSeatTableFromPlayer } from "../duel/seatTable";
 import type { GameView } from "../view";
 
 /**
@@ -36,6 +37,13 @@ export function entryPayloadOf(
     .slice(0, ROUND_CARD_NAMES_MAX);
   // 两个计分输入单独数（**不截断**）：服务端的 64 防呆上限远大于真实卡数，截了只会少算分。
   const { roles, items } = castCountsOf(view.player);
+  /**
+   * 段内桌面（2026-11-30 跨设备恢复）：对对碰交片时把这一桌卡**内联**带上 —— 与交片同一次原子写
+   * （服务端 `POST …/rounds/entries` 里的可选 `seatTable`）。好处是"交了片"与"桌面是哪几张"永远同拍，
+   * 不会出现"片子交了、桌面还是上一拍那几张"。
+   * ★ 经典局**不带这一格**（经典房服务端整份忽略；不带 = 零噪音，老 App 那条路一个字不变）。
+   */
+  const seatTable = view.mode === "duel" ? duelSeatTableFromPlayer(view.player, view.hud.round) : null;
   return {
     prompt: prompt.trim(),
     cardNames,
@@ -44,5 +52,6 @@ export function entryPayloadOf(
     ...(video ? { videoUrl: video.videoUrl, ...(video.posterUrl ? { posterUrl: video.posterUrl } : {}) } : {}),
     placeholder: !video,
     modelTier: MODEL_LEVEL_TIERS[effectiveModelLevel(view.player.modelLevel)].tier,
+    ...(seatTable ? { seatTable } : {}),
   };
 }

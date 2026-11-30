@@ -24,6 +24,7 @@ import { duelDeckOf } from "../duel/draft";
 import { duelDeckForResume, duelSeedOf } from "../duel/deckMeta";
 import { duelOpenRequired } from "../duel/matchRace";
 import { readDuelTable } from "../duel/tableStorage";
+import { duelResumeSeatOf } from "../duel/seatTable";
 
 export function startFromLobby(playerCount: number): boolean {
   const started = useGame.getState().startGame(undefined, { playerCount });
@@ -97,8 +98,23 @@ export function startDuelOnlineFromLobby(
     },
     { roomCode: remote.code, myUserId: me.id },
   );
-  // 段内牌桌快照（2026-11-29）：只认"同一个房间 + 同一个账号 + 服务端当前段"那一份（见 tableStorage）
-  const resumeSeat = alreadyOpen ? null : readDuelTable(remote.code, me.id, round.round);
+  /**
+   * 段内桌面快照（2026-11-29 本机存档；2026-11-30 起**服务端优先**，判据在 `duel/seatTable.duelResumeSeatOf`）：
+   * · 服务端那一份 = 重连两发里**本人**的 `seatTable`（回合快照优先 —— 它比房间快照更贴"当前段"；
+   *   房间那一份作兜底：两发并发读，谁先到都能拿到）。段号不符 / 卡不在本人卡组里 → 整份不用；
+   * · 本机 localStorage 那一份兜底（断网 / 老服务端 / 服务端这一拍没存过）；
+   * · 两边都没有 → 空桌（`none`）。
+   * ★ 只有真的建局时才取：`alreadyOpen` 时这一局已经开着，桌面就在 state 里，重取会把玩家
+   *   刚摆的卡覆盖成一份旧的。服务端的读取**不改**这一局（只做恢复输入），所以不存在"两次写"。
+   */
+  const resumeSeat = alreadyOpen
+    ? null
+    : duelResumeSeatOf({
+        round: round.round,
+        server: round.seatTable ?? remote.seatTable,
+        local: readDuelTable(remote.code, me.id, round.round),
+        deckCardIds: found.deck.cardIds,
+      });
   const session = {
     roomCode: remote.code,
     myUserId: me.id,
@@ -114,7 +130,7 @@ export function startDuelOnlineFromLobby(
       playerCount: remote.size,
       seed,
       resumeRound: round.round,
-      resumeSeat,
+      resumeSeat: resumeSeat && resumeSeat.source !== "none" ? resumeSeat : null,
       online: {
         roomCode: remote.code,
         myUserId: me.id,

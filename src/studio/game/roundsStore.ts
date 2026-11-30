@@ -38,6 +38,7 @@ import { serverGameEvents } from "../../data/serverCaps";
 import { captureOnlineHistory } from "./historyCache";
 import { hostIdOfRoom, onlineEventSourceOf, roomOverOf, withRoomHost } from "./onlineHost";
 import { clearOnlineResume } from "./onlineResume";
+import { seatSync } from "./duel/seatUploader";
 import { roundWaitOf } from "./roundWait";
 
 /** 回合屏的轮询间隔（服务端契约：轮询路径按 2 秒一次算，240 次/分钟够两台设备同时开着）。 */
@@ -700,6 +701,9 @@ export const useRounds = create<RoundsStore>((set, get) => {
     submit: async (input) => {
       const session = get().session;
       if (!session) return false;
+      // 交片体里内联了段内桌面（2026-11-30）：那一发是原子写，压着没发的那个节流 PUT 不用再发
+      // （否则同一次"桌面"会发两趟；去抖窗口里刚摆完就点交片是最常见的时序）
+      if (input.seatTable) seatSync.settle(session.roomCode);
       set({ busy: true });
       const res = await submitRoundEntry(session.roomCode, input);
       if (!sessionNow(session.roomCode)) {

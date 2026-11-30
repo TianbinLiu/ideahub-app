@@ -90,6 +90,19 @@ export type DuelFallbackCards = Record<DuelCardKind, string>;
 /** 调用方不传时的默认保底卡（三张；两张是主人点名的，第三张见文件头）。 */
 export const DEFAULT_FALLBACKS: DuelFallbackCards = { ...DUEL_FALLBACK_IDS };
 
+/**
+ * 这张卡 id 是不是三张保底卡之一（`空白地图#3` 这种**实例 id** 也认：`#` 前那一段才是保底卡）。
+ * ★ 2026-11-30 跨设备恢复：服务端不存卡目录，"快照里的卡是不是我这副牌的"只能 App 判；
+ *   保底卡**不在卡组里**但合法（每段牌池不够时由它补位），判据不能只查卡组。
+ * ★ 与 `duelCardBaseId`（duelGame.ts，给 art / labels 认实例）同一条 `#` 规则，但这里只回答"是不是保底卡"。
+ */
+export function isDuelFallbackCard(id: string): boolean {
+  if (typeof id !== "string" || !id) return false;
+  const at = id.indexOf("#");
+  const base = at < 0 ? id : id.slice(0, at);
+  return base === DUEL_FALLBACK_IDS.scene || base === DUEL_FALLBACK_IDS.character || base === DUEL_FALLBACK_IDS.prop;
+}
+
 // ────────────────────────────── 卡组合法性 ──────────────────────────────
 
 /**

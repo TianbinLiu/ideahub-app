@@ -16,26 +16,28 @@
  *   快照是上一段的），整份不还原，保留重发的那一手牌 —— 半份桌面比没有桌面更像"卡丢了"。
  *   调用方（store.startDuelGame）只把成功的那种结果写回去，失败留一句 warn（不拦开局）。
  *
+ * ★ 2026-11-30 跨设备恢复：**服务端也有桌面了**（PR #168，`seatTable`）。服务端只存桌面四字段，
+ *   没有手牌 / 废纸篓，所以恢复有两份实现、分工明确：
+ *   · `restoreDuelSeat`（本机存档，桌面 + 手牌 + 废纸篓三者一致）—— 同一台设备刷新 / 断网兜底；
+ *   · `restoreDuelSeatTable`（服务端那一份，只摆桌面）—— 换设备 / 清 App 数据之后靠它把卡摆回来，
+ *     手牌就用重连重发的那一手（服务端没存，多出来的那几张是这一段里丢弃过的，接受）。
+ *   选哪一份不在这里判：`seatTable.duelResumeSeatOf`（服务端优先、localStorage 兜底、都没有空桌）。
+ *
  * ★ 与规则层的关系：摆卡 / 装备仍走 `rules.placeOnTable` / `rules.equipItem`（不另造一份摆法），
  *   这一层只做「快照 ↔ 状态」的翻译与"三者一致"的校验。
  */
 import { equipItem, placeOnTable } from "../rules.ts";
 import { isDuel } from "./duelGame.ts";
+import { duelSeatTableFromPlayer, type DuelSeatTable } from "./seatTable.ts";
 import type { GameCard, GameState, TableSlot } from "../types.ts";
 
 /**
  * 一名玩家**当前这一段**的牌桌快照（写进 localStorage 的就是这一份）。
  * ★ `hand` / `trash` 与桌面一起存：三者是同一段里的三个面，少存一个就会恢复出"桌面对了、手牌多了"。
+ * ★ 桌面四字段来自 `seatTable.DuelSeatTable`（与服务端那一份**同一份形状**）：线上的那一格没有
+ *   手牌 / 废纸篓（服务端不抽牌），两边共用一个接口，别各抄一份。
  */
-export interface DuelSeatSnapshot {
-  /** 段号（1~6）：恢复时只认与服务端当前段相同的那一份，别的段一律作废 */
-  round: number;
-  /** 4 个角色位（从左到右；null = 空位），值是卡片实例 id */
-  roles: (string | null)[];
-  /** 场景位 */
-  scene: string | null;
-  /** 挂在角色身上的道具（顺序 = 装备顺序，不影响规则，只用于逐位比对） */
-  items: { roleCardId: string; itemCardId: string }[];
+export interface DuelSeatSnapshot extends DuelSeatTable {
   /** 手牌（= `player.bag`，顺序即界面上的顺序） */
   hand: string[];
   /** 废纸篓（整局累计，顺序即掉落顺序） */
@@ -52,10 +54,8 @@ export function duelSeatSnapshotOf(state: GameState, playerId: string): DuelSeat
   const player = state.players.find((candidate) => candidate.id === playerId);
   if (!seat || !player) return null;
   return {
-    round: state.round,
-    roles: player.table.roles.map((card) => card?.id ?? null),
-    scene: player.table.scene?.id ?? null,
-    items: player.equipment.map((entry) => ({ roleCardId: entry.roleCardId, itemCardId: entry.item.id })),
+    // 桌面那一半（roles / scene / items）只有一处翻译：与节流上报 / 交片内联共用
+    ...duelSeatTableFromPlayer(player, state.round),
     hand: player.bag.map((card) => card.id),
     trash: seat.discarded.map((card) => card.id),
   };
@@ -159,4 +159,57 @@ export function restoreDuelSeat(state: GameState, playerId: string, snapshot: Du
       },
     },
   };
+}
+
+/**
+ * **服务端那一份**桌面快照 → 状态（跨设备 / 清 App 数据之后重连，任务 A 场景；2026-11-30）。
+ *
+ * 前提与 `restoreDuelSeat` 相同：`state` 已经是「重连后、服务端当前段」的那一局，
+ * 玩家手上拿着这一段重发的 5 张牌、桌面是空的。区别只有一个：
+ * **服务端没有手牌 / 废纸篓**，所以这里只把桌面摆回去，手牌就是重发的那一手（摆上桌的卡从背包里少掉）。
+ *
+ * ★ 为什么不做"把桌面上没有的手牌剔掉"：服务端没存手牌，剔不了。那一段里换下 / 拆掉的卡会
+ *   回到手牌里（多出来几张）—— 这是服务端只存桌面的**已知取舍**（契约原文：hand / trash 是本机事实），
+ *   比"跨设备重连只有空桌"好得多；同一台设备刷新仍然走 `restoreDuelSeat`，三者依旧逐位一致。
+ * ★ 卡必须都在**重连这一手牌**里才摆得上去（`placeOnTable` 只认背包里的卡）：
+ *   认不全 = 整份不还原（半份桌面比空桌更像"卡丢了"，与 `restoreDuelSeat` 同一条）。
+ *   段号不符 / 同一张卡在快照里出现两次（坏数据）同样整份不还原。
+ */
+export function restoreDuelSeatTable(state: GameState, playerId: string, table: DuelSeatTable): DuelRestore {
+  if (!isDuel(state) || !state.duel) return { ok: false, reason: "wrong-mode" };
+  const player = state.players.find((candidate) => candidate.id === playerId);
+  const seat = state.duel.seats[playerId];
+  if (!player || !seat) return { ok: false, reason: "unknown-player" };
+  if (table.round !== state.round) return { ok: false, reason: "round-mismatch" };
+
+  const ids = [
+    ...table.roles.filter((id): id is string => typeof id === "string" && id.length > 0),
+    ...(table.scene ? [table.scene] : []),
+    ...table.items.map((entry) => entry.itemCardId),
+  ];
+  // 一次性摆上桌的这张卡：重连这一手牌里得有；同一张卡出现两次 = 坏数据（保底卡实例 id 也是唯一的）
+  const inBag = new Set(player.bag.map((card) => card.id));
+  if (ids.some((id) => !inBag.has(id))) return { ok: false, reason: "card-missing" };
+  if (new Set(ids).size !== ids.length) return { ok: false, reason: "inconsistent" };
+
+  let next = state;
+  for (let index = 0; index < table.roles.length; index += 1) {
+    const cardId = table.roles[index];
+    if (!cardId) continue;
+    const placed = placeOnTable(next, playerId, cardId, { kind: "role", index });
+    if (!placed.ok) return { ok: false, reason: "inconsistent" };
+    next = placed.state;
+  }
+  if (table.scene) {
+    const placed = placeOnTable(next, playerId, table.scene, { kind: "scene" });
+    if (!placed.ok) return { ok: false, reason: "inconsistent" };
+    next = placed.state;
+  }
+  for (const entry of table.items) {
+    const equipped = equipItem(next, playerId, entry.roleCardId, entry.itemCardId);
+    if (!equipped.ok) return { ok: false, reason: "inconsistent" };
+    next = equipped.state;
+  }
+  // 手牌 / 废纸篓原样留着（重发的那一手 + 清台后的空废纸篓）：这一层只负责桌面
+  return { ok: true, state: next };
 }

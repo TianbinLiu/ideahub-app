@@ -108,10 +108,13 @@ import { localGameOwner } from "./localHistoryOwner";
 import { applySettlementLedger, leaderboardPhasesOf } from "./phaseLedger";
 // 联机路径真机验收的调试钩子（2026-11-29）：只在下面 acceptHooksOn 那一处安装，生产包无 effect。
 import { installDevOnlineAccept } from "./devOnlineAccept";
-// 段内牌桌快照（2026-11-29，刷新恢复）：翻译 / 恢复在 tableSnapshot，落盘在 tableStorage。
+// 段内牌桌快照（2026-11-29 刷新恢复；2026-11-30 跨设备恢复）：翻译 / 恢复在 tableSnapshot，
+// 本机落盘在 tableStorage，服务端那一份的节流上报在 duel/seatSync（唯一副作用出口）。
 // ★ 只有联机对对碰会写它；单机局与经典局一个字节都不碰（`persistDuelTable` 里先问 isDuel + online）。
-import { duelSeatSnapshotOf, restoreDuelSeat, type DuelSeatSnapshot } from "./duel/tableSnapshot";
+import { duelSeatSnapshotOf, restoreDuelSeat, restoreDuelSeatTable } from "./duel/tableSnapshot";
 import { clearDuelTable, saveDuelTable } from "./duel/tableStorage";
+import { pickDuelSeatTable, type DuelResumeSeat } from "./duel/seatTable";
+import { seatSync } from "./duel/seatUploader";
 import type { RemoteHistoryRound, RemoteSettlement, RemoteWinner } from "../../api/game/rounds";
 import type { GameCard, GameState, RoundSettlement, RoundTally, Rng, TableSlot } from "./types";
 
@@ -326,10 +329,11 @@ export interface GameStore {
     /** 重连：服务端当前段（≥1；1 = 正常开局，不用翻） */
     resumeRound?: number;
     /**
-     * 重连：段内牌桌快照（`duel/tableStorage.readDuelTable` 读回来的那一份；单机 / 正常开局不传）。
-     * ★ 段号与 `resumeRound` 对不上时**整份不用**（越段快照会把上一段的卡摆回这一段的桌面）。
+     * 重连：段内牌桌快照从哪儿来（**唯一判据**在 `duel/seatTable.duelResumeSeatOf`，这里只执行）：
+     * `server` = 服务端那一段桌面（跨设备 / 清 App 数据也能恢复）＞ `local` = 本机存档（断网兜底）
+     * ＞ 不传 = 空桌。★ 段号与 `resumeRound` 对不上时**整份不用**（越段快照会把上一段的卡摆回这一段的桌面）。
      */
-    resumeSeat?: DuelSeatSnapshot | null;
+    resumeSeat?: DuelResumeSeat | null;
   }) => boolean;
   /** 对对碰：结算完关掉排行榜 → 下一段（清台进废纸篓 + 发手牌 + AI 摆卡交片） */
   nextDuelSegment: () => void;
@@ -535,12 +539,17 @@ export const useGame = create<GameStore>((rawSet, get) => {
   /**
    * 联机对对碰：把**当前这一段**的桌面 / 手牌 / 废纸篓存档（刷新 / 重连恢复的唯一写入口）。
    * 单机局、经典局、不在局里 = no-op（不写盘，也不清别人的记录）。
+   * ★ 两个落点同一拍写（2026-11-30 跨设备恢复）：本机 localStorage（兜底那一路）+ 服务端
+   *   `PUT …/rounds/seat-table`（跨设备那一路，经 seatSync 去抖）。服务端只收桌面四字段
+   *   （手牌 / 废纸篓是本机事实，不发），所以这里显式 `pickDuelSeatTable`，不直接展开快照。
    */
   const persistDuelTable = () => {
     const { state, online, meId } = get();
     if (!state || !online || !isDuel(state)) return;
     const snapshot = duelSeatSnapshotOf(state, meId);
-    if (snapshot) saveDuelTable(online.roomCode, online.myUserId, snapshot);
+    if (!snapshot) return;
+    saveDuelTable(online.roomCode, online.myUserId, snapshot);
+    seatSync.publish(online.roomCode, pickDuelSeatTable(snapshot));
   };
   const done = (patch: Partial<GameStore>) => {
     set({ rejection: null, ...patch });
@@ -703,6 +712,8 @@ export const useGame = create<GameStore>((rawSet, get) => {
     //   AI 摆卡交片（aiDuelPlay）。一条玩法规则都不在这里写 —— 全在零依赖的 duel/duelGame.ts，
     //   构建期 scripts/check-game-duel.mjs 直接 import 那一份把一局跑完。
     startDuelGame: (input) => {
+      // 上一局的待发上报不许落到这一局（换房 / 重开时房号对不上，发出去也只会是脏数据）
+      seatSync.cancel();
       const nextSeed = typeof input.seed === "number" && Number.isFinite(input.seed) ? input.seed >>> 0 : freshSeed();
       const playerCount = Math.max(2, Math.min(8, Math.floor(input.playerCount ?? get().playerCount)));
       const seats = seatIdsFor(playerCount);
@@ -738,16 +749,22 @@ export const useGame = create<GameStore>((rawSet, get) => {
           state = jumped.state;
         }
         /**
-         * 段内桌面恢复（2026-11-29）：重放只能把段与手牌摆出来（`advanceDuelSegment` 每段清台），
-         * 桌面是空的 —— 用刷新前那一拍的快照把角色 / 场景 / 道具摆回原来的卡位，手牌与废纸篓
-         * 一并对齐（`restoreDuelSeat` 的 ★）。段号不符 / 卡认不全 = 整份不用，保留重发的手牌；
-         * 不拦开局（恢复不了是"桌面空着"，开不了局是"这一局没了"，前者轻得多）。
+         * 段内桌面恢复（2026-11-29 本机存档；2026-11-30 起服务端优先，判据在 seatTable.duelResumeSeatOf）：
+         * 重放只能把段与手牌摆出来（`advanceDuelSegment` 每段清台），桌面是空的 ——
+         *   · `server`：服务端那一份只有桌面（没有手牌 / 废纸篓），只把角色 / 场景 / 道具摆回原卡位；
+         *   · `local`：本机存档，桌面 + 手牌 + 废纸篓三者一并对齐（`restoreDuelSeat`）。
+         * 段号不符 / 卡认不全 = 整份不用，保留重发的手牌；不拦开局（恢复不了是"桌面空着"，
+         * 开不了局是"这一局没了"，前者轻得多）。
          */
         const seat = input.resumeSeat ?? null;
-        if (seat && seat.round === state.round) {
-          const restored = restoreDuelSeat(state, LOCAL_PLAYER_ID, seat);
+        if (seat?.source === "server") {
+          const restored = restoreDuelSeatTable(state, LOCAL_PLAYER_ID, seat.table);
           if (restored.ok) state = restored.state;
-          else console.warn("[game] 段内牌桌快照没能恢复（保留重发的手牌）", restored.reason, seat.round);
+          else console.warn("[game] 服务端桌面快照没能恢复（保留重发的手牌）", restored.reason, seat.table.round);
+        } else if (seat?.source === "local") {
+          const restored = restoreDuelSeat(state, LOCAL_PLAYER_ID, seat.snapshot);
+          if (restored.ok) state = restored.state;
+          else console.warn("[game] 段内牌桌快照没能恢复（保留重发的手牌）", restored.reason, seat.snapshot.round);
         }
       } else {
         const played = aiDuelPlay(state, seats.slice(1), aiPromptPool(), r);
@@ -815,7 +832,9 @@ export const useGame = create<GameStore>((rawSet, get) => {
       //   分辨"这一局没存下来"与"看的是上一局"；下一局开局（startGame）才清。
       localRounds = [];
       // 段内牌桌快照只对这一局有效：退房 / 收局之后留着，下一局同房间码的恢复会拿旧桌面来摆。
+      // 服务端那一份的待发上报一并在这一拍收掉（退局之后发出去的只会是 404 / STALE_TABLE）。
       clearDuelTable();
+      seatSync.cancel();
       set({
         state: null,
         seed: 0,
