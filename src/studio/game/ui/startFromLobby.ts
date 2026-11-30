@@ -10,7 +10,7 @@
  * ★ 联机那一支（startOnlineFromLobby）：本机局照样要建（买卡 / 摆卡 / 出片都靠它），
  *   只是把"这一局从哪来"一起交过去；服务端房间**不退**（回合引擎还要它）。
  */
-import { currentUser, myCards } from "../../../data/account";
+import { currentUser, myCards, myDecks } from "../../../data/account";
 import type { RemoteRoom } from "../../../api/game/rooms";
 import type { RemoteRound } from "../../../api/game/rounds";
 import { useGame } from "../store";
@@ -20,6 +20,8 @@ import { saveOnlineResume } from "../onlineResume";
 import { saveLastHistoryRoom } from "../historyLastRoom";
 import { LOCAL_SEAT_ID } from "../lobby";
 import { START_HP } from "../rules";
+import { duelDeckOf } from "../duel/draft";
+import { duelDeckForResume, duelSeedOf } from "../duel/deckMeta";
 
 export function startFromLobby(playerCount: number): boolean {
   const started = useGame.getState().startGame(undefined, { playerCount });
@@ -28,8 +30,9 @@ export function startFromLobby(playerCount: number): boolean {
 }
 
 /**
- * 对对碰开局（阶段 3B）：**本机 AI 对局** —— 这一轮不接服务端队列（服务端 `rules:"duel"` 还没排期，
- * 见 docs/duel-mode.md §9 的清单），所以按下「开始匹配」直接在机上开一局 4 / 8 人（AI 补位）。
+ * 对对碰开局（阶段 3B）：**本机 AI 对局** —— 匹配没接通 / 玩家主动选"先用 AI 开一局"时走这条。
+ * ★ 这一轮起它只是**退路**（正常路径是 `startDuelOnlineFromLobby`）：主键先进服务端队列，
+ *   没接通、超时、或玩家点「先用 AI 开一局」才到这里。
  *
  * ★ 为什么在这里读卡库（`myCards()`）：大厅那一层只存 `duelSnapshot`（卡组 id / 名字 / 卡 id 快照），
  *   而开局要的是**卡片形状**（id / 卡种 / 名字）—— 账号库才是那份真相，一次性取成快照交给对局 store，
@@ -45,6 +48,67 @@ export function startDuelFromLobby(snapshot: { deckId: string; deckName: string;
   });
   if (started) useLobby.getState().closeLobby();
   return started;
+}
+
+/**
+ * 对对碰**联机**开局（2026-11-29 联机接线）：匹配成功 / 房间开局 / 刷新重连都走这一条。
+ *
+ * ★★ 为什么不能复用 `startOnlineFromLobby`：那一条建的是**经典**局（`startGame` → beginRound：
+ *   发金币 / 开商店 / 抽事件 / 抽风格 / 扣血），对对碰整局没有这些（docs/duel-mode.md §9）。
+ *   判据在调用方：`room.rules === "duel"`（或房间模式是 duel4/duel8）→ 这里；否则经典那条。
+ *   这里用 `createDuelGame`（3B 那条），只把"这一局从哪来"（online handoff）交过去。
+ *
+ * ★ 卡组从**房间成员快照**里认（服务端只存 `{id,name,cardCount,hash}`，没有 cardIds）：
+ *   按 id / hash 在本地账号卡库里找到同一套（`duelDeckForResume`），对不上就**不硬开** ——
+ *   拿另一副牌开进一个已经打了几段的房间，手牌和桌面全对不上，比"重连不了"更糟。
+ *   回 "deck-missing" / "deck-changed" 让界面把原因说成人话（不是"没连上"）。
+ *
+ * ★ 种子 = `roomCode + myUserId`（`duelSeedOf`）：同一局同一个人，刷新前后抽到**同一份 6 段牌**；
+ *   段号按服务端当前回合补（`resumeRound`），第 1 段之后的手牌由此逐段重发。
+ * ★ 座位表仍用本机 id（me / ai-N），服务端 userId 只活在 `online.myUserId` —— 与经典联机同一套。
+ */
+export function startDuelOnlineFromLobby(
+  remote: RemoteRoom,
+  round: RemoteRound,
+): boolean | "deck-missing" | "deck-changed" {
+  const me = currentUser();
+  if (!me) return false;
+  const myMember = remote.members.find((member) => member.userId === me.id);
+  if (!myMember) return false;
+  const metas = myCards().map((card) => ({ id: card.id, type: card.type, name: card.name }));
+  const decks = myDecks().map((deck) => duelDeckOf(deck));
+  const found = duelDeckForResume({ stored: myMember.deck, decks });
+  if ("issue" in found) return found.issue === "missing" ? "deck-missing" : "deck-changed";
+  const seed = duelSeedOf(remote.code, me.id);
+  const started = useGame.getState().startDuelGame({
+    deck: { id: found.deck.id, name: found.deck.name ?? "", cardIds: found.deck.cardIds.slice() },
+    cards: metas,
+    playerCount: remote.size,
+    seed,
+    resumeRound: round.round,
+    online: {
+      roomCode: remote.code,
+      myUserId: me.id,
+      myName: me.name ?? me.id,
+      isHost: remote.hostId === me.id,
+      hp: START_HP,
+      eliminated: false,
+    },
+  });
+  if (!started) return false;
+  const session = {
+    roomCode: remote.code,
+    myUserId: me.id,
+    myName: me.name ?? me.id,
+    isHost: remote.hostId === me.id,
+    // 对对碰没有 HP：成员上给满血只是为了形状（这是经典那一份 session 类型），界面按 rules 不显示
+    members: remote.members.map((member) => ({ userId: member.userId, name: member.displayName, hp: START_HP })),
+  };
+  useLobby.getState().closeLobby({ keepRoom: true });
+  useRounds.getState().begin(session, round);
+  saveOnlineResume({ roomCode: remote.code, myUserId: me.id });
+  saveLastHistoryRoom({ code: remote.code, userId: me.id });
+  return true;
 }
 
 /**

@@ -12,12 +12,12 @@
  * ★ 同一个 App 里只跑一次（模块级 inflight）：StrictMode 的假挂载会把这个 effect 跑两遍，
  *   两遍都发请求 / 都建局就会开两桌（真机上表现为"一进工坊出现第二局"）。
  */
-import { currentUser } from "../../../data/account";
+import { cardsReady, currentUser } from "../../../data/account";
 import { readRoom, type RemoteRoom } from "../../../api/game/rooms";
 import { readRound } from "../../../api/game/rounds";
 import { useGame } from "../store";
 import { readOnlineResume, clearOnlineResume } from "../onlineResume";
-import { startOnlineFromLobby } from "./startFromLobby";
+import { startDuelOnlineFromLobby, startOnlineFromLobby } from "./startFromLobby";
 
 export type ResumeOutcome =
   /** 已经在局里（并发里别人先开好了）/ 这一下真的恢复了 */
@@ -27,11 +27,37 @@ export type ResumeOutcome =
   /** 连不上 / 登录态还没水合：记录留着，下次再试 */
   | "pending"
   /** 本机没有这条记录 / 不是当前账号的那一局 */
-  | "none";
+  | "none"
+  /**
+   * 对对碰：这一局用的卡组在本机没了 / 被改过（服务端只存卡组元数据，卡是本机事实）。
+   * ★ 与 "gone" 分开：房间还在、服务端也认我，只是**这副牌回不来**；界面要说的是
+   *   「卡组不在本机了」，不是「这一局结束了」。记录清掉（再试也回不去）。
+   */
+  | "duel-deck-missing"
+  | "duel-deck-changed";
 
 /** 房间还在、但我已经不在成员表里（被踢 / 换号）——与"房间没了"同一档。 */
 function membershipOf(room: RemoteRoom, myUserId: string): boolean {
   return room.members.some((member) => member.userId === myUserId);
+}
+
+/** 最多等几拍 / 多久让本机账号库 × 卡组从服务端装回来（duel 重连要按卡组 hash 认出同一副牌）。 */
+const ASSETS_WAIT_MS = 12_000;
+
+/**
+ * 等服务端资产（卡片 / 卡组）装回来。
+ * ★ 冷启动时序：`adoptFromToken()` 先 await `loadRemoteAssets()` 才 emit，而恢复闸可能在这之前跑
+ *   （它挂在 App 根，不等账号水合）。经典重连不需要卡组，duel 需要 —— 不等的话 `myDecks()` 是空，
+ *   `duelDeckForResume` 会报"卡组不在本机"（其实只是还没装回来）。
+ */
+async function waitCardsReady(): Promise<boolean> {
+  if (cardsReady()) return true;
+  const t0 = Date.now();
+  while (Date.now() - t0 < ASSETS_WAIT_MS) {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    if (cardsReady()) return true;
+  }
+  return cardsReady();
 }
 
 let inflight: Promise<ResumeOutcome> | null = null;
@@ -74,6 +100,20 @@ export function resumeOnlineGame(): Promise<ResumeOutcome> {
     }
     // 两个 await 之间可能已经有人（另一次恢复 / 玩家自己开了新局）：再问一次，别开第二桌
     if (useGame.getState().state) return "resumed";
+    // ★ 开局认 duel（2026-11-29 联机接线）：房间规则是 duel → createDuelGame 那条（不走 beginRound 经济流程）。
+    //   重连的这一段按服务端当前回合补（`beginOnlineDuelRound`），种子 = roomCode + playerId。
+    const duelRoom = room.rules === "duel" || room.mode === "duel4" || room.mode === "duel8";
+    if (duelRoom) {
+      // duel 重连要拿房间成员上那份卡组元数据去本机卡库认同一副牌：等资产水合（最多 12 秒）
+      if (!(await waitCardsReady())) return "pending";
+      const out = startDuelOnlineFromLobby(room, roundRes.value);
+      if (out === true) return "resumed";
+      if (out === "deck-missing" || out === "deck-changed") {
+        clearOnlineResume();
+        return out === "deck-missing" ? "duel-deck-missing" : "duel-deck-changed";
+      }
+      return "pending";
+    }
     if (!startOnlineFromLobby(room, roundRes.value)) return "pending";
     return "resumed";
   })().finally(() => {

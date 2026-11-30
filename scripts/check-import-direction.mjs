@@ -93,6 +93,12 @@ const ZERO_DEP = [
   // ★ 零运行时依赖的外部输入：它 import 的 rules.ts / scoring.ts / draft.ts 都在这张表里
   //   （同一个"零依赖规则模块"口径：只 import 彼此的纯函数），所以 Node 能直接 import 它整局跑完。
   "src/studio/game/duel/duelGame.ts",
+  // 对对碰**联机接线**的卡组请求体 + hash（2026-11-29）：与服务端 `gameDuel.deckHashOf` 逐字节一致，
+  // ★ 一个 import 都没有 —— check-game-duel 拿服务端算出来的固定用例直接跑它（算法漂一位就红）。
+  "src/studio/game/duel/deckMeta.ts",
+  // 大厅首屏「创意对对碰」主卡摆不摆的能力位判据（2026-11-29）：false / null 都藏，
+  // ★ 零依赖；check-game-duel 跑三种取值，界面只画不判。
+  "src/studio/game/duel/lobbyGate.ts",
 ];
 /** ③′ 零 store 依赖（纯函数、不认识 store，但可以用同层的 data 模块） */
 const NO_STORE = ["src/data/recipe.ts"];

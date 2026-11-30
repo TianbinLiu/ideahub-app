@@ -72,6 +72,7 @@ import {
   advanceDuelSegment,
   aiDuelPlay,
   aiDuelSetup,
+  beginOnlineDuelRound,
   createDuelGame,
   dealDuelSegment,
   duelEquipItem,
@@ -302,16 +303,24 @@ export interface GameStore {
    */
   startGame: (seed?: number, opts?: { playerCount?: number; online?: OnlineGameHandoff }) => boolean;
   /**
-   * 开一局**创意对对碰**（阶段 3B）：预选卡组 + 账号卡库快照 → 6 段（每段抽 5 张手牌）。
+   * 开一局**创意对对碰**（阶段 3B；2026-11-29 联机接线）。预选卡组 + 账号卡库快照 → 6 段（每段抽 5 张手牌）。
    * ★ 不走 `startGame` 的经典那一套（那条路会抽风格卡、发金币、进选风格屏）：建局由
    *   `duel/duelGame.createDuelGame` 直接落在 `round = 1 / phase = "create"`。
-   * ★ AI 对手用合成卡组（CARD_LIBRARY ×2）补位；开局的 AI 手牌 / 摆卡 / 交片在这一拍办好。
+   * ★ AI 对手用合成卡组（CARD_LIBRARY ×2）补位；单机局开局的 AI 手牌 / 摆卡 / 交片在这一拍办好。
+   * ★ 联机（2026-11-29）：`online` = 这一局从服务端房间开出来 —— 那时**不替 AI 摆卡交片**
+   *   （对手是真人在别的设备上交，本机替他们演的每一条都会与服务端 entries 打架），
+   *   座位表仍用本机 id（`me` / `ai-N`，服务端 userId 只活在 `online.myUserId`）。
+   *   `resumeRound` = 重连时服务端已经打到第 N 段：建局后直接翻到那一段并重发那 5 张手牌。
    */
   startDuelGame: (input: {
     deck: { id: string; name: string; cardIds: string[] };
     cards: DuelCardMeta[];
     playerCount?: number;
     seed?: number;
+    /** 联机 handoff（单机局不传）：房间码 / 我的服务端账号 / 房主 / 开局血 */
+    online?: OnlineGameHandoff;
+    /** 重连：服务端当前段（≥1；1 = 正常开局，不用翻） */
+    resumeRound?: number;
   }) => boolean;
   /** 对对碰：结算完关掉排行榜 → 下一段（清台进废纸篓 + 发手牌 + AI 摆卡交片） */
   nextDuelSegment: () => void;
@@ -676,6 +685,8 @@ export const useGame = create<GameStore>((rawSet, get) => {
       const playerCount = Math.max(2, Math.min(8, Math.floor(input.playerCount ?? get().playerCount)));
       const seats = seatIdsFor(playerCount);
       // 座位表第一个是本机（与经典同一份 seatIdsFor）；其余 AI 用合成卡组 —— 真卡组是玩家的，抽给 AI 就等于玩家少一张
+      // ★ 联机局：对手仍是这一批本机 id（服务端 userId 只活在 online.myUserId），但**不跑 aiDuelPlay** ——
+      //   别的设备上的真人会交自己的片；本机替他们摆卡 / 交片只会在画面上「我已经交了别人却还没交」时露馅。
       const setups: DuelSeatSetup[] = seats.map((id, index) =>
         index === 0
           ? { playerId: id, deck: input.deck, cards: input.cards }
@@ -684,19 +695,34 @@ export const useGame = create<GameStore>((rawSet, get) => {
       const r = createRng(nextSeed);
       rng = r;
       let state = createDuelGame(setups, r);
-      // 第 1 段手牌 + AI 的摆卡 / 交片（人自己的交片在创作面板上，由玩家点）
+      // 第 1 段手牌（单机下一拍替 AI 摆卡 / 交片；联机只发自己的那 5 张）
       const dealt = dealDuelSegment(state);
       if (!dealt.ok) {
         fail(dealt);
         return false;
       }
       state = dealt.state;
-      const played = aiDuelPlay(state, seats.slice(1), aiPromptPool(), r);
-      if (!played.ok) {
-        fail(played);
-        return false;
+      const online = input.online ?? null;
+      if (online) {
+        const resumeRound = Math.max(1, Math.min(6, Math.floor(input.resumeRound ?? 1)));
+        if (resumeRound > 1) {
+          // 重连：服务端已经打到第 N 段 → 本机按同一条 advance + deal 的循环补到那一段
+          //（不补发收入 / 不抽事件：对对碰本来就没有这些）。第 1 段发下去的手牌会被逐段清台。
+          const jumped = beginOnlineDuelRound(state, resumeRound);
+          if (!jumped.ok) {
+            fail(jumped);
+            return false;
+          }
+          state = jumped.state;
+        }
+      } else {
+        const played = aiDuelPlay(state, seats.slice(1), aiPromptPool(), r);
+        if (!played.ok) {
+          fail(played);
+          return false;
+        }
+        state = played.state;
       }
-      state = played.state;
       set({
         state,
         seed: nextSeed,
@@ -711,7 +737,7 @@ export const useGame = create<GameStore>((rawSet, get) => {
         drag: null,
         createPrompt: "",
         previewOpen: false,
-        online: null,
+        online,
         onlineSettlement: null,
         onlineWinners: null,
         onlineLocalEvents: false,
@@ -780,6 +806,28 @@ export const useGame = create<GameStore>((rawSet, get) => {
     beginOnlineRound: (serverRound) => {
       const { state, online } = get();
       if (!state || !online) return;
+      /**
+       * 创意对对碰（2026-11-29 联机接线）：服务端翻段 → `beginOnlineDuelRound`（清台 + 发下一段手牌）。
+       * ★ **绝不能**掉进下面那条 `beginOnlineRoundPhases`：那是经典的经济回合（发金币 / 刷商店 /
+       *   抽事件），对对碰整局没有这些东西（设计正本 §9「不走 beginRound」）。
+       */
+      if (isDuel(state)) {
+        const jumped = beginOnlineDuelRound(state, serverRound);
+        if (!jumped.ok) {
+          fail(jumped);
+          return;
+        }
+        if (jumped.state === state) return;
+        done({
+          state: jumped.state,
+          shopOpen: false,
+          onlineSettlement: null,
+          onlineWinners: null,
+          leaderboardOpen: false,
+          drag: null,
+        });
+        return;
+      }
       const opened = beginOnlineRoundPhases(state, serverRound, rng);
       if (!opened.ok) {
         fail(opened);
@@ -835,6 +883,32 @@ export const useGame = create<GameStore>((rawSet, get) => {
        *   · 老服务端没有 `phaseScores` → incoming = null → 账本原样保留、不弹新榜，其余照旧。
        */
       const ledger = applySettlementLedger(state.phaseScores, settlement.phaseScores ?? null);
+      /**
+       * ★★ 创意对对碰（2026-11-29）：服务端结算**没有** hp / damage / eliminated 三格
+       *   （`docs/api-contract.md`「回合引擎（rules: "duel"）」第 3 条）。照经典那条路算
+       *   `Math.floor(myRow.hp)` 会拿到 NaN（`Math.min(100, undefined)` = NaN），HUD 上就是
+       *   「❤ NaN」—— 所以 duel 在这里单独落地：只换账本 / 阶段 / 胜者，血一格都不碰，事件也不弹。
+       */
+      if (isDuel(state)) {
+        const over = winners !== null;
+        done({
+          state: {
+            ...state,
+            phaseScores: ledger.ledger,
+            phase: over ? "over" : "round-end",
+            ...(over ? {} : { currentEventId: null, eventPicks: {} }),
+          },
+          onlineSettlement: settlement,
+          onlineWinners: winners,
+          onlineLocalEvents: false,
+          eliminatedAtRound: null,
+          shopOpen: false,
+          leaderboardOpen: ledger.changed ? leaderboardPhasesOf(ledger.ledger) !== null : get().leaderboardOpen,
+          drag: null,
+          report: null,
+        });
+        return;
+      }
       const myRow = settlement.ranking.find((row) => row.userId === online.myUserId);
       const meBefore = state.players.find((player) => player.id === LOCAL_PLAYER_ID);
       const players = myRow
@@ -973,6 +1047,8 @@ export const useGame = create<GameStore>((rawSet, get) => {
     syncOnlineHp: (hp) => {
       const { state, online, onlineLocalEvents, meId } = get();
       if (!state || !online) return;
+      // 对对碰没有 HP（服务端 members[].hp 恒 null）：这一格是经典局的血条专用，别把 100 写来写去
+      if (isDuel(state)) return;
       // 本机事件那条路（onlineLocalEvents）下 hp 是本地事实（事件能回血），下一回合结算再被服务端盖回；
       // 服务端出题时 hp 只有服务端那一份 —— 这里把它对齐（事件回血由服务端落库，本机不应用）。
       if (onlineLocalEvents) return;
@@ -997,6 +1073,16 @@ export const useGame = create<GameStore>((rawSet, get) => {
       const { state } = get();
       if (!state) {
         set({ online: null, onlineSettlement: null, onlineWinners: null, onlineLocalEvents: false });
+        return;
+      }
+      /**
+       * 对对碰：联机中途断了**不往单机经典那一套里凑**（fillLocalOpponents 会按经典交片 / 点赞 / 投票
+       * 补 AI，而对对碰的对手是真人的服务端 entries；补出来的第二份作品只会让界面出现两份"我"）。
+       * 这里只摘掉联机那一层：这一局留在屏幕上的段与手牌不动，原因由 roundsReasons 说。
+       * 下一段由服务端翻页那条路继续（轮询恢复后 beginOnlineDuelRound 会追上）。
+       */
+      if (isDuel(state)) {
+        set({ online: null, onlineSettlement: null, onlineWinners: null, onlineLocalEvents: false, drag: null });
         return;
       }
       const filled = fillLocalOpponents(state, aiIdsOf(state), aiPromptPool(), rng);
@@ -1449,8 +1535,10 @@ export const useGame = create<GameStore>((rawSet, get) => {
       if (!state) return;
       set({ leaderboardOpen: false, drag: null });
       // 对对碰：关掉排行榜 = 下一段（清台进废纸篓 + 重抽手牌 + AI 摆卡）；第 6 段后只关小窗。
+      // ★ 联机时**不在这里翻段**：段是服务端 `rounds/next` 翻的，本机自己 +1 会跑到服务端前面
+      //   （下一次轮询又把本机按服务端的段号拽回来，表现为「手牌闪一下又没了」）—— 与经典同一条纪律。
       if (isDuel(state)) {
-        if (state.phase === "round-end") get().nextDuelSegment();
+        if (!online && state.phase === "round-end") get().nextDuelSegment();
         return;
       }
       // 出片回合结算那一屏：关闭小窗 = 回桌面进下一回合（利息在 nextRound 那一拍发并留提示）。

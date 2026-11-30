@@ -18,8 +18,31 @@
 import { ApiError, apiDelete, apiGet, apiPost } from "../client";
 import { serverGamePublicRooms, serverGameRooms, serverGameSpectators } from "../../data/serverCaps";
 
-/** 服务端的三种房间模式（`match4` / `match8` 走队列；`custom` 建房 + 房间码邀请）。 */
-export type RemoteRoomMode = "match4" | "match8" | "custom";
+/**
+ * 服务端的房间模式（`match4` / `match8` 走经典队列；`custom` 建房 + 房间码邀请；
+ * `duel4` / `duel8` 是创意对对碰的分池，2026-11-29）。
+ * ★ 五种模式**互不代跑**：服务端 `QUEUE_MODES` 按模式分池，拿 match4 去代跑 duel 会进错规则
+ *   且零报错（见 server `config/gameRoom`）。所以 App 的类型也要把两种 duel 写出来 ——
+ *   写成 `match4 | match8 | custom` 的话，服务端回 `mode: "duel4"` 时会被 `modeOf` 折成 custom。
+ */
+export type RemoteRoomMode = "match4" | "match8" | "duel4" | "duel8" | "custom";
+
+/** 一局用的是哪套规则（服务端房间快照 `rules`，2026-11-29；老房间没有这一位按 classic 读）。 */
+export type RemoteRoomRules = "classic" | "duel";
+
+/**
+ * 服务端落库的卡组元数据（房间快照 `members[].deck` / 回合快照 `deck`）。
+ * ★ **没有 cardIds**：卡是玩家本机事实，服务端只留 id / 名字 / 张数 / hash / 三个卡种计数
+ *   （快照会把这份东西回给同屋其他人，"谁有哪些卡"不该跟着外泄）。
+ *   重连要拿它和本地卡组对一眼（`duel/deckMeta.duelDeckForResume`），对不上就回不到同一副牌。
+ */
+export interface RemoteDeckMeta {
+  id: string;
+  name: string;
+  cardCount: number;
+  hash: string;
+  counts: { character: number; scene: number; prop: number } | null;
+}
 
 /** 房间状态机（服务端 `GameRoom.status`）：waiting → playing → over；最后一个人离开 = 硬删。 */
 export type RemoteRoomState = "waiting" | "playing" | "over";
@@ -55,8 +78,13 @@ export interface RemoteRoomMember {
   /**
    * 血量（回合引擎 2026-11-23）：服务端按 `members[].hp` 记，**它是联机对局里 hp 的唯一真相**。
    * 老房间 / 这一版之前的快照没有这一位，服务端自己按 100 兜底；这里也按同一个口径兜底。
+   * ★ 创意对对碰（`rules: "duel"`）服务端回 `hp: null`（没有 HP 这个概念）：这里仍折成 100，
+   *   因为整条 UI 的 hp 是 number（经典局处处读它）。**duel 下谁都不许显示这个数**（HUD 变体不挂血量），
+   *   判据是 `RemoteRoom.rules`，不是这个字段。
    */
   hp: number;
+  /** 这一局用的卡组元数据（`rules: "duel"` 时非空；经典房恒 null） */
+  deck: RemoteDeckMeta | null;
 }
 
 /** 服务端的一间房（`GET /api/game/rooms/:code` 的快照）。 */
@@ -64,6 +92,21 @@ export interface RemoteRoom {
   code: string;
   roomId: string;
   mode: RemoteRoomMode;
+  /**
+   * 这一局走哪套规则（服务端 2026-11-29 起给；老房间没有这一位）。
+   * ★ **开局分流的唯一判据**：`"duel"` → `createDuelGame`（6 段 / 无经济），否则走经典那条
+   *   `startOnlineFromLobby`（beginRound 经济流程）。不要拿 `mode` 现推 —— 老服务端 / 房间里没有模式时
+   *   `mode` 会被折成 custom，而 `rules` 缺省按 classic 读（与 server `rulesOf` 同一条）。
+   */
+  rules: RemoteRoomRules;
+  /** duel 一局几段（经典房 null）；6 与 App `DUEL_SEGMENTS` 同一份 */
+  maxRounds: number | null;
+  /** duel 每段固定几秒（经典房 null）；10s 与 `scoring.SEGMENT_SECONDS` 同一份 */
+  segmentSeconds: number | null;
+  /** 服务端当前回合（`{round, phase}`；还没开第 1 回合时 null）—— 重连按它/回合快照对段 */
+  currentRound: { round: number; phase: string } | null;
+  /** 已经开过的回合数（含正在打的那一段） */
+  roundsPlayed: number;
   /** 座位数（服务端字段叫 `seats`，App 这边一直叫 size） */
   size: number;
   hostId: string | null;
@@ -136,9 +179,23 @@ export interface MatchTicket {
  * - `timeout`：`unavailable` 里**只有超时**这一格为真。建房 / 进房超时之后要**核对一次**
  *   （服务端可能已经建出来了）—— 见 lobbyStore.chooseRoom / joinByCode 的第二次调用。
  */
+/**
+ * 服务端 `BAD_DECK` 带回来的结构化内容（2026-11-29 联机接线；八条判据见
+ * `docs/api-contract.md`「工坊对局：创意对对碰」）。`reason` 与 App `DuelDeckIssueCode` 同名。
+ * ★ 同时带 `playerId`（开局那一闸里是"哪个人卡组不合法"）：房间里有好几个人时，
+ *   只说"有人卡组不对"等于什么都没说。
+ */
+export interface RemoteDeckIssue {
+  reason: string;
+  need?: number;
+  actual?: number;
+  cardIds?: string[];
+  playerId?: string;
+}
+
 export type RoomsFailure =
   | { ok: false; reason: "unavailable"; timeout?: boolean }
-  | { ok: false; reason: "code"; code: string; roomCode?: string; room?: RemoteRoom };
+  | { ok: false; reason: "code"; code: string; roomCode?: string; room?: RemoteRoom; deckIssue?: RemoteDeckIssue };
 
 export type RoomsResult<T> = { ok: true; value: T } | RoomsFailure;
 
@@ -173,6 +230,13 @@ const GAME_CODES = new Set([
   "CANNOT_KICK_SELF",
   "QUEUE_MODE_CONFLICT",
   "GAME_ROOMS_OFF",
+  // ── 创意对对碰（2026-11-29 联机接线）──────────────────────────────────────────
+  // ★ 这三个必须是**业务码**（不能含混成 unavailable）：BAD_DECK 的八个原因要逐条说人话、
+  //   DECK_LOCKED 要给出"下一局再换"的出路、GAME_DUEL_OFF 要说明这台服务器把玩法关了 ——
+  //   压成"没连上"的话，玩家会对着一个其实通的服务器反复重试。
+  "BAD_DECK",
+  "DECK_LOCKED",
+  "GAME_DUEL_OFF",
   // ── 公开房列表 / 观战（2026-11-24）────────────────────────────────────────────
   // ★ 这几个码要出现在 `code` 分支里（而不是含混成 unavailable）：观战的三种拒绝各自对应一句人话
   //   （403 观战不能操作这个 / 429 观战席位满了 / 409 你已经是这间房的玩家），压成"没连上"就白说了。
@@ -199,7 +263,46 @@ function numOf(v: unknown): number | null {
 }
 
 function modeOf(v: unknown): RemoteRoomMode {
-  return v === "match4" || v === "match8" ? v : "custom";
+  return v === "match4" || v === "match8" || v === "duel4" || v === "duel8" ? v : "custom";
+}
+
+/**
+ * 房间规则（`rules`）的唯一读法：服务端 2026-11-29 起给 `"duel"`；老房间没有这一位按 classic。
+ * ★ 老服务端也可能**模式已经是 duel4/duel8** 但没给 rules（契约加字段的前后脚）——那时按模式补。
+ *   真出一条"duel 模式当经典开"的房，本机会按 beginRound 经济流程开进去（金币 / 商店 / 扣血全套），
+ *   而服务端按 6 段不扣血结算 —— 两边规则不同的症状是"金币白花了"，比多说一句 classic 更坏。
+ */
+function rulesOf(raw: unknown, mode: RemoteRoomMode): RemoteRoomRules {
+  if (raw === "duel") return "duel";
+  if (raw === "classic") return "classic";
+  return mode === "duel4" || mode === "duel8" ? "duel" : "classic";
+}
+
+/**
+ * 卡组元数据（`members[].deck` / 回合快照 `deck`）的解析。
+ * ★ 只收服务端落库的那个形状（`{id,name,cardCount,hash,counts}`）：`cardIds` 不在这份里
+ *   （服务端刻意不存），别在客户端"补"一份出来 —— 那会把"谁有哪些卡"又写回快照。
+ * ★ 形状不对 / 没这一位 = null（经典房恒 null；duel 房缺这一位说明服务端还没部署那一版）。
+ */
+function deckMetaOf(raw: unknown): RemoteDeckMeta | null {
+  const r = asRecord(raw);
+  if (!r) return null;
+  const id = strOf(r.id);
+  if (!id) return null;
+  const countsRaw = asRecord(r.counts);
+  return {
+    id,
+    name: strOf(r.name) ?? "",
+    cardCount: numOf(r.cardCount) ?? 0,
+    hash: strOf(r.hash) ?? "",
+    counts: countsRaw
+      ? {
+          character: numOf(countsRaw.character) ?? 0,
+          scene: numOf(countsRaw.scene) ?? 0,
+          prop: numOf(countsRaw.prop) ?? 0,
+        }
+      : null,
+  };
 }
 
 /**
@@ -220,12 +323,30 @@ function failureOf(err: unknown): RoomsFailure {
       const payload = asRecord(err.payload);
       const roomCode = strOf(payload?.roomCode);
       const room = payload?.room ? roomOf(payload.room) : null;
+      /**
+       * `BAD_DECK` 的八个原因在回包**顶层**（service 的 `{ok:false, code, reason, need, actual,
+       * cardIds, playerId}` 被路由 `reply` 原样展开）。压成一句"卡组不对"的话，玩家不知道该改哪一条 ——
+       * 所以结构原样带出去，说人话在 `duel/duelReasons` 一处。
+       */
+      const deckIssue: RemoteDeckIssue | undefined =
+        err.code === "BAD_DECK" && payload
+          ? {
+              reason: strOf(payload.reason) ?? "empty-deck",
+              ...(numOf(payload.need) !== null ? { need: numOf(payload.need) as number } : {}),
+              ...(numOf(payload.actual) !== null ? { actual: numOf(payload.actual) as number } : {}),
+              ...(Array.isArray(payload.cardIds)
+                ? { cardIds: payload.cardIds.filter((id): id is string => typeof id === "string").slice(0, 8) }
+                : {}),
+              ...(strOf(payload.playerId) ? { playerId: strOf(payload.playerId) as string } : {}),
+            }
+          : undefined;
       return {
         ok: false,
         reason: "code",
         code: err.code,
         ...(roomCode ? { roomCode } : {}),
         ...(room ? { room } : {}),
+        ...(deckIssue ? { deckIssue } : {}),
       };
     }
     // 超时与断网在 client 里是两个码（TIMEOUT / NETWORK）：只有前者要做"超时之后核对一次"
@@ -261,8 +382,10 @@ function roomOf(raw: unknown): RemoteRoom | null {
       ready: m.ready === true,
       isHost: m.isHost === true,
       avatarUrl: strOf(m.avatarUrl),
-      // 与服务端 services/gameRound.hpOf 同一个兜底：没这一位（老房间）就是满血
+      // 与服务端 services/gameRound.hpOf 同一个兜底：没这一位（老房间）就是满血；
+      // duel 房服务端回 null（没有 HP）→ 这里也落到 100，但界面按 rules 不显示（见 RemoteRoomMember.hp）。
       hp: numOf(m.hp) ?? 100,
+      deck: deckMetaOf(m.deck),
     });
   }
   const statusRaw = strOf(r.status) ?? strOf(r.state) ?? "waiting";
@@ -296,10 +419,25 @@ function roomOf(raw: unknown): RemoteRoom | null {
   const visibility: RoomVisibility = r.visibility === "public" ? "public" : "private";
   // 观众只有计数（服务端不给名单）：拿不到就 0，不是"不知道"（老服务端根本没有观战）。
   const spectatorCount = numOf(asRecord(r.spectators)?.count) ?? 0;
+  // ── 创意对对碰（2026-11-29）────────────────────────────────────────────────
+  // ★ 这几个字段都是**加字段**：老服务端没有它们时按经典房的形状缺省（rules classic /
+  //   maxRounds null / currentRound null / roundsPlayed 0），经典那条路一个字节都不变。
+  const mode = modeOf(r.mode);
+  const rules = rulesOf(r.rules, mode);
+  const currentRoundRaw = asRecord(r.currentRound);
+  const currentRound =
+    currentRoundRaw && numOf(currentRoundRaw.round) !== null
+      ? { round: numOf(currentRoundRaw.round) as number, phase: strOf(currentRoundRaw.phase) ?? "creating" }
+      : null;
   return {
     code,
     roomId: strOf(r.roomId) ?? "",
-    mode: modeOf(r.mode),
+    mode,
+    rules,
+    maxRounds: numOf(r.maxRounds),
+    segmentSeconds: numOf(r.segmentSeconds),
+    currentRound,
+    roundsPlayed: numOf(r.roundsPlayed) ?? 0,
     size,
     hostId: strOf(r.hostId),
     members: members.sort((a, b) => a.seat - b.seat),
@@ -472,6 +610,34 @@ export async function leaveRoom(code: string): Promise<RoomsResult<{ closed: boo
 export async function findMatch(size: 4 | 8): Promise<RoomsResult<MatchTicket>> {
   const mode: RemoteRoomMode = size === 8 ? "match8" : "match4";
   return call(() => apiPost<unknown>("/api/game/queue", { mode }, opts), ticketOf);
+}
+
+/**
+ * 创意对对碰的匹配：进队 / **续队 + 撮合**。`POST /api/game/queue` body `{ mode: "duel4"|"duel8", deck }`。
+ *
+ * ★★ 为什么**不扩 `findMatch(size)`**：经典 4 / 8 人匹配的请求体一个字都不许改（`{mode}`，
+ *   经典房整份忽略 deck）。两条路分开之后，"duel 带 deck / match 不带"这件事在类型上就是两件事，
+ *   将来谁给经典加了个默认 deck 也不会把老玩法带进卡组闸（服务端那条路会校验）。
+ * ★ `deck` 由 `studio/game/duel/deckMeta.duelDeckRequestOf` 生成（唯一一处请求体形状）；
+ *   这里只做类型搬运，不拼字段、不算 hash（算 hash 的地方只有那一处，两端一致靠它）。
+ * ★ 续队时**每一发都要带 deck**：服务端在排队行上按这一位判卡组 / 撮合时搬进成员；
+ *   只在第一发带、续队不带的话，服务端会把排队行上的卡组清空（`parseDeck(undefined)` = empty-deck）。
+ */
+export interface RemoteDeckRequest {
+  id: string;
+  name: string;
+  cardCount: number;
+  hash: string;
+  cardIds: string[];
+  cards: { id: string; type: string }[];
+  counts: { character: number; scene: number; prop: number };
+}
+
+export async function findDuelMatch(
+  mode: "duel4" | "duel8",
+  deck: RemoteDeckRequest,
+): Promise<RoomsResult<MatchTicket>> {
+  return call(() => apiPost<unknown>("/api/game/queue", { mode, deck }, opts), ticketOf);
 }
 
 /**

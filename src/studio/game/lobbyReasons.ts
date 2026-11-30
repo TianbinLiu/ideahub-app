@@ -12,11 +12,14 @@ import { t } from "@lingui/core/macro";
 import { ROOM_MAX_SIZE, ROOM_MIN_SIZE, type LobbyFailure } from "./lobby";
 import type { LobbyNote } from "./lobbyStore";
 import type { RemoteRoomMode, RemoteRoomState } from "../../api/game/rooms";
+import { duelDeckIssueText, duelDeckLockedText, duelResumeDeckText } from "./duel/duelReasons";
 
 /**
- * 房间模式的三个名字（公开房列表 / 观战屏顶栏共用）。
+ * 房间模式的五个名字（公开房列表 / 观战屏顶栏共用）。
  * ★ 放这里而不是 labels.ts：mode 是**联机房间**的概念（labels 那一份认的是本机玩家 / 卡名），
- *   而这三句只在「公开房」这条路上出现一次。
+ *   而这几句只在「公开房」这条路上出现一次。
+ * ★ 2026-11-29 加 `duel4` / `duel8`：服务端队列分池之后公开房列表也会见到这两种模式，
+ *   缺了这两格 TypeScript 会逼着补（switch 穷尽），界面上则是"房间服务回了没见过的错误"。
  */
 export function roomModeText(mode: RemoteRoomMode): string {
   switch (mode) {
@@ -24,6 +27,10 @@ export function roomModeText(mode: RemoteRoomMode): string {
       return t`4 人匹配`;
     case "match8":
       return t`8 人匹配`;
+    case "duel4":
+      return t`对对碰 · 4 人`;
+    case "duel8":
+      return t`对对碰 · 8 人`;
     case "custom":
       return t`自定义房间`;
   }
@@ -113,6 +120,16 @@ export function roomCodeText(code: string): string {
     case "BAD_LIMIT":
       // 这几条是"客户端把参数发错了"，玩家做不了什么 —— 照实说一句，别装作是房间的问题
       return t`房间请求的参数不对，退回大厅再试一次`;
+    // ── 创意对对碰（2026-11-29 联机接线）────────────────────────────────────
+    case "DECK_LOCKED":
+      // 任务点名的那一句：卡组在本局冻住，换组要下一局
+      return duelDeckLockedText();
+    case "BAD_DECK":
+      // 正常路径不会走到这个**不带结构化原因**的分支（duelStore 会先把 deckIssue 说清）；
+      // 留这一句兜住"服务端只回了一个码"的老版本，别让玩家看到英文 message。
+      return t`这一套卡组服务器不收：回预选页改一下再匹配`;
+    case "GAME_DUEL_OFF":
+      return t`这台服务器把创意对对碰关掉了：这一轮先玩经典对局`;
     default:
       return t`房间服务回了没见过的错误：${code}`;
   }
@@ -154,6 +171,11 @@ export function lobbyNoteText(note: LobbyNote): string {
       return t`没读到最新的房间状态：先别开，等连上再试`;
     case "code":
       return roomCodeText(note.code);
+    case "duel-deck":
+      // 服务端复判了卡组（8 个码之一）：说人话仍走 duelReasons 一处
+      return duelDeckIssueText(note.issue);
+    case "duel-resume-deck":
+      return duelResumeDeckText(note.issue);
     // ── 公开房 / 观战（2026-11-24）：三条拒绝各有各的话，别压成"没连上" ──
     case "spectator-not-allowed":
       return t`观战不能操作这个`;

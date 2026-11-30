@@ -39,6 +39,7 @@ import {
 import {
   cancelMatch,
   createRoom as createRemoteRoom,
+  findDuelMatch,
   findMatch,
   joinRoom,
   kickMember,
@@ -62,6 +63,9 @@ import {
 import { PUBLIC_ROOMS_PAGE_SIZE, spectateNoteOf } from "./spectate";
 import { currentUser } from "../../data/account";
 import { probeServerCaps, refreshServerCaps } from "../../data/serverCaps";
+import { duelDeckRequestOf } from "./duel/deckMeta";
+import { duelDeckIssueOfServer } from "./duel/duelReasons";
+import type { DuelDeckIssue } from "./duel/draft";
 
 /** 自定义房间的默认人数：4（§5-1 的默认桌，也是 4 人匹配的桌）。 */
 export const DEFAULT_ROOM_SIZE = 4;
@@ -132,22 +136,45 @@ export type LobbyNote =
   | { kind: "spectate-off" }
   /** 这台服务器把公开房列表关了（503 `GAME_PUBLIC_ROOMS_OFF`） */
   | { kind: "public-rooms-off" }
+  /**
+   * 创意对对碰：服务端拒了这套卡组（`400 BAD_DECK` 的八个码之一，2026-11-29 联机接线）。
+   * ★ 结构化的 issue 带过来，不在这里拼中文：`duelReasons.duelDeckIssueText` 一处说人话，
+   *   数字（need / actual）也让那一处插值 —— 两处各写一句，改了规则就有一边会说错。
+   */
+  | { kind: "duel-deck"; issue: DuelDeckIssue }
+  /**
+   * 重连时本机找不到这一局用的卡组 / 卡组被改过（`deckMeta.duelDeckForResume` 的两个结局）。
+   * ★ 这不是"没连上"：房间还在、服务端也认我，只是本地那一副牌回不来了 —— 说法要分开。
+   */
+  | { kind: "duel-resume-deck"; issue: "missing" | "changed" }
   | { kind: "code"; code: string };
 
 /** 被 ALREADY_IN_ROOM 挡住的那一下本来想干什么（退出那间房之后按原意重试一次） */
-type LobbyIntent = { kind: "create" } | { kind: "join"; code: string } | { kind: "match"; size: MatchSize };
+type LobbyIntent =
+  | { kind: "create" }
+  | { kind: "join"; code: string }
+  | { kind: "match"; size: MatchSize }
+  /**
+   * 创意对对碰的匹配（2026-11-29）：退出那间房之后按原意重新开一次 duel 匹配。
+   * ★ 与 `match` 分开：那一条重放的是**经典** `chooseMatch`（match4/match8），拿它重试会把
+   *   一个想玩对对碰的人送进经典队列 —— 规则不同、玩法不同，而且一句解释都没有。
+   */
+  | { kind: "duelMatch"; size: MatchSize };
 
 /**
- * 「开始匹配」那一刻记下的**卡组快照**（2026-11-29 阶段 3A）。
- * ★ 快照而不是 id：匹配期间用户去改卡组 / 删卡，这一局（下一轮真正建局时）用的还是按下键那一刻的卡。
- *   与 docs/app-pivot-plan.md §E2「进入匹配时快照完整 Card[] 到对局 store」同一条，只是这一轮先停在
- *   lobbyStore（真正的 duel 队列与建局下一轮接，见 startDuelSearch 的 ★★）。
+ * 「开始匹配」那一刻记下的**卡组快照**（2026-11-29 阶段 3A；联机接线在这一轮补上 `cards`）。
+ * ★ 快照而不是 id：匹配期间用户去改卡组 / 删卡，这一局用的还是按下键那一刻的卡。
+ *   与 docs/app-pivot-plan.md §E2「进入匹配时快照完整 Card[] 到对局 store」同一条。
+ * ★ `cards` 是服务端请求体要的**卡种表**（`{id,type}`，服务端没有卡目录）——3A 时只有 id，
+ *   联机复判「人物 ≥3 / 场景 ≥1 / 背景卡不参与」需要它；从账号卡库取一次快照，之后改卡不影响这一局。
  */
 export interface DuelSearchSnapshot {
   deckId: string;
   deckName: string;
   /** 按下「开始匹配」那一刻卡组里的卡 id（顺序就是卡组里的顺序） */
   cardIds: string[];
+  /** 卡片库里这些卡的卡种（只留参与对局的三种；服务端请求体的 `cards` 读它） */
+  cards: { id: string; type: string }[];
   size: MatchSize;
 }
 
@@ -217,24 +244,40 @@ export interface LobbyStore {
   /** 被 `ALREADY_IN_ROOM` 挡住的那一下本来想干什么（退出那间房之后按原意重试一次） */
   intent: LobbyIntent | null;
 
-  // ── 创意对对碰（阶段 3A：门面；队列与对局下一轮接）──────────────────────────
+  // ── 创意对对碰（阶段 3A 门面 + 2026-11-29 联机接线）──────────────────────────
   /** 预选页选中的卡组 id（null = 还没选；页面进屏时按"第一套合法卡组"兜底） */
   duelDeckId: string | null;
   /** 匹配准备页的 4 / 8 人（缺省 4，与经典对局同一个默认） */
   duelSize: MatchSize;
   /**
    * 「开始匹配」按下之后的那一份快照；null = 还没开始。
-   * ★★ 这一轮**不发任何请求**（duel 队列下一轮接）：它有值 = 匹配准备页翻到"匹配中"那一层，
-   *   界面上如实写「队列下一轮接入」而不是假装在排队。真正的 findMatch（mode: duel4/duel8）下一轮
-   *   从这里读 deckId / cardIds / size —— 这一份就是那一轮的接口。
+   * ★ 有值 = 匹配准备页翻到"匹配中"那一层（或匹配超时后停在那里，界面给「先用 AI 开一局」）。
+   *   真正的请求体从它来（`cards` / `cardIds` / `deckId`），见 `duelDeckRequestOf`。
    */
   duelSnapshot: DuelSearchSnapshot | null;
+  /** 服务端队列的当前一拍（等匹配的人数 / 还差几个）；null = 还没进队 / 已匹配 */
+  duelQueue: MatchTicket | null;
+  /** 联机已接通、真的进了 duel 队列（false = 还没开始 / 已经退回 AI 路线） */
+  duelSearchOnline: boolean;
+  /** 进队的时刻（0 = 没在等；60 秒超时按它算，与经典 `matchStartedAt` 同一条纪律） */
+  duelSearchAt: number;
+  /** duel 匹配那一屏自己的原因（与经典 `note` 分开：两套流程互不覆盖） */
+  duelNote: LobbyNote | null;
+  /** 服务端复判卡组的结论（`BAD_DECK` 的八个码之一；null = 没有） */
+  duelBadDeck: DuelDeckIssue | null;
 
   openLobby: () => void;
   /** 恢复联机局时房间已经没了：大厅底栏说「这一局的房间已经结束」（openLobby 会清 note，所以放在它之后调） */
   noteResumeGone: () => void;
   /** 恢复联机局时连不上回合服务：同样在大厅说一句，但记录留着（下次冷启动再试） */
   noteResumeOffline: () => void;
+  /** 重连时本机找不到那一局用的卡组 / 卡组被改过：大厅底栏说清（不是"没连上"） */
+  noteDuelResumeDeck: (issue: "missing" | "changed") => void;
+  /**
+   * duel 房已经开局、但本机那副牌对不上（卡组被删 / 被改）：**不能硬开**，退回大厅并说清。
+   * ★ 顺手退掉服务端房间：卡组锁死在这一局里，留着一间进不去的房只会让下一次匹配吃 ALREADY_IN_ROOM。
+   */
+  abortDuelRoom: (issue: "missing" | "changed") => void;
   /**
    * 关大厅。
    * ★ `keepRoom` = 这一下是**开局交接**，不是离开：服务端房间要留给回合引擎用（下一拍 rounds/start /
@@ -258,13 +301,27 @@ export interface LobbyStore {
   pickDuelSize: (size: MatchSize) => void;
   /**
    * 匹配准备页主键「开始匹配」。
-   * ★★ 这一轮**不发任何请求**（duel 队列下一轮接）：只把「按下键那一刻」的卡组快照记下来、
-   *   界面翻到"匹配中"那一层，并如实写「队列下一轮接入」。下一轮接队列时从这里拿快照去调
-   *   `api/game/rooms.findMatch`（mode: duel4 / duel8）—— 这一份就是接口。
+   * ★ 2026-11-29 联机接线：真的进服务端队列了 —— `POST /api/game/queue {mode:"duel4"|"duel8", deck}`。
+   *   经典匹配仍走 `findMatch(size)`（`{mode:"match4"|"match8"}`，一行不改）。
+   * ★ 先现问一次能力位（fresh）：大厅那份「联机已接通」可能是整场会话之前的结论；
+   *   没接通就停在准备页说一句「先用 AI 开一局」，不拿本机 AI 悄悄顶替队列（3B 的行为保留成退路按钮）。
+   * ★ 请求体由 `duelDeckRequestOf` 拼（唯一一处；hash 与服务端同一算法，见 duel/deckMeta.ts）。
    */
   startDuelSearch: (snapshot: Omit<DuelSearchSnapshot, "size">) => void;
-  /** 取消匹配中（回匹配准备页；什么都没发出去） */
+  /**
+   * 取消匹配中（回匹配准备页；服务端那一行队列也删掉）。
+   * ★ 只有**主动取消**走这里：匹配超时用 `duelTimedOut`（保留快照，好让玩家点「先用 AI 开一局」）。
+   */
   cancelDuelSearch: () => void;
+  /**
+   * duel 等匹配的一拍（`ui/useLobbyOnline` 每 2 秒调）。
+   * ★ 两拍一换与经典同一条：POST = 续队 + 撮合（duel 每一发都带 deck），GET = 只读状态
+   *   （匹配成功之后 POST 会回 409 ALREADY_IN_ROOM，要靠 GET 把房号读回来）。
+   * 返回值 = 下一拍还等不等（waiting）、已经进房（matched）、停拍（stop）。
+   */
+  pollDuelQueue: (refresh: boolean) => Promise<"waiting" | "matched" | "stop">;
+  /** duel 等匹配到 60 秒：停拍、取消排队，保留快照并在界面上给「先用 AI 开一局」 */
+  duelTimedOut: () => void;
   /** 匹配准备 / 匹配中 → 回卡组预选页（换一套卡组） */
   backToDuelDeck: () => void;
   /**
@@ -458,6 +515,20 @@ const PUBLIC_LIST_IDLE = {
 };
 const PUBLIC_STATE_RESET = { ...PUBLIC_LIST_IDLE, publicState: "waiting" as RemoteRoomState };
 
+/**
+ * 离开 duel 匹配 / 重进大厅时把匹配那一层清成的样子（2026-11-29）。
+ * ★ 与 PUBLIC_LIST_IDLE 同一条：定义在一处、几个 set 共用 —— 漏清一格就是"关掉大厅再打开，
+ *   还在转圈等一场已经取消的匹配"。
+ * ★ `duelSnapshot` 不在里面：预选页的选择与"按过开始匹配"是两件事，各屏自己决定清不清。
+ */
+const DUEL_SEARCH_RESET = {
+  duelQueue: null as MatchTicket | null,
+  duelSearchOnline: false,
+  duelSearchAt: 0,
+  duelNote: null as LobbyNote | null,
+  duelBadDeck: null as DuelDeckIssue | null,
+};
+
 /** 开一间本机房间（AI 补位；联机不可用 / 中途掉线时退回它）。 */
 function localRoomOf(size: number, codeSeed = freshSeed()): LobbyRoom | null {
   const created = createRoom({ code: roomCodeOf(createRng(codeSeed)), hostId: LOCAL_SEAT_ID, size, online: false });
@@ -539,6 +610,108 @@ export const useLobby = create<LobbyStore>((set, get) => {
     adoptRemote(remote);
   };
 
+  // ────────────────────────── 创意对对碰：匹配（2026-11-29 联机接线）──────────────────────────
+  /**
+   * 一份快照 → 服务端请求体（唯一一处；`deckMeta.duelDeckRequestOf` 算 hash）。
+   * ★ 返回 null = 这张快照拼不出卡组（没有 id / 一张卡都没有）：调用方按"卡组还没选好"拦，
+   *   绝不发一个空 deck 上去（服务端会回 BAD_DECK empty-deck，界面上只是多一句红字）。
+   */
+  const duelRequestFor = (snapshot: DuelSearchSnapshot) =>
+    duelDeckRequestOf({
+      deck: { id: snapshot.deckId, name: snapshot.deckName, cardIds: snapshot.cardIds },
+      cards: snapshot.cards,
+    });
+
+  /**
+   * `ALREADY_IN_ROOM` 的**唯一出口**（duel 匹配，2026-11-29）：服务端回包里那间房的码可能是
+   * 我们刚被撮合进去的 duel 房（撮合是在别人的请求里发生的）—— 读一次快照，我是成员、规则是 duel
+   * 就直接进房；不是的话回 false，交给调用方按"你还在别的房"说。
+   * ★ 为什么不只靠 `GET /api/game/queue`：撮合与回滚在服务端是两拍（并发撮合的抖动窗口里，
+   *   队列行可能被放回 waiting 而房间已经建好）—— 真机验收就撞上了：房间 4 个人都在，队列行却是
+   *   waiting，客户端于是停在"你还在房间 X"。房间快照才是「我在不在这一局」的唯一事实。
+   */
+  const enterDuelRoomByCode = async (code: string): Promise<boolean> => {
+    const res = await readRoom(code);
+    if (!get().open || get().screen !== "duelMatch" || !get().duelSnapshot) return false;
+    if (!res.ok) return false;
+    const remote = res.value;
+    if (remote.rules !== "duel") return false;
+    if (!remote.members.some((member) => member.userId === myUserId())) return false;
+    set({ duelQueue: null, duelSearchOnline: false, duelSearchAt: 0, busy: false, duelNote: null, duelBadDeck: null });
+    adoptRemote(remote);
+    void cancelMatch();
+    return true;
+  };
+
+  /** duel 匹配 / 进房失败 → 底栏那一句 + 停拍（与经典 `noteOfFailure` 同一分工，只是多一格卡组原因）。 */
+  const applyDuelFailure = (res: RoomsFailure) => {
+    if (res.reason === "code" && res.code === "BAD_DECK" && res.deckIssue) {
+      // 服务端复判的八个码之一：结构带回来，说人话交给 duelReasons
+      const issue = duelDeckIssueOfServer(res.deckIssue) ?? { code: "empty-deck" as const };
+      set({
+        duelBadDeck: issue,
+        duelNote: { kind: "duel-deck", issue },
+        duelQueue: null,
+        duelSearchOnline: false,
+        duelSearchAt: 0,
+        busy: false,
+      });
+      return;
+    }
+    // ALREADY_IN_ROOM：账号还挂在某间房（上一次没退成功 / 另一台设备开的）→ 给「退出那间房」+ 原意重试
+    const stuck = res.reason === "code" && res.code === "ALREADY_IN_ROOM";
+    set({
+      duelQueue: null,
+      duelSearchOnline: false,
+      duelSearchAt: 0,
+      busy: false,
+      duelNote: noteOfFailure(res),
+      ...(stuck
+        ? { stuckRoomCode: res.roomCode ?? null, intent: { kind: "duelMatch" as const, size: get().duelSize } }
+        : {}),
+    });
+  };
+
+  /**
+   * duel 匹配成功 → 进房间屏（与经典 matched 同一个落地：服务端快照 / 没有就再读一次）。
+   * ★ 认 `rules === "duel"` 这一格：duel 队列里不该出现经典房（分池），真出现了宁可停下
+   *   （回一句参数不对）也不把玩家开进一局金币 / 扣血的经典对局 —— 那种"进去了但玩法不对"最坏。
+   * ★ 进房之后**不退房**：由 useLobbyOnline 等房主开局，开局那一刻 `startDuelOnlineFromLobby` 接班。
+   */
+  const enterDuelMatched = async (ticket: MatchTicket) => {
+    if (!get().open || get().screen !== "duelMatch" || !get().duelSnapshot) return;
+    let remote = ticket.room;
+    if (!remote && ticket.code) {
+      const res = await readRoom(ticket.code);
+      if (!get().open || get().screen !== "duelMatch" || !get().duelSnapshot) return;
+      if (!res.ok) {
+        applyDuelFailure(res);
+        return;
+      }
+      remote = res.value;
+    }
+    if (!remote) {
+      set({ duelQueue: null, duelSearchOnline: false, duelSearchAt: 0, busy: false, duelNote: { kind: "offline" } });
+      return;
+    }
+    if (remote.rules !== "duel") {
+      // 分池之外的房间：客户端不代跑经典规则。队列行收掉，别让它 10 分钟后又把同一个房号递回来。
+      void cancelMatch();
+      set({
+        duelQueue: null,
+        duelSearchOnline: false,
+        duelSearchAt: 0,
+        busy: false,
+        duelNote: { kind: "code", code: "BAD_MODE" },
+      });
+      return;
+    }
+    set({ duelQueue: null, duelSearchOnline: false, duelSearchAt: 0, busy: false, duelNote: null, duelBadDeck: null });
+    adoptRemote(remote);
+    // 队列行（含撮合成功那一行）收掉：服务端留 10 分钟，不清下一次排队会读到旧房号。
+    void cancelMatch();
+  };
+
   return {
     open: false,
     screen: "home",
@@ -564,6 +737,7 @@ export const useLobby = create<LobbyStore>((set, get) => {
     duelDeckId: null,
     duelSize: 4,
     duelSnapshot: null,
+    ...DUEL_SEARCH_RESET,
 
     openLobby: () => {
       // 上一间联机房 / 队列还挂着的话先收掉（结束对局回来的那条路）；收不掉也照样开大厅
@@ -591,6 +765,7 @@ export const useLobby = create<LobbyStore>((set, get) => {
         duelDeckId: null,
         duelSize: 4,
         duelSnapshot: null,
+        ...DUEL_SEARCH_RESET,
         // ★ 2026-11-28：打开大厅时把「联机已接通」打回未知，等下面那一发**真刷新**回来再写。
         //   不清的话，上一场会话的结论会一直挂在右上角；玩家看到的就是"大厅说已接通、进匹配说 AI 补位"。
         serverOnline: null,
@@ -602,6 +777,32 @@ export const useLobby = create<LobbyStore>((set, get) => {
     noteResumeGone: () => set({ note: { kind: "resume-gone" } }),
 
     noteResumeOffline: () => set({ note: { kind: "resume-offline" } }),
+
+    noteDuelResumeDeck: (issue) => set({ duelNote: { kind: "duel-resume-deck", issue } }),
+
+    abortDuelRoom: (issue) => {
+      const code = get().remoteRoom?.code ?? null;
+      // 先把界面收掉（不把人留在"正在开一局开不起来的房"里），再尽力退房
+      set({
+        screen: "home",
+        mode: null,
+        matchSize: null,
+        room: null,
+        online: false,
+        remoteRoom: null,
+        queue: null,
+        matchStartedAt: 0,
+        rejection: null,
+        inviteOpen: false,
+        busy: false,
+        note: null,
+        roomSyncedAt: 0,
+        roomFailStreak: 0,
+        ...DUEL_SEARCH_RESET,
+        duelNote: { kind: "duel-resume-deck", issue },
+      });
+      if (code) void leaveRemoteRoom(code);
+    },
 
     closeLobby: (opts) => {
       if (opts?.keepRoom) {
@@ -633,6 +834,7 @@ export const useLobby = create<LobbyStore>((set, get) => {
         duelDeckId: null,
         duelSize: 4,
         duelSnapshot: null,
+        ...DUEL_SEARCH_RESET,
       });
     },
 
@@ -659,6 +861,7 @@ export const useLobby = create<LobbyStore>((set, get) => {
         note: null,
         busy: false,
         duelSnapshot: null,
+        ...DUEL_SEARCH_RESET,
         queue: null,
         matchStartedAt: 0,
       });
@@ -671,6 +874,7 @@ export const useLobby = create<LobbyStore>((set, get) => {
         note: null,
         busy: false,
         duelSnapshot: null,
+        ...DUEL_SEARCH_RESET,
         queue: null,
         matchStartedAt: 0,
       });
@@ -681,22 +885,132 @@ export const useLobby = create<LobbyStore>((set, get) => {
     pickDuelSize: (size) => set({ duelSize: size }),
 
     startDuelSearch: (snapshot) => {
-      // ★★ 这一轮这里**没有网络请求**：duel 队列下一轮接（见接口注释）。按下键 = 记快照 +
-      //   界面翻到"匹配中"那一层；取消 = 把快照扔掉，什么都没发出去。
+      // ★ 按下「开始匹配」= 真的进服务端队列（经典那条路 `chooseMatch` 一行不改）。
+      //   先记快照（匹配中那一层读它），再现问一次能力位，最后把请求体交给 findDuelMatch。
+      //   快照里有 `cards`（卡种表）：服务端靠它复判人物 ≥3 / 场景 ≥1，而不是只看张数。
+      if (get().busy) return;
+      const merged: DuelSearchSnapshot = { ...snapshot, size: get().duelSize };
       set({
-        duelSnapshot: { ...snapshot, size: get().duelSize },
+        duelSnapshot: merged,
+        ...DUEL_SEARCH_RESET,
         rejection: null,
         note: null,
-        busy: false,
+        busy: true,
       });
+      void (async () => {
+        const online = await get().refreshOnline({ fresh: true });
+        // await 之间玩家可能已经取消 / 换了人数 / 离开这一屏
+        if (!get().open || get().screen !== "duelMatch" || get().duelSnapshot?.deckId !== merged.deckId) {
+          set({ busy: false });
+          return;
+        }
+        if (!online) {
+          // 没接通：留在准备页说一句，**不**拿本机 AI 悄悄顶替 —— 玩家点的是"匹配"。
+          // 「先用 AI 开一局」那颗退路键由界面摆（3B 的本机对局仍可玩）。
+          set({ busy: false, duelSearchOnline: false, duelSearchAt: 0, duelNote: { kind: "offline" } });
+          return;
+        }
+        const deck = duelRequestFor(merged);
+        if (!deck) {
+          set({
+            busy: false,
+            duelBadDeck: { code: "empty-deck" },
+            duelNote: { kind: "duel-deck", issue: { code: "empty-deck" } },
+          });
+          return;
+        }
+        // 先翻到"匹配中"再发第一发：请求在路上这几百毫秒里界面不该还停在准备页
+        set({ busy: false, duelSearchOnline: true, duelSearchAt: Date.now() });
+        const mode = merged.size === 8 ? "duel8" : "duel4";
+        const res = await findDuelMatch(mode, deck);
+        // 这一发在路上时玩家可能已经取消（snapshot 清空）：那一份结果作废，别把人拉进一间房
+        if (!get().open || get().screen !== "duelMatch" || !get().duelSnapshot) {
+          set({ busy: false });
+          return;
+        }
+        if (!res.ok) {
+          // 刚被撮合进房（撮合是在别人请求里发生的），但队列行已经不可靠：直接按房号读快照认房
+          if (res.reason === "code" && res.code === "ALREADY_IN_ROOM" && res.roomCode) {
+            if (await enterDuelRoomByCode(res.roomCode)) return;
+          }
+          applyDuelFailure(res);
+          return;
+        }
+        if (res.value.status === "matched") {
+          await enterDuelMatched(res.value);
+          return;
+        }
+        set({ duelQueue: res.value });
+      })();
     },
 
-    cancelDuelSearch: () => set({ duelSnapshot: null }),
+    cancelDuelSearch: () => {
+      // 主动取消：服务端那一行也删掉（不删的话它会再挂 90 秒心跳 / 10 分钟撮合寿命）
+      void cancelMatch();
+      set({ duelSnapshot: null, ...DUEL_SEARCH_RESET, busy: false });
+    },
+
+    pollDuelQueue: async (refresh) => {
+      const { open, screen, duelSnapshot, duelSearchOnline } = get();
+      if (!open || screen !== "duelMatch" || !duelSnapshot || !duelSearchOnline) return "stop";
+      const deck = duelRequestFor(duelSnapshot);
+      if (!deck) {
+        set({
+          duelSearchOnline: false,
+          duelSearchAt: 0,
+          duelQueue: null,
+          duelBadDeck: { code: "empty-deck" },
+          duelNote: { kind: "duel-deck", issue: { code: "empty-deck" } },
+        });
+        return "stop";
+      }
+      const mode = duelSnapshot.size === 8 ? "duel8" : "duel4";
+      const res = refresh ? await findDuelMatch(mode, deck) : await readQueue();
+      if (!get().open || get().screen !== "duelMatch" || !get().duelSnapshot) return "stop";
+      if (!res.ok) {
+        // 匹配成功之后本人已经在房里：POST 回 409 ALREADY_IN_ROOM，靠 GET 把房号读回来
+        //（与经典 pollQueue 同一形状的坑，见 api/game/rooms.findMatch 的 ★★）。
+        if (refresh && res.reason === "code" && res.code === "ALREADY_IN_ROOM") {
+          const q = await readQueue();
+          if (!get().open || get().screen !== "duelMatch") return "stop";
+          if (q.ok && q.value.status === "matched") {
+            await enterDuelMatched(q.value);
+            return "matched";
+          }
+        }
+        // 队列行不可靠（并发撮合的抖动窗口）时按 409 带回的房号直接读房间快照认房
+        if (res.reason === "code" && res.code === "ALREADY_IN_ROOM" && res.roomCode) {
+          if (await enterDuelRoomByCode(res.roomCode)) return "matched";
+        }
+        applyDuelFailure(res);
+        return "stop";
+      }
+      if (res.value.status === "matched") {
+        await enterDuelMatched(res.value);
+        return "matched";
+      }
+      set({ duelQueue: res.value });
+      return "waiting";
+    },
+
+    duelTimedOut: () => {
+      if (get().screen !== "duelMatch" || !get().duelSearchOnline) return;
+      // 60 秒到点：取消排队，但**保留快照** —— 界面上那颗「先用 AI 开一局」还要它
+      void cancelMatch();
+      set({
+        duelSearchOnline: false,
+        duelSearchAt: 0,
+        duelQueue: null,
+        busy: false,
+        duelNote: { kind: "queue-timeout" },
+      });
+    },
 
     backToDuelDeck: () => {
       set({
         screen: "duelDeck",
         duelSnapshot: null,
+        ...DUEL_SEARCH_RESET,
         rejection: null,
         note: null,
         busy: false,
@@ -1058,7 +1372,9 @@ export const useLobby = create<LobbyStore>((set, get) => {
     },
 
     backHome: () => {
-      const { online, screen, remoteRoom } = get();
+      const { online, screen, remoteRoom, duelSearchOnline } = get();
+      // duel 等匹配时 online 是 false（那是经典那一层的字段）：这里单独收一次队列行
+      if (screen === "duelMatch" && duelSearchOnline) void cancelMatch();
       set({
         screen: "home",
         mode: null,
@@ -1078,6 +1394,7 @@ export const useLobby = create<LobbyStore>((set, get) => {
         roomFailStreak: 0,
         // 回大厅 = 那一次"准备匹配"作废（卡组选择留着：再进预选页还是这一套）
         duelSnapshot: null,
+        ...DUEL_SEARCH_RESET,
       });
       // 「取消」/「回大厅」= 主动收手：服务端那一步在状态清掉之后再发（失败时底栏补一句，
       // 而不是把人留在"正在离开"里；房间寿命 / 排队心跳是服务端那边的兜底）
@@ -1353,7 +1670,14 @@ export const useLobby = create<LobbyStore>((set, get) => {
         if (intent?.kind === "create") get().chooseRoom();
         else if (intent?.kind === "join") get().joinByCode(intent.code);
         else if (intent?.kind === "match") get().chooseMatch(intent.size);
-        else set({ note: { kind: "in-room", code: null } });
+        else if (intent?.kind === "duelMatch") {
+          const snap = get().duelSnapshot;
+          if (snap) {
+            const { size, ...rest } = snap;
+            void size;
+            get().startDuelSearch(rest);
+          } else set({ duelNote: { kind: "in-room", code: null } });
+        } else set({ note: { kind: "in-room", code: null } });
         return false;
       }
       const res = await leaveRemoteRoom(code);
@@ -1370,6 +1694,14 @@ export const useLobby = create<LobbyStore>((set, get) => {
       if (intent?.kind === "create") get().chooseRoom();
       else if (intent?.kind === "join") get().joinByCode(intent.code);
       else if (intent?.kind === "match") get().chooseMatch(intent.size);
+      else if (intent?.kind === "duelMatch") {
+        const snap = get().duelSnapshot;
+        if (snap) {
+          const { size, ...rest } = snap;
+          void size;
+          get().startDuelSearch(rest);
+        } else set({ duelNote: { kind: "in-room", code: null } });
+      }
       return true;
     },
 

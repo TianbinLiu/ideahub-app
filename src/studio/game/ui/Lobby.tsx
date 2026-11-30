@@ -113,6 +113,8 @@ export default function Lobby() {
   const joinCode = useLobby((s) => s.joinCode);
   /** 「创意对对碰」匹配准备页：按下「开始匹配」之后的那一份快照（null = 还没按） */
   const duelSnapshot = useLobby((s) => s.duelSnapshot);
+  /** 「创意对对碰」匹配那一屏自己的原因（与经典 note 分开，别让两个玩法互相覆盖） */
+  const duelNote = useLobby((s) => s.duelNote);
   /** 「公开这间房（别人能搜到）」开关（建房时用；缺省关。服务端建房参数 `visibility`） */
   const publicRoomOn = useLobby((s) => s.publicRoomOn);
   /** 公开房列表那一屏的原因（与底栏共用一句人话；列表自己的错误也走这里） */
@@ -564,6 +566,9 @@ export default function Lobby() {
           </GameBtn>
         )}
       </>
+    ) : duelNote ? (
+      // 对对碰自己那一句（重连时卡组不在本机 / 卡组被改过）：与经典 note 分开，说法也不同
+      <p className="text-center text-[10px] leading-snug text-slate-300">{lobbyNoteText(duelNote)}</p>
     ) : publicNote ? (
       <>
         <p className="text-center text-[10px] leading-snug text-slate-300">{lobbyNoteText(publicNote)}</p>

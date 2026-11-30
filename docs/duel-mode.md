@@ -485,3 +485,178 @@ DuelSeatState = { deckId, deckName, cardIds, draft /* 6 段 × 5 张 */, dealt, 
    占位片）；排行榜照着累计段分排。
 10. **券**：与经典**同一套**（`gameTickets`），出片那一发照旧扣券 / 扣 token；**不另开"对对碰券"**。
 
+---
+
+## 10. 联机接线（2026-11-29，`feat/duel-matchmaking`）
+
+> 服务端那一半已合并部署（server PR #167，健康端点 `gameDuel: true`，队列 `duel4` / `duel8` 分池）。
+> 这一节是 App 侧的接线：**匹配请求、hash、开局分流、能力位、错误码、重连**六件事，外加构建门禁。
+> **经典对局的匹配 / 房间 / 规则 / 计分一行都没改**：`findMatch(size)` 仍然只发 `{mode:"match4"|"match8"}`。
+
+### 10.1 匹配请求体（唯一实现 `duel/deckMeta.duelDeckRequestOf`）
+
+「开始匹配」→ `lobbyStore.startDuelSearch` → `api/game/rooms.findDuelMatch(mode, deck)`
+→ `POST /api/game/queue`：
+
+```jsonc
+{ "mode": "duel4",            // 4 人 = duel4、8 人 = duel8（与 match4/match8 **分池**，不能互代）
+  "deck": {
+    "id": "deck-abc",         // 必填
+    "name": "夜航四人组",
+    "cardCount": 42,          // 有效卡（三种卡种）去重后的张数
+    "hash": "2f6ac4bc",       // 见 §10.2
+    "cardIds": ["c1", "c2"],  // 去重；服务端用它判重复 / 认不出 / hash
+    "cards": [{ "id": "c1", "type": "character" }], // 卡种表（服务端没有卡目录）
+    "counts": { "character": 3, "scene": 1, "prop": 38 }
+  } }
+```
+
+- **每一发续队都带 `deck`**（POST 既是续队也是撮合）；只第一发带的话服务端排队行上的卡组会被清成空。
+- `cards` 带账号卡库认得出的**每一张**（含背景 / 风格卡）：漏掉它们服务端只能报 `unknown-card`，
+  而本地报的是 `unsupported-kind` —— 同一个坏卡组两种说法。它们不计进 `cardCount` / `counts`。
+- 经典对局不带这个字段：`findMatch(size)` 的请求体逐字节不变（服务端对经典模式整份忽略 `deck`）。
+
+### 10.2 hash（`duel/deckMeta.deckHashOf`，与服务端 `config/gameDuel.deckHashOf` 逐字节一致）
+
+- 算法：**FNV-1a 32 位**；对**去重、排序后**的卡 id 用 `"\n"` 连接算；输出 8 位小写 hex。
+- 排序 ⇒ 同一套卡换顺序 = 同一个 hash；去重 ⇒ 重复卡不参与（重复本身另有 `duplicate-card` 码）。
+- 固定用例（服务端代码算出来的，App `check-game-duel` §12 与本文同一张表）：
+
+  | cardIds | hash |
+  |---|---|
+  | `["c1","c2","c3"]` | `4abcb948` |
+  | `["c3","c1","c2","c1"]`（换序 + 重复） | `4abcb948` |
+  | `["deck-a-c0","deck-a-c1","deck-a-c2","deck-a-c3"]` | `fbca2875` |
+  | `["b","a","a","c"]` | `d5eb74f7` |
+  | `[]` | `811c9dc5`（FNV 偏移基数） |
+
+- **跨两端一致性怎么保证**：① 算法逐字节照服务端实现（`Math.imul` 32 位乘法、`>>> 0` 收尾）；
+  ② 上面四条固定用例是**拿服务端 `deckHashOf` 实算出来的**，App 侧门禁直接钉住 —— 改算法这一处会红；
+  ③ 服务端收到 `hash` + `cardIds` 会**自己再算一遍**，对不上按 `unknown-card` 拒（`BAD_DECK`），
+  所以即使哪天两端漂了，症状是匹配被拒而不是"用错卡组开局"；
+  ④ 门禁还断言 `hash === deckHashOf(cardIds)`（请求体内部自洽）。
+- 服务端只落元数据 `{id,name,cardCount,hash,counts}`，**不存 cardIds**（卡是玩家本机事实，
+  快照会回给同屋其他人）。重连靠 id / hash 找回本地那一副，见 §10.6。
+
+### 10.3 开局分流（匹配成功 / 房间开局 / 重连同一判据）
+
+**判据 = 房间的 `rules`**（`room.rules === "duel"`；老服务端没这一位时按模式 `duel4` / `duel8` 补）：
+
+| 分支 | 走的函数 | 为什么 |
+|---|---|---|
+| duel | `ui/startFromLobby.startDuelOnlineFromLobby` → `game/store.startDuelGame` → `duelGame.createDuelGame` | 6 段 / 每段 5 张手牌 / 无金币 / 无商店 / 无事件 / 无风格 / 不扣血；**一次 `beginRound` 都不调** |
+| classic | `ui/startFromLobby.startOnlineFromLobby`（原样） | 经济流程 / 扣血淘汰 / 事件 / 商店全部照旧 |
+
+- 分流点在 `ui/useLobbyOnline`（房间 `playing` 后铺回合那一拍）与 `ui/resumeOnlineGame`（重连），
+  两处读同一个 `rules`；**不拿"玩家从哪个入口进来"判**。
+- 联机 duel 的 `state.players` 仍用本机 id（`me` / `ai-N`），服务端 userId 只活在 `online.myUserId`；
+  **不替真人对手跑 `aiDuelPlay`**（对手在别的设备上交片，本机替他们演只会与 `rounds/entries` 打架）。
+- 服务端翻段 → `game/store.beginOnlineRound` 的 duel 分支 → `duelGame.beginOnlineDuelRound`
+  （清台 → 段 +1 → 发那 5 张）；**不掉进经典的 `beginOnlineRound`**（发金币 / 刷商店 / 抽事件）。
+- 结算：`applyOnlineSettlement` 的 duel 分支只换 `phaseScores` 账本 / 阶段 / 胜者，
+  **不写 hp / damage / eliminated**（服务端那三格在 duel 里根本不出现，照经典算会得到 `NaN`）。
+- 排行榜关闭：联机 duel **不**在本机 `nextDuelSegment`（段由服务端 `rounds/next` 翻）。
+
+### 10.4 能力位缺失 → 藏掉主卡
+
+- 健康端点 `gameDuel` → `data/serverCaps.gameDuel` + `serverGameDuel()`；
+- 判据只有零依赖的 `duel/lobbyGate.duelLobbyCardVisible`：`true` 摆，`false` / `null` **都藏**
+  （任务点名"读不到时藏掉主卡，不要点进去报错"）；藏掉时首屏留一句「这台服务器还没开放『创意对对碰』」。
+- dev / 离线包（`noServerLayer`）的 `ALL.gameDuel = true`：主卡照摆，进的是**本机 AI 对局**（3B 那条路）。
+- `GAME_DUEL=off` 急停时服务端 `gameDuel: false` → 主卡消失；已经在打的 duel 局不受影响。
+
+### 10.5 错误码 → 人话
+
+- `400 BAD_DECK` + 8 个原因码（与 App `DuelDeckIssueCode` 同名）：`duel/duelReasons.duelDeckIssueOfServer`
+  1:1 映射到 `DuelDeckIssue`，说人话仍走 `duelDeckIssueText`（服务端回的 `need` / `actual` / `cardIds` 原样用）；
+  前缀「服务器说这套卡组不能用：」。只回一个码、没带结构的老版本退 `roomCodeText("BAD_DECK")` 那一句。
+- `409 DECK_LOCKED` → 「本局卡组已锁定：这一局用的还是进房时那一套，换组要等下局（或退出这间房重进）」。
+- `503 GAME_DUEL_OFF` → 「这台服务器把创意对对碰关掉了：这一轮先玩经典对局」。
+- 这三个码加进了 `api/game/rooms.GAME_CODES`（业务码，不能含混成"没连上"）。
+
+### 10.6 重连（`roomCode + playerId + round`）
+
+刷新 / 杀进程回来：`ui/OnlineResumeGate` → `ui/resumeOnlineGame`：
+
+1. `GET /api/game/rooms/:code` → 房间还在、我在成员表、`rules === "duel"`；
+2. `GET /api/game/rooms/:code/rounds/current` → 当前 `round` / `phase`（服务端已支持）；
+3. 卡组：房间快照 `members[].deck`（只有 `{id,name,cardCount,hash}`）→ 本地 `myDecks()` 按
+   **id、再按 hash** 找回同一副（`duel/deckMeta.duelDeckForResume`）。对不上 → **不硬开**：
+   底栏说「这一局用的卡组已经不在本机 / 被改过了」，记录清掉，人回大厅；
+4. 建局：`startDuelSeed = duelSeedOf(roomCode, playerId)`（**不含 round**：6 段牌是一次抽好的，
+   种子随段变就会抽出另一副牌），`resumeRound = round` → `createDuelGame` 后
+   `beginOnlineDuelRound` 逐段补到当前段（清台 + 重发那 5 张），再 `roundsStore.begin` 接上服务端回合；
+5. 段内状态（展映 / 投票）由 `useOnlineRounds` 的轮询 / SSE 推到本机，不需要客户端另存一份。
+
+> ⚠ 重连只恢复**段与手牌**：这一局已经交过的片、点赞、投票在服务端，本机那一份不重建；
+> 桌面（摆到一半的卡）是轻量重连的取舍（与经典同一条：本机事实不落盘）。
+
+### 10.7 构建门禁（`scripts/check-game-duel.mjs` §12）
+
+- **匹配请求体形状**：七个字段名 / 顺序、`cardIds` 去重、`cards` 带卡种（含背景卡让服务端判 unsupported）、
+  `cardCount` / `counts` 只算有效卡、空卡组拼不出请求体；
+- **hash 与服务端一致**：四条**服务端算出来的**固定用例 + 换序 / 重复 / 8 位小写 hex / 请求体自洽；
+- **能力位缺失时主卡隐藏**：`duelLobbyCardVisible(true|false|null)` = `true|false|false`；
+- 另加：重连卡组按 id / hash 找回的三个结局，重连种子的确定性，`beginOnlineDuelRound` 与单机逐段推进
+  得到同一份手牌、回头 / 超 6 段不动。
+
+`npm run build` / `npm run check:all` 全绿；`check-import-direction` 的零依赖表加入
+`duel/deckMeta.ts` 与 `duel/lobbyGate.ts`。
+
+### 10.8 验收记录（模拟器 + 真实服务端）
+
+见本文 §11「联机接线验收」—— 截图与读数在 `.tmp-accept-net/`（不进仓库）。
+
+---
+
+## 11. 联机接线验收（2026-11-29，模拟器 + 已部署服务端）
+
+**环境**：`emulator-5554`（Android 16，864×360 dpr 2.625，横屏）+ 本分支 production debug 包
+（`VITE_API_BASE=https://api.ideahubs.org`，健康端点当时 `gameDuel: true`）。
+四个**真实服务端账号**（`1129neta/b/c/d`）：a 在模拟器上跑 App（房主），b/c/d 用同一份队列契约
+（`POST /api/game/queue {mode:"duel4", deck}`）进同一池。**服务端撮合出真房 `TXZ7BB`（4/4 真人，
+`rules:"duel"`）**，a 在房间屏点「开始对局」→ `rounds/start` → 本机 `createDuelGame` → 第 1 段。
+
+> 坦白：**只有 a 这一台 App 进了对局屏**；b/c/d 三个账号只进队列、不跑 App（服务端成员齐 4 人，
+> 但另外三端没有客户端画面）。双端同屏（两个 App 同时在段 1）这一轮**没跑到**。
+
+### 11.1 匹配请求体（真机抓包）
+
+CDP `Network.requestWillBeSent` 抓到实际发出的 `POST /api/game/queue`（完整一份在
+`.tmp-accept-net/match-request.json`，卡 id 清单已截短）；每一拍续队都带同一份 `deck`：
+
+```jsonc
+{ "mode": "duel4",
+  "deck": { "id": "6b0cfb74676346e5c8393d6c", "name": "夜航四人组",
+            "cardCount": 42, "hash": "f6b53962",
+            "cardIds": ["1129net-a-sc-0", "… 共 42 张 …"],
+            "cards": [{ "id": "1129net-a-sc-0", "type": "scene" }, "… 共 42 项 …"],
+            "counts": { "character": 5, "scene": 3, "prop": 34 } } }
+```
+
+服务端回 200 `waiting`（1/4），撮合那一拍回 `matched` + 房号 —— 请求体形状 / hash 与 §10.1–10.2 一致。
+另：b/c/d 用同一份 `{mode, deck}`（`hash` 由 App 同一算法算出）进队，三次都 200，说明服务端认这份请求体。
+
+### 11.2 读数和截图（`.tmp-accept-net/shots/`）
+
+| # | 截图 | 读数 |
+|---|---|---|
+| 1 | `01-duel-matching.png` | 屏 `duelMatch`，标题「正在匹配对手…」，`4 人池：1 / 4 人 · 还差 3 个`，联网点「联机已接通」 |
+| 2 | `02-duel-seg1.png` | `mode:"duel"`、`round:1`、`phase:"create"`、**手牌 5**（`scene, role, role, item, item`）、废纸篓 0、金币 0、HP 100；HUD「段 1/6 · 手牌 5 · 废纸篓 0」，**没有金币 / 商店键** |
+| 3 | `03-duel-reconnect.png` | 服务端推到第 2 段后 `location.reload()` → 恢复闸按 `roomCode+playerId+round` 重连：`round:2`、手牌 5、废纸篓 5、金币 0；HUD「段 2/6 · 手牌 5 · 废纸篓 5」 |
+| 4 | `04-capability-hidden.png` | CDP 把 `GET /api/ark/health` 截成**没有 `gameDuel`** 的一份 → 大厅只剩「经典对局」，`data-lobby-duel-available="0"`、`duelCard:false`、`classicCard:true`，并显示「这台服务器还没开放『创意对对碰』」 |
+
+`readings.json` 关键读数（页面错误 0 条）：`seg1 {round:1, hand:5}` /
+`reconnect {round:2, hand:5, trash:5, gold:0}` / `capOff {duelCard:false, classicCard:true}`；
+服务端推段用四个账号的 API：entries ×4 → screening → voting → settle → next 全部 200。
+
+### 11.3 本轮没验到的（风险）
+
+- **两个 App 同时进段 1** 没跑到（见上面坦白）；双端段内同步（谁交片 / 谁点赞 / 投票进度）仍需补验。
+- 服务端并发撮合有一个抖动窗口：队列行被另一拍回滚成 `waiting`、房间却已经建好 —— 客户端收到
+  `ALREADY_IN_ROOM` 后**不能只信 `GET /queue`**。本轮的修法是「按 409 带回的房号读房间快照认房」
+  （`lobbyStore.enterDuelRoomByCode`，真机验收就是撞到这个才进房）；服务端那一侧建议另开一条修。
+- duel 的在线节拍界面（PhaseBar）复用经典联机那一条，文案仍写「回合 / 开始展映」而不是「段 / 投票」；
+  功能键（服务端推进 / 结算）是对的，纯文案待收。
+- 段内刷新只恢复段与手牌；桌面摆到一半的卡不恢复（与经典轻量重连同一条取舍）。
+

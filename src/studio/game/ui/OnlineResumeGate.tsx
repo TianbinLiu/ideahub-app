@@ -46,7 +46,9 @@ export default function OnlineResumeGate() {
       // 恢复不了：落回大厅，把原因留在底栏（不是一张空桌面）
       useLobby.getState().openLobby();
       if (outcome === "gone") useLobby.getState().noteResumeGone();
-      else useLobby.getState().noteResumeOffline();
+      else if (outcome === "duel-deck-missing" || outcome === "duel-deck-changed") {
+        useLobby.getState().noteDuelResumeDeck(outcome === "duel-deck-missing" ? "missing" : "changed");
+      } else useLobby.getState().noteResumeOffline();
     });
   }, [done, path, navigate]);
 
