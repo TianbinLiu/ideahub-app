@@ -99,6 +99,15 @@ const ZERO_DEP = [
   // 大厅首屏「创意对对碰」主卡摆不摆的能力位判据（2026-11-29）：false / null 都藏，
   // ★ 零依赖；check-game-duel 跑三种取值，界面只画不判。
   "src/studio/game/duel/lobbyGate.ts",
+  // 段内桌面快照的**线上形状** + 「重连用哪一份」的判据（2026-11-30 跨设备恢复，服务端 PR #168）：
+  // scripts/check-game-duel-seat.mjs 直接 import 它跑正反例（形状 / 卡组闸 / 服务端优先 / 本机兜底 / 空桌）。
+  // ★ 值引用只有 rules.TABLE_ROLE_SLOTS 与 draft.isDuelFallbackCard（都在这张表里）；api 层的两个
+  //   快照解析也值引它 —— 所以它必须零依赖，不能撞上 store / React。
+  "src/studio/game/duel/seatTable.ts",
+  // 桌面快照的**节流上报**（2026-11-30）：纯逻辑（只 import type），计时器与发送函数注入 ——
+  // scripts/check-game-duel-seat.mjs 用假计时器钉住"5 次连续摆卡 ≤2 条 PUT"与三种错误策略。
+  // 认识 api 的那一份在 seatUploader.ts（api/client 读 import.meta.env，Node 里起不来）。
+  "src/studio/game/duel/seatSync.ts",
 ];
 /** ③′ 零 store 依赖（纯函数、不认识 store，但可以用同层的 data 模块） */
 const NO_STORE = ["src/data/recipe.ts"];

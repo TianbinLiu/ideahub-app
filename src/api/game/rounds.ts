@@ -31,13 +31,15 @@
  *   App 只认 `rounds[].settled` / `settlement.ranking` / `summary.perPlayer`，
  *   **一个名次、一个合计数都不在本机重算**（与联机回合同一条纪律）。
  */
-import { ApiError, apiGet, apiPost } from "../client";
+import { ApiError, apiGet, apiPost, apiPut } from "../client";
 // ★ 计分链的账本形状（2026-11-28）：`PhaseScore` 是 App 那一层的正本，服务端契约写明逐字同形
 //   （ideahub-server `config/gameScoring.js` 文件头），所以这里**不另抄一份** remote 形状 ——
 //   抄一份就等于两个会漂的类型。只 `import type`，运行时零依赖（解析走下面 phaseLedger）。
 import type { PhaseScore } from "../../studio/game/types";
 // 账本解析（缺字段 / 空数组 / 重复回合的判据）只在零依赖的 phaseLedger 一处，构建期有正反例
 import { parsePhaseScores } from "../../studio/game/phaseLedger";
+// 段内桌面快照（2026-11-30 跨设备恢复）：形状 / 解析只有 `duel/seatTable` 一处（零依赖，与服务端同一份）
+import { parseDuelSeatTable, type DuelSeatTable } from "../../studio/game/duel/seatTable";
 
 /** 服务端的四个回合阶段（`config/gameRound.PHASES`）：`settled` 之后只能 next。 */
 export type RemoteRoundPhase = "creating" | "screening" | "voting" | "settled";
@@ -70,6 +72,14 @@ export interface RemoteRound {
   round: number;
   phase: RemoteRoundPhase;
   entries: RemoteRoundEntry[];
+  /**
+   * **本人**这一段摆上桌的卡（2026-11-30 跨设备恢复，服务端 PR #168；只有对对碰房有值）。
+   * ★ 只给本人：别人 / 观众读到的永远是 null（服务端 `seatTableViewOf` 一处判）。
+   * ★ `null` = 没存过 / 段号不符 / 卡组认不出 / 老服务端没有这一位 —— 两种情况（没有 vs 老服务端）
+   *   对调用方是同一件事：落回本机存档（判据在 `duel/seatTable.duelResumeSeatOf`）。
+   * ★ 只有桌面四字段，**没有手牌 / 废纸篓**（这两样本机事实，服务端不抽牌）。
+   */
+  seatTable: DuelSeatTable | null;
   /** 存活成员是不是都交了片（房主「开始展映」的闸，服务端判） */
   allSubmitted: boolean;
   /** 还差几个人点赞 / 表态（数字，不是名单） */
@@ -287,6 +297,13 @@ export interface RemoteRoundEntryInput {
   posterUrl?: string;
   placeholder?: boolean;
   modelTier?: string;
+  /**
+   * 交片时**一并带上**的段内桌面（2026-11-30，服务端 PR #168）：与交片同一次原子写。
+   * ★ `undefined`（不带这一格）= 库里的不动；这是**刻意**的：重交一条不带桌面的片子
+   *   （老 App / 非 duel 调用方）不该把服务端已经存好的桌面清掉。
+   * ★ 只对对碰房有效：经典房这一格整份忽略（服务端 `rules: "duel"` 才读）。
+   */
+  seatTable?: DuelSeatTable;
 }
 
 /**
@@ -396,6 +413,9 @@ function roundOf(raw: unknown): RemoteRound | null {
     round,
     phase,
     entries,
+    // 段内桌面（2026-11-30）：形状认不出 = null（当"服务端没有"处理，落回本机存档）。
+    // ★ 这一格**不在 entries 里、也不是公共事实**：服务端只把看的人自己那份放进来。
+    seatTable: parseDuelSeatTable(r.seatTable),
     allSubmitted: boolOf(r.allSubmitted),
     likesPending: numOf(r.likesPending) ?? 0,
     votesPending: numOf(r.votesPending) ?? 0,
@@ -722,6 +742,32 @@ export function submitRoundEntry(
   return call(
     () => apiPost<unknown>(`/api/game/rooms/${encodeURIComponent(code)}/rounds/entries`, input, opts),
     roundOf,
+  );
+}
+
+/**
+ * 写**本人这一段**的桌面快照（2026-11-30 跨设备恢复；duel 专属）。
+ * `PUT /api/game/rooms/:code/rounds/seat-table` body `{ seatTable: {…} | null }` → `{ ok, round, seatTable }`。
+ *
+ * ★ **整份覆盖**：每次把"现在桌面上有什么"整份发过去；服务端不做增量合并（增量在并发下会拼出
+ *   一张没有对应状态的桌子）。节流 / 去重 / 错误策略都不在这一层（`duel/seatSync` 一处）。
+ * ★ `null` = 清空（服务端也认）。今天 App 只发整份，段末清台由"新段的第一份整桌"覆盖。
+ * ★ 错误：409 `STALE_TABLE`（段已经翻过去了，旧段不许覆盖新段）/ 409 `NOT_DUEL`（经典房）/
+ *   404 `ROUND_NOT_FOUND`（还没开回合）/ 400 `BAD_SEAT_TABLE` / 403 `SPECTATOR_NOT_ALLOWED`。
+ *   ★ 这一发是"锦上添花"，**调用方不拿它拦任何操作**（见 seatSync 文件头）。
+ */
+export function putSeatTable(
+  code: string,
+  seatTable: DuelSeatTable | null,
+): Promise<RoundsResult<{ round: number | null }>> {
+  return call(
+    () => apiPut<unknown>(`/api/game/rooms/${encodeURIComponent(code)}/rounds/seat-table`, { seatTable }, opts),
+    (raw) => {
+      const r = asRecord(raw);
+      // 只要形状认得（信封是对象）就算成功：桌面内容由下一次读取 / 内存里的 state 说了算，
+      // 这里拿回包那份也只是同一份（不拿它写回，避免"服务端回得慢半拍"把桌面覆盖成旧的）
+      return r ? { round: numOf(r.round) } : null;
+    },
   );
 }
 

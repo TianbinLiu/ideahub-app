@@ -17,6 +17,8 @@
  */
 import { ApiError, apiDelete, apiGet, apiPost } from "../client";
 import { serverGamePublicRooms, serverGameRooms, serverGameSpectators } from "../../data/serverCaps";
+// 段内桌面快照（2026-11-30 跨设备恢复）：形状 / 解析只有 `duel/seatTable` 一处（与服务端同一份）
+import { parseDuelSeatTable, type DuelSeatTable } from "../../studio/game/duel/seatTable";
 
 /**
  * 服务端的房间模式（`match4` / `match8` 走经典队列；`custom` 建房 + 房间码邀请；
@@ -103,6 +105,13 @@ export interface RemoteRoom {
   maxRounds: number | null;
   /** duel 每段固定几秒（经典房 null）；10s 与 `scoring.SEGMENT_SECONDS` 同一份 */
   segmentSeconds: number | null;
+  /**
+   * **本人**这一段摆上桌的卡（2026-11-30 跨设备恢复，服务端 PR #168；经典房不出现这一格 → null）。
+   * ★ 只给本人；与回合快照里那一格是**同一个落库字段**、同一份解析。两处都读它是因为重连两发
+   *   并发读（房间 + 回合），谁先到都能拿到；优先用回合快照那一份（更近"当前段"），
+   *   判据在 `ui/startFromLobby.startDuelOnlineFromLobby` 一处。
+   */
+  seatTable: DuelSeatTable | null;
   /** 服务端当前回合（`{round, phase}`；还没开第 1 回合时 null）—— 重连按它/回合快照对段 */
   currentRound: { round: number; phase: string } | null;
   /** 已经开过的回合数（含正在打的那一段） */
@@ -436,6 +445,8 @@ function roomOf(raw: unknown): RemoteRoom | null {
     rules,
     maxRounds: numOf(r.maxRounds),
     segmentSeconds: numOf(r.segmentSeconds),
+    // 段内桌面（2026-11-30）：经典房没有这一格 / 形状认不出 → null（当"服务端没有"处理）
+    seatTable: parseDuelSeatTable(r.seatTable),
     currentRound,
     roundsPlayed: numOf(r.roundsPlayed) ?? 0,
     size,
