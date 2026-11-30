@@ -10,6 +10,7 @@
 //   （判据在 `studio/game/reports.ts`，与展映面板共用同一份）。自己那条不在 votable 里，天然没有举报键。
 import { Trans, useLingui } from "@lingui/react/macro";
 import ReportButton from "../../../components/ReportButton";
+import { isDuel } from "../duel/duelGame";
 import { entryReportTargetOf, type InGameReportTarget } from "../reports";
 import { useGame } from "../store";
 import { useRounds } from "../roundsStore";
@@ -76,6 +77,8 @@ export default function OnlineVotingPanel() {
   const abstainedRound = useRounds((s) => s.abstainedRound);
   const busy = useRounds((s) => s.busy);
   const eliminated = useGame((s) => s.state?.players.find((player) => player.id === s.meId)?.eliminated ?? false);
+  /** 对对碰：这一屏的措辞是「段」，不是「回合」（2026-11-29 第一件） */
+  const duel = useGame((s) => isDuel(s.state));
   /** 举报能力位（`gameReports`）：探到 / 变了会重画这一屏（见 useGameReports 文件头 ★★） */
   const reportCap = useGameReportsCap();
   if (!snapshot || !session) return null;
@@ -125,7 +128,7 @@ export default function OnlineVotingPanel() {
         ))}
         {votable.length === 0 && (
           <div className="flex w-[clamp(8rem,20vw,12rem)] flex-none items-center justify-center rounded-lg border border-dashed border-white/15 p-2 text-center text-[10px] leading-snug text-slate-400">
-            <Trans>这一回合没有别人的片子可投（只有你自己）</Trans>
+            {duel ? <Trans>这一段没有别人的片子可投（只有你自己）</Trans> : <Trans>这一回合没有别人的片子可投（只有你自己）</Trans>}
           </div>
         )}
         {!spoken && !eliminated && votable.length > 0 && (

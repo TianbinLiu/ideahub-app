@@ -5,11 +5,13 @@
  *   什么都没了；而**服务端那间房还在**（playing 寿命 2 小时）。没有这条记录，玩家回来只能重开一局
  *   —— 服务端还会回 `ALREADY_IN_ROOM`（人还挂在旧房里），两条路都不通。
  * ★ 只存三个字段：房间码 / 服务端账号 id / 写下的时刻。**不存**牌桌（卡组 / 金币 / 商店是本机事实，
- *   服务端没有；重连的做法是"回到同一局、这一回合的桌面重开"，见 ui/OnlineResumeGate 与 phases.resumeOnlineRound）。
+ *   服务端没有）；**段内桌面**另存一条（`duel/tableStorage`，2026-11-29 刷新恢复那一件），
+ *   两条记录一起清（清入口只有下面 `clearOnlineResume` 一处）。
  * ★ 按账号对：换一个账号登录时不拿别人的局恢复（也**不清**这条 —— 原账号换回来还能接着打）。
  * ★ localStorage 读写都包 try/catch：隐私模式 / 存储满时抛异常不该让开局那一拍挂掉（铁律八：
  *   这条记录是"锦上添花"，写不进去最多是重连不了，不能反过来把正在开的局弄坏）。
  */
+import { clearDuelTable } from "./duel/tableStorage";
 
 /** localStorage 的键。带前缀是为了和别的模块的键区分（本仓没有统一注册表）。 */
 const KEY = "ideahub.game.onlineResume";
@@ -65,4 +67,10 @@ export function clearOnlineResume(): void {
   } catch (err) {
     console.warn("[game] 清联机局恢复记录失败（下次冷启动可能多试一次）", err);
   }
+  /**
+   * 段内牌桌快照跟着这条记录走（2026-11-29）：它只在"这一局还能恢复"时有意义，
+   * 房间没了 / 这局结束之后留着就是下一局同房号时的脏桌面（`readDuelTable` 只按房号 + 段号认）。
+   * ★ 放在这里而不是十个调用点各调一次：`clearOnlineResume` 是"这一局不再恢复"的唯一出口。
+   */
+  clearDuelTable();
 }

@@ -11,6 +11,7 @@
 //   每个分支的根都挂同一个锚点名 —— 少挂一个的症状是"那一支的引导圈凭空没了"（零报错）。
 //   锚点挂在**根**而不是里面某一行：四个分支的首行不是同一块（"本局结束"vs"第 N 回合结算"）。
 import { Trans } from "@lingui/react/macro";
+import { duelSegmentOf, isDuel } from "../duel/duelGame";
 import { playerName } from "../labels";
 import { useGame, winnersOfState } from "../store";
 import { useRounds } from "../roundsStore";
@@ -28,6 +29,13 @@ export default function RoundResultPanel() {
   const onlineWinners = useGame((s) => s.onlineWinners);
   const session = useRounds((s) => s.session);
   if (!state) return null;
+  /**
+   * ★ 对对碰（2026-11-29 第一件）：结算屏上一切「回合」都要说成「段」，且**没有血量 / 扣血 / 淘汰**
+   *   （服务端 duel 结算行不带这三格，照经典念会印出「❤ 0、−0」）。
+   *   段号只从 duelSegmentOf 读（回合号就是段号）；经典那条路的每个字都不动。
+   */
+  const duel = isDuel(state);
+  const segment = duelSegmentOf(state);
 
   // ── 联机那一条路：榜 / 扣血 / 胜者**只渲染服务端回包**（一个数都不在本机重算） ──
   if (online) {
@@ -46,7 +54,7 @@ export default function RoundResultPanel() {
               <Trans>🏁 本局结束</Trans>
             </span>
             <span className="text-[10px] text-slate-400">
-              <Trans>共 {state.round} 回合（联机）</Trans>
+              {duel ? <Trans>共 {segment}/6 段（联机）</Trans> : <Trans>共 {state.round} 回合（联机）</Trans>}
             </span>
             {state.players.find((player) => player.id === meId)?.eliminated && (
               <span className="ml-auto text-[11px] font-semibold text-danger-300">
@@ -66,7 +74,7 @@ export default function RoundResultPanel() {
                   className="rounded-lg bg-gold/15 px-2 py-0.5 font-semibold text-gold-100 ring-1 ring-gold/40"
                 >
                   {index === 0 ? "🥇" : "🥈"} {winner.name}
-                  {winner.hp !== null && <span className="ml-1 font-normal text-gold-200">❤ {winner.hp}</span>}
+                  {!duel && winner.hp !== null && <span className="ml-1 font-normal text-gold-200">❤ {winner.hp}</span>}
                 </span>
               ))
             )}
@@ -80,8 +88,9 @@ export default function RoundResultPanel() {
           {rows.length > 0 && (
             <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-[10px] text-slate-400">
               {rows.map((row, index) => (
-                <span key={row.userId} className={row.eliminated ? "text-slate-500 line-through" : winnerIds.has(row.userId) ? "text-gold-200" : ""}>
-                  #{index + 1} {row.name ?? row.userId} ❤ {row.hp}
+                <span key={row.userId} className={!duel && row.eliminated ? "text-slate-500 line-through" : winnerIds.has(row.userId) ? "text-gold-200" : ""}>
+                  #{index + 1} {row.name ?? row.userId}
+                  {!duel && <> ❤ {row.hp}</>}
                 </span>
               ))}
             </div>
@@ -108,17 +117,21 @@ export default function RoundResultPanel() {
       <div data-guide="game-result" className="pointer-events-auto w-full max-w-[48rem] rounded-xl bg-panel/90 p-1.5 ring-1 ring-white/10 backdrop-blur">
         <div className="flex items-baseline gap-2 text-[10px]">
           <span className="text-[12px] font-semibold text-slate-100">
-            <Trans>📊 第 {state.round} 回合结算（联机）</Trans>
+            {duel ? <Trans>📊 第 {segment}/6 段结算（联机）</Trans> : <Trans>📊 第 {state.round} 回合结算（联机）</Trans>}
           </span>
           {mine && (
-            <span className={mine.eliminated ? "font-semibold text-danger-300" : "text-slate-300"}>
-              <Trans>
-                你第 {mineIndex + 1} 名：−{mine.damage} 血，剩 {mine.hp}
-              </Trans>
+            <span className={!duel && mine.eliminated ? "font-semibold text-danger-300" : "text-slate-300"}>
+              {duel ? (
+                <Trans>你第 {mineIndex + 1} 名</Trans>
+              ) : (
+                <Trans>
+                  你第 {mineIndex + 1} 名：−{mine.damage} 血，剩 {mine.hp}
+                </Trans>
+              )}
             </span>
           )}
           <span className="ml-auto rounded bg-white/10 px-1.5 text-[9px] text-slate-300 ring-1 ring-white/10">
-            <Trans>榜与扣血来自服务端</Trans>
+            {duel ? <Trans>榜与段分来自服务端</Trans> : <Trans>榜与扣血来自服务端</Trans>}
           </span>
         </div>
 
@@ -128,7 +141,7 @@ export default function RoundResultPanel() {
               <div
                 key={row.userId}
                 className={`flex items-center gap-2 rounded px-1 ${
-                  row.eliminated ? "bg-danger/15 text-danger-200" : row.userId === online.myUserId ? "bg-white/[0.07] text-slate-100" : "text-slate-300"
+                  !duel && row.eliminated ? "bg-danger/15 text-danger-200" : row.userId === online.myUserId ? "bg-white/[0.07] text-slate-100" : "text-slate-300"
                 }`}
               >
                 <span className="w-4 flex-none text-slate-500">#{index + 1}</span>
@@ -142,12 +155,17 @@ export default function RoundResultPanel() {
                 <span className="w-10 flex-none text-right text-slate-500">
                   <Trans>分 {row.composite}</Trans>
                 </span>
-                <span className="w-12 flex-none text-right text-danger-200">−{row.damage}</span>
-                <span className="w-12 flex-none text-right text-slate-400">❤ {row.hp}</span>
-                {row.eliminated && (
-                  <span className="w-6 flex-none font-semibold text-danger-300">
-                    <Trans>出局</Trans>
-                  </span>
+                {/* 对对碰没有扣血 / 淘汰（服务端 duel 结算行不带这三格）：整段不摆，别印「−0 ❤ 0」 */}
+                {!duel && (
+                  <>
+                    <span className="w-12 flex-none text-right text-danger-200">−{row.damage}</span>
+                    <span className="w-12 flex-none text-right text-slate-400">❤ {row.hp}</span>
+                    {row.eliminated && (
+                      <span className="w-6 flex-none font-semibold text-danger-300">
+                        <Trans>出局</Trans>
+                      </span>
+                    )}
+                  </>
                 )}
               </div>
             ))}

@@ -17,6 +17,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useGame } from "../store";
+import { isDuel } from "../duel/duelGame";
 import { subscribeHistoryCache, captureOnlineHistory } from "../historyCache";
 import { readLatestLocalGame, readLocalGameOfRoom } from "../localHistory";
 import { localGameOwner } from "../localHistoryOwner";
@@ -49,6 +50,8 @@ export default function WrapupPanel() {
   const navigate = useNavigate();
   const online = useGame((s) => s.online);
   const outcome = useGame((s) => s.localHistory);
+  /** 对对碰：收尾的片子按「段」编号（2026-11-29 第一件） */
+  const duel = useGame((s) => isDuel(s.state));
   /** 这一局的身份证（开局 / 再来一局时变）；答过的那一局据此认出来 */
   const seed = useGame((s) => s.seed);
   /** 只为了"答完那一下"重渲一次（模块级变量本身不会触发渲染） */
@@ -120,7 +123,7 @@ export default function WrapupPanel() {
     } catch {
       durationSec = 0;
     }
-    const title = t`工坊对局 · 第 ${clip.round} 回合`;
+    const title = duel ? t`工坊对局 · 第 ${clip.round} 段` : t`工坊对局 · 第 ${clip.round} 回合`;
     useStudio.setState({
       draft: wrapupDraftOf(clip, { title, category: DEFAULT_VIDEO_CATEGORY, durationSec }),
       publishedWorkId: null,
@@ -207,6 +210,7 @@ export default function WrapupPanel() {
           title={t`工坊对局 · 这一局的片子`}
           clips={view.wrapup.clips}
           best={view.wrapup.best}
+          duel={duel}
           busy={busy}
           onClose={() => setSheet(null)}
           onPublish={() => {

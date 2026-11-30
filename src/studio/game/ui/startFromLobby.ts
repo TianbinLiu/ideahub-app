@@ -22,6 +22,8 @@ import { LOCAL_SEAT_ID } from "../lobby";
 import { START_HP } from "../rules";
 import { duelDeckOf } from "../duel/draft";
 import { duelDeckForResume, duelSeedOf } from "../duel/deckMeta";
+import { duelOpenRequired } from "../duel/matchRace";
+import { readDuelTable } from "../duel/tableStorage";
 
 export function startFromLobby(playerCount: number): boolean {
   const started = useGame.getState().startGame(undefined, { playerCount });
@@ -80,22 +82,23 @@ export function startDuelOnlineFromLobby(
   const found = duelDeckForResume({ stored: myMember.deck, decks });
   if ("issue" in found) return found.issue === "missing" ? "deck-missing" : "deck-changed";
   const seed = duelSeedOf(remote.code, me.id);
-  const started = useGame.getState().startDuelGame({
-    deck: { id: found.deck.id, name: found.deck.name ?? "", cardIds: found.deck.cardIds.slice() },
-    cards: metas,
-    playerCount: remote.size,
-    seed,
-    resumeRound: round.round,
-    online: {
-      roomCode: remote.code,
-      myUserId: me.id,
-      myName: me.name ?? me.id,
-      isHost: remote.hostId === me.id,
-      hp: START_HP,
-      eliminated: false,
+  /**
+   * ★ 重复开局闸（2026-11-29）：同一间房、同一个账号的一局**已经建过**（撮合的 409 与开局那一拍
+   *   几乎同时到达 / 刷新恢复与大厅回正常态撞在一起）→ 只补回合会话，**不再 startDuelGame**。
+   *   `startDuelGame` 会把 state 整个换掉：手牌重发、桌面清空、废纸篓归零 —— 屏幕上就是
+   *   "刷新一下就重开了一局"。判据与负例在 `duel/matchRace.duelOpenRequired`（构建里有断言）。
+   */
+  const existing = useGame.getState();
+  const alreadyOpen = !duelOpenRequired(
+    {
+      stateOpen: existing.state !== null,
+      roomCode: existing.online?.roomCode ?? null,
+      myUserId: existing.online?.myUserId ?? null,
     },
-  });
-  if (!started) return false;
+    { roomCode: remote.code, myUserId: me.id },
+  );
+  // 段内牌桌快照（2026-11-29）：只认"同一个房间 + 同一个账号 + 服务端当前段"那一份（见 tableStorage）
+  const resumeSeat = alreadyOpen ? null : readDuelTable(remote.code, me.id, round.round);
   const session = {
     roomCode: remote.code,
     myUserId: me.id,
@@ -104,8 +107,30 @@ export function startDuelOnlineFromLobby(
     // 对对碰没有 HP：成员上给满血只是为了形状（这是经典那一份 session 类型），界面按 rules 不显示
     members: remote.members.map((member) => ({ userId: member.userId, name: member.displayName, hp: START_HP })),
   };
+  if (!alreadyOpen) {
+    const started = useGame.getState().startDuelGame({
+      deck: { id: found.deck.id, name: found.deck.name ?? "", cardIds: found.deck.cardIds.slice() },
+      cards: metas,
+      playerCount: remote.size,
+      seed,
+      resumeRound: round.round,
+      resumeSeat,
+      online: {
+        roomCode: remote.code,
+        myUserId: me.id,
+        myName: me.name ?? me.id,
+        isHost: remote.hostId === me.id,
+        hp: START_HP,
+        eliminated: false,
+      },
+    });
+    if (!started) return false;
+    useRounds.getState().begin(session, round);
+  } else if (!useRounds.getState().session) {
+    // 已经开着这一局，但回合会话没了（重连与大屏切换之间的窄窗口）：补上，不重建对局。
+    useRounds.getState().begin(session, round);
+  }
   useLobby.getState().closeLobby({ keepRoom: true });
-  useRounds.getState().begin(session, round);
   saveOnlineResume({ roomCode: remote.code, myUserId: me.id });
   saveLastHistoryRoom({ code: remote.code, userId: me.id });
   return true;

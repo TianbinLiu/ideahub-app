@@ -65,6 +65,7 @@ import { currentUser } from "../../data/account";
 import { probeServerCaps, refreshServerCaps } from "../../data/serverCaps";
 import { duelDeckRequestOf } from "./duel/deckMeta";
 import { duelDeckIssueOfServer } from "./duel/duelReasons";
+import { createRoomEntryGate } from "./duel/matchRace";
 import type { DuelDeckIssue } from "./duel/draft";
 
 /** 自定义房间的默认人数：4（§5-1 的默认桌，也是 4 人匹配的桌）。 */
@@ -629,8 +630,12 @@ export const useLobby = create<LobbyStore>((set, get) => {
    * ★ 为什么不只靠 `GET /api/game/queue`：撮合与回滚在服务端是两拍（并发撮合的抖动窗口里，
    *   队列行可能被放回 waiting 而房间已经建好）—— 真机验收就撞上了：房间 4 个人都在，队列行却是
    *   waiting，客户端于是停在"你还在房间 X"。房间快照才是「我在不在这一局」的唯一事实。
+   * ★ 幂等（2026-11-29 第三件）：同一房号同时只跑一发（`roomEntryGate`）；这一屏已经进了同一间房，
+   *   重复的 409 直接回 true，不再 adopt 一次（adopt 会重置大厅状态，屏幕上表现为闪一下房间屏）。
    */
   const enterDuelRoomByCode = async (code: string): Promise<boolean> => {
+    const current = get();
+    if (current.screen === "room" && current.remoteRoom?.code === code) return true;
     const res = await readRoom(code);
     if (!get().open || get().screen !== "duelMatch" || !get().duelSnapshot) return false;
     if (!res.ok) return false;
@@ -641,6 +646,30 @@ export const useLobby = create<LobbyStore>((set, get) => {
     adoptRemote(remote);
     void cancelMatch();
     return true;
+  };
+
+  /** 同一房号的认房闸（只对 `enterDuelRoomByCode` 生效；单飞 + 幂等）。 */
+  const duelRoomGate = createRoomEntryGate();
+
+  /**
+   * 409 `ALREADY_IN_ROOM` 的**统一处理**（duel 匹配，2026-11-29 第三件）。
+   * 两个调用点（第一发 findDuelMatch / 轮询那一拍）原来各抄一份"先读队列、再按房号读快照"，
+   * 现在只走这里。回 true = 已经进了那一局，调用方照 success 处理、**不要再 applyDuelFailure**。
+   * @param readQueueFirst 轮询那一拍先读队列（撮合成功那一行可能已经落下来），第一发不用
+   */
+  const resolveDuelAlreadyInRoom = async (res: RoomsFailure, readQueueFirst: boolean): Promise<boolean> => {
+    if (!(res.reason === "code" && res.code === "ALREADY_IN_ROOM")) return false;
+    if (readQueueFirst) {
+      const q = await readQueue();
+      if (!get().open || get().screen !== "duelMatch") return false;
+      if (q.ok && q.value.status === "matched") {
+        await enterDuelMatched(q.value);
+        return true;
+      }
+    }
+    if (!res.roomCode) return false;
+    // ★ 单飞：同一房号的第二发（几乎同时回来的轮询）复用第一发的结果 —— 只进一次房。
+    return duelRoomGate.enter(res.roomCode, () => enterDuelRoomByCode(res.roomCode!));
   };
 
   /** duel 匹配 / 进房失败 → 底栏那一句 + 停拍（与经典 `noteOfFailure` 同一分工，只是多一格卡组原因）。 */
@@ -929,10 +958,9 @@ export const useLobby = create<LobbyStore>((set, get) => {
           return;
         }
         if (!res.ok) {
-          // 刚被撮合进房（撮合是在别人请求里发生的），但队列行已经不可靠：直接按房号读快照认房
-          if (res.reason === "code" && res.code === "ALREADY_IN_ROOM" && res.roomCode) {
-            if (await enterDuelRoomByCode(res.roomCode)) return;
-          }
+          // 409 ALREADY_IN_ROOM（含"刚被撮合进房、队列行还不可靠"那一拍）：唯一处理在
+          // resolveDuelAlreadyInRoom（读快照 → 是 duel 房且我是成员就直接进局；单飞 + 幂等）。
+          if (await resolveDuelAlreadyInRoom(res, false)) return;
           applyDuelFailure(res);
           return;
         }
@@ -968,20 +996,9 @@ export const useLobby = create<LobbyStore>((set, get) => {
       const res = refresh ? await findDuelMatch(mode, deck) : await readQueue();
       if (!get().open || get().screen !== "duelMatch" || !get().duelSnapshot) return "stop";
       if (!res.ok) {
-        // 匹配成功之后本人已经在房里：POST 回 409 ALREADY_IN_ROOM，靠 GET 把房号读回来
-        //（与经典 pollQueue 同一形状的坑，见 api/game/rooms.findMatch 的 ★★）。
-        if (refresh && res.reason === "code" && res.code === "ALREADY_IN_ROOM") {
-          const q = await readQueue();
-          if (!get().open || get().screen !== "duelMatch") return "stop";
-          if (q.ok && q.value.status === "matched") {
-            await enterDuelMatched(q.value);
-            return "matched";
-          }
-        }
-        // 队列行不可靠（并发撮合的抖动窗口）时按 409 带回的房号直接读房间快照认房
-        if (res.reason === "code" && res.code === "ALREADY_IN_ROOM" && res.roomCode) {
-          if (await enterDuelRoomByCode(res.roomCode)) return "matched";
-        }
+        // 409 ALREADY_IN_ROOM（匹配成功之后本人已经在房里 / 并发撮合的抖动窗口）：
+        // 统一走 resolveDuelAlreadyInRoom —— 先读队列、再按房号读快照；单飞 + 幂等（连发两次只进一次）。
+        if (await resolveDuelAlreadyInRoom(res, refresh)) return "matched";
         applyDuelFailure(res);
         return "stop";
       }
@@ -1857,6 +1874,12 @@ export function lobbyPlayerCountOf(store: Pick<LobbyStore, "mode" | "room">): nu
 }
 
 // DEV 调试挂钩（与 __game / __studio / __flow 同款）：自动化脚本要直接驱动大厅，不必去点按钮。
-if (import.meta.env.DEV) {
+// ★ 2026-11-29：与 `__game` 同一道门 —— 验收机装的是 `vite build` 的生产包，`import.meta.env.DEV` 为假，
+//   而 409 兜底那一轮验收要直接调 `pollDuelQueue(true)`。写了 localStorage `gsAcceptDebug=1` 的包也挂
+//   这一份（正式用户不会写这个键 = 完全不存在；键名沿用既有那一套，不新开开关）。
+const lobbyAcceptHooksOn =
+  import.meta.env?.DEV === true ||
+  (typeof localStorage !== "undefined" && localStorage.getItem("gsAcceptDebug") === "1");
+if (lobbyAcceptHooksOn) {
   (window as unknown as Record<string, unknown>).__lobby = useLobby;
 }

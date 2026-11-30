@@ -1929,6 +1929,26 @@ msgstr "{prefix} · 已等 {sec} 秒"
 #~ msgid "{price} 金"
 #~ msgstr "{price} 金"
 
+#: src/studio/game/ui/PhaseBar.tsx
+msgid "{progress}：交片后其他人也能看到——全员交片之后房主才能开始展映"
+msgstr "{progress}：交片后其他人也能看到——全员交片之后房主才能开始展映"
+
+#: src/studio/game/ui/PhaseBar.tsx
+msgid "{progress}：全员都交片了（{submittedCount}/{aliveCount}）"
+msgstr "{progress}：全员都交片了（{submittedCount}/{aliveCount}）"
+
+#: src/studio/game/ui/PhaseBar.tsx
+msgid "{progress}已交片，等其他人（{submittedCount}/{aliveCount} 已交）"
+msgstr "{progress}已交片，等其他人（{submittedCount}/{aliveCount} 已交）"
+
+#: src/studio/game/ui/PhaseBar.tsx
+msgid "{progress}结算完了"
+msgstr "{progress}结算完了"
+
+#: src/studio/game/ui/PhaseBar.tsx
+msgid "{progress}结算完了——段分榜是服务端给的"
+msgstr "{progress}结算完了——段分榜是服务端给的"
+
 #. 往一串带引号的卡名后面再接一个：中文直接相连（「甲」「乙」），英文用逗号加空格隔开（“A”, “B”）
 #: src/ai/real.ts
 msgid "{quotedList}{quotedName}"
@@ -4613,6 +4633,10 @@ msgstr "📊 第 {0} 回合结算"
 #: src/studio/game/ui/RoundResultPanel.tsx
 msgid "📊 第 {0} 回合结算（联机）"
 msgstr "📊 第 {0} 回合结算（联机）"
+
+#: src/studio/game/ui/RoundResultPanel.tsx
+msgid "📊 第 {segment}/6 段结算（联机）"
+msgstr "📊 第 {segment}/6 段结算（联机）"
 
 #: src/studio/game/ui/PhaseBar.tsx
 msgid "📊 结算"
@@ -8465,6 +8489,11 @@ msgstr "你的账号不是管理员。权限由服务端保管，改不了本地
 msgid "你的账号是管理员：AI 生成走的是免扣费通道，消耗不从钱包里扣。"
 msgstr "你的账号是管理员：AI 生成走的是免扣费通道，消耗不从钱包里扣。"
 
+#. placeholder {0}: mineIndex + 1
+#: src/studio/game/ui/RoundResultPanel.tsx
+msgid "你第 {0} 名"
+msgstr "你第 {0} 名"
+
 #. placeholder {0}: bar.mine.rank
 #. placeholder {0}: mine.rank
 #. placeholder {1}: bar.mine.damage
@@ -9603,6 +9632,10 @@ msgstr "共 {0} 条（上限 {MAX_DRAFTS}，超了会从最旧的清起）"
 #: src/pages/SimpleModePage.tsx
 msgid "共 {count} 段 · 点开选一段"
 msgstr "共 {count} 段 · 点开选一段"
+
+#: src/studio/game/ui/RoundResultPanel.tsx
+msgid "共 {segment}/6 段（联机）"
+msgstr "共 {segment}/6 段（联机）"
 
 #: src/components/DeleteConfirmShell.tsx
 #: src/studio/game/ui/WrapupSheet.tsx
@@ -15631,6 +15664,11 @@ msgstr "工坊对局"
 msgid "工坊对局 · 第 {0} 回合"
 msgstr "工坊对局 · 第 {0} 回合"
 
+#. placeholder {0}: clip.round
+#: src/studio/game/ui/WrapupPanel.tsx
+msgid "工坊对局 · 第 {0} 段"
+msgstr "工坊对局 · 第 {0} 段"
+
 #: src/studio/game/ui/WrapupPanel.tsx
 msgid "工坊对局 · 这一局的片子"
 msgstr "工坊对局 · 这一局的片子"
@@ -21522,6 +21560,10 @@ msgstr "服务端还没有这个功能，等后端更新后再来。"
 msgid "服务端这一回合还没有收到片子——等其他人交片。"
 msgstr "服务端这一回合还没有收到片子——等其他人交片。"
 
+#: src/studio/game/ui/OnlineScreeningPanel.tsx
+msgid "服务端这一段还没有收到片子——等其他人交片。"
+msgstr "服务端这一段还没有收到片子——等其他人交片。"
+
 #: src/studio/game/ui/DuelMatchReady.tsx
 msgid "服务端队列已经停了：可以直接用 AI 对手开一局，或取消回准备页。"
 msgstr "服务端队列已经停了：可以直接用 AI 对手开一局，或取消回准备页。"
@@ -22327,6 +22369,10 @@ msgstr "棕"
 #: src/studio/game/ui/RoundResultPanel.tsx
 msgid "榜与扣血来自服务端"
 msgstr "榜与扣血来自服务端"
+
+#: src/studio/game/ui/RoundResultPanel.tsx
+msgid "榜与段分来自服务端"
+msgstr "榜与段分来自服务端"
 
 #: src/studio/game/ui/SpectateScreen.tsx
 msgid "榜由服务端结算"
@@ -28070,8 +28116,8 @@ msgid "第 {0} 回合结算完了——榜与扣血是服务端给的"
 msgstr "第 {0} 回合结算完了——榜与扣血是服务端给的"
 
 #. placeholder {0}: Number(m[1])
+#. placeholder {0}: clip.round
 #. placeholder {0}: i + 1
-#. placeholder {0}: idx + 1
 #: src/components/flow/FlowCanvas.tsx
 #: src/components/flow/SegPlayer.tsx
 #: src/components/recipe/RecipeView.tsx
@@ -28081,6 +28127,7 @@ msgstr "第 {0} 回合结算完了——榜与扣血是服务端给的"
 #: src/pages/QuickModePage.tsx
 #: src/studio/flowStore.ts
 #: src/studio/game/ui/DuelDeckPreselect.tsx
+#: src/studio/game/ui/WrapupSheet.tsx
 #: src/studio/structuredSkills.ts
 #: src/studio/studioStore.ts
 #: src/studio/ui/projection.tsx
@@ -28092,6 +28139,13 @@ msgstr "第 {0} 段"
 #: src/data/videoDownload.ts
 msgid "第 {0} 段 · {1}"
 msgstr "第 {0} 段 · {1}"
+
+#. placeholder {0}: bestClip.round
+#. placeholder {1}: bestClip.likes
+#. placeholder {2}: bestClip.votes
+#: src/studio/game/ui/WrapupSheet.tsx
+msgid "第 {0} 段 · ❤ {1} · 🗳 {2}"
+msgstr "第 {0} 段 · ❤ {1} · 🗳 {2}"
 
 #. placeholder {0}: index + 1
 #: src/components/flow/FlowCanvas.tsx
@@ -28768,6 +28822,10 @@ msgstr "第 {segList} 段的真实时长没量到：字幕和配音是按申报�
 msgid "第 {segment} 段结算完了——累计段分在排行榜上"
 msgstr "第 {segment} 段结算完了——累计段分在排行榜上"
 
+#: src/studio/game/ui/PhaseBar.tsx
+msgid "第 {segment}/6 段"
+msgstr "第 {segment}/6 段"
+
 #: src/studio/game/ui/LeaderboardWindow.tsx
 #: src/studio/game/ui/ScoringVoteStage.tsx
 msgid "第 {segmentNo} / {MATCH_PHASES} 段"
@@ -29065,6 +29123,10 @@ msgstr "等房主开一局：非房主只能准备或离开"
 #: src/studio/game/ui/PhaseBar.tsx
 msgid "等房主开下一回合"
 msgstr "等房主开下一回合"
+
+#: src/studio/game/ui/PhaseBar.tsx
+msgid "等房主开下一段"
+msgstr "等房主开下一段"
 
 #: src/studio/game/ui/PhaseBar.tsx
 msgid "等房主开始展映"
@@ -33788,6 +33850,10 @@ msgstr "这一段正在生成中，等它跑完再改挂卡（改了也得重新
 msgid "这一段没下完（原因见下面那行原文）。再点一次会从头重下。"
 msgstr "这一段没下完（原因见下面那行原文）。再点一次会从头重下。"
 
+#: src/studio/game/ui/OnlineVotingPanel.tsx
+msgid "这一段没有别人的片子可投（只有你自己）"
+msgstr "这一段没有别人的片子可投（只有你自己）"
+
 #: src/studio/flowStore.ts
 msgid "这一段没有套可挂卡的白模模板（角色位只有白模模板才有）——在这一段的编辑窗点「🧪 套模板」选一个，别去模板市场重套（那会整条流水线重铺）"
 msgstr "这一段没有套可挂卡的白模模板（角色位只有白模模板才有）——在这一段的编辑窗点「🧪 套模板」选一个，别去模板市场重套（那会整条流水线重铺）"
@@ -33912,6 +33978,10 @@ msgstr "这一段的要求由挂卡合成：AI 把「位置 → 你挂的角色�
 #: src/pages/FlowPage.tsx
 msgid "这一段的要求由挂卡合成：AI 把「编号 → 你挂的角色」写成一段话填进输入框，出片前能逐字过目和修改。编号与角色名是机器按画面生成的，改错就会换错人；其余文字随便改。改挂卡会按新映射重新合成并覆盖这里的内容。"
 msgstr "这一段的要求由挂卡合成：AI 把「编号 → 你挂的角色」写成一段话填进输入框，出片前能逐字过目和修改。编号与角色名是机器按画面生成的，改错就会换错人；其余文字随便改。改挂卡会按新映射重新合成并覆盖这里的内容。"
+
+#: src/studio/game/ui/OnlineScreeningPanel.tsx
+msgid "这一段的赞已经点给别的片子了（一段每人一票赞）"
+msgstr "这一段的赞已经点给别的片子了（一段每人一票赞）"
 
 #: src/studio/game/ui/GenSheet.tsx
 msgid "这一段的首帧"

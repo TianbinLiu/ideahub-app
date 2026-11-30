@@ -13,6 +13,7 @@ import { useEffect, useState } from "react";
 import { Trans, useLingui } from "@lingui/react/macro";
 import ReportButton from "../../../components/ReportButton";
 import { placeholderColors, placeholderHue } from "../art";
+import { isDuel } from "../duel/duelGame";
 import { entryReportTargetOf } from "../reports";
 import { VIDEO_SECONDS } from "../rules";
 import { useGame } from "../store";
@@ -29,6 +30,8 @@ export default function OnlineScreeningPanel() {
   const session = useRounds((s) => s.session);
   const busy = useRounds((s) => s.busy);
   const eliminated = useGame((s) => s.state?.players.find((player) => player.id === s.meId)?.eliminated ?? false);
+  /** 对对碰：这一屏的措辞是「段」，不是「回合」（2026-11-29 第一件） */
+  const duel = useGame((s) => isDuel(s.state));
   const entries = snapshot?.entries ?? [];
   /** 举报能力位（`gameReports`）：探到 / 变了会重画这一条（见 useGameReports 文件头 ★★） */
   const reportCap = useGameReportsCap();
@@ -65,7 +68,7 @@ export default function OnlineScreeningPanel() {
   if (!current) {
     return (
       <div className="pointer-events-auto rounded-xl bg-panel/90 px-3 py-2 text-[11px] text-slate-300 ring-1 ring-white/10">
-        <Trans>服务端这一回合还没有收到片子——等其他人交片。</Trans>
+        {duel ? <Trans>服务端这一段还没有收到片子——等其他人交片。</Trans> : <Trans>服务端这一回合还没有收到片子——等其他人交片。</Trans>}
       </div>
     );
   }
@@ -196,7 +199,11 @@ export default function OnlineScreeningPanel() {
             </GameBtn>
           ) : likedSomeone ? (
             <span className="text-[10px] text-slate-400">
-              <Trans>这一期的赞已经点给别的片子了（一回合每人一票赞）</Trans>
+              {duel ? (
+                <Trans>这一段的赞已经点给别的片子了（一段每人一票赞）</Trans>
+              ) : (
+                <Trans>这一期的赞已经点给别的片子了（一回合每人一票赞）</Trans>
+              )}
             </span>
           ) : (
             <GameBtn onClick={() => void useRounds.getState().like(current.userId)} tone="gold" disabled={busy || !canLike}>

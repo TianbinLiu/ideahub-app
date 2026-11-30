@@ -102,6 +102,13 @@ export default function PhaseBar({
      * ★ 非房主不是没有键：voting + 全员表态后任何成员都能结算（服务端契约）。
      */
     const key = phaseKeyOf(session.isHost ? "host" : "guest", state.phase, { votesPending: pendingVotes });
+    /**
+     * 对对碰的措辞（2026-11-29 主人点名的第一件）：一局是**6 段**，不是回合；
+     * 段号只从 `duelSegmentOf` 读（回合号就是段号，与经典的 3~8 回合不算同一个口径）。
+     * ★ 经典局一个字都不动（下面每个三元都是 `duelMode ? … : 原文`）。
+     */
+    const segment = duelSegmentOf(state);
+    const progress = t`第 ${segment}/6 段`;
 
     switch (state.phase) {
       case "create":
@@ -109,10 +116,12 @@ export default function PhaseBar({
           hint = t`你已经被淘汰——这一局只能看别人打`;
         } else if (mySubmitted) {
           hint = allSubmitted
-            ? t`全员都交片了（${submittedCount}/${aliveCount}）`
-            : t`已交片，等其他人（${submittedCount}/${aliveCount} 已交）`;
+            ? (duelMode ? t`${progress}：全员都交片了（${submittedCount}/${aliveCount}）` : t`全员都交片了（${submittedCount}/${aliveCount}）`)
+            : (duelMode ? t`${progress}已交片，等其他人（${submittedCount}/${aliveCount} 已交）` : t`已交片，等其他人（${submittedCount}/${aliveCount} 已交）`);
         } else {
-          hint = t`交片后其他人也能看到：全员交片之后房主才能开始展映`;
+          hint = duelMode
+            ? t`${progress}：交片后其他人也能看到——全员交片之后房主才能开始展映`
+            : t`交片后其他人也能看到：全员交片之后房主才能开始展映`;
         }
         if (key === "screening") {
           action = {
@@ -159,24 +168,27 @@ export default function PhaseBar({
         }
         break;
       case "round-end":
+        // 对对碰：这一段（第 N/6 段）结算完；下一颗键是「下一段」，不是「下一回合」。
         hint = settlement
-          ? t`第 ${state.round} 回合结算完了——榜与扣血是服务端给的`
-          : t`第 ${state.round} 回合结算完了`;
+          ? (duelMode
+            ? t`${progress}结算完了——段分榜是服务端给的`
+            : t`第 ${state.round} 回合结算完了——榜与扣血是服务端给的`)
+          : (duelMode ? t`${progress}结算完了` : t`第 ${state.round} 回合结算完了`);
         if (key === "next") {
           action = {
-            label: t`➡ 下一回合`,
+            label: duelMode ? t`➡ 下一段` : t`➡ 下一回合`,
             onClick: () => void useRounds.getState().next(),
             tone: "primary",
             disabled: roundsBusy,
           };
         } else {
-          waitingForHost = t`等房主开下一回合`;
+          waitingForHost = duelMode ? t`等房主开下一段` : t`等房主开下一回合`;
         }
         break;
       case "over":
         hint = me.eliminated
           ? t`你在第 ${eliminatedAtRound ?? state.round} 回合被淘汰`
-          : t`这一局打完了`;
+          : (duelMode ? t`6 段打完了：累计段分排名看排行榜` : t`这一局打完了`);
         action = {
           label: t`🏁 返回大厅`,
           onClick: () => {
