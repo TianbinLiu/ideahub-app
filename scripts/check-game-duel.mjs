@@ -632,6 +632,117 @@ const draw = (ids, seed = 7, fallbacks) =>
   ok("1 个座位时 createDuelGame 直接抛（程序员的错）", threw);
 }
 
+// ────────────────────────────── 12. 联机接线（2026-11-29：匹配请求体 / hash / 开局分流 / 能力位） ──
+// ★★ 这一节的错全是「零报错」的：hash 算法差一位 → 每次匹配都 400 BAD_DECK（卡组本身合法）；
+//   请求体少带 `cards` → 服务端跳过人物 / 场景下限，坏卡组也进得了房；能力位 false 时主卡还在 →
+//   点进去吃 400 BAD_MODE；对局翻段没走 beginOnlineDuelRound → 第 2 段发不出手牌（或掉进经典经济流程）。
+//   所以这里拿**服务端同一份算法**的固定输出钉住，并把三条新判据各跑正反例。
+{
+  const M = await import(url.pathToFileURL(path.join(root, "src/studio/game/duel/deckMeta.ts")).href);
+  const G = await import(url.pathToFileURL(path.join(root, "src/studio/game/duel/lobbyGate.ts")).href);
+  const DG = await import(url.pathToFileURL(path.join(root, "src/studio/game/duel/duelGame.ts")).href);
+
+  // ── hash：与服务端 config/gameDuel.deckHashOf **同一份固定用例**（这四条是拿服务端代码算出来的）──
+  eq("hash 固定用例 1（服务端 deckHashOf 的输出）", M.deckHashOf(["c1", "c2", "c3"]), "4abcb948");
+  eq("hash 固定用例 2（同一套卡换顺序 / 带重复）", M.deckHashOf(["c3", "c1", "c2", "c1"]), "4abcb948");
+  eq("hash 固定用例 3（服务端另一组用例）", M.deckHashOf(["deck-a-c0", "deck-a-c1", "deck-a-c2", "deck-a-c3"]), "fbca2875");
+  eq("hash 固定用例 4（空组 = FNV 偏移基数）", M.deckHashOf([]), "811c9dc5");
+  const hv = M.deckHashOf(["b", "a", "a", "c"]);
+  eq("hash 8 位小写 hex", /^[0-9a-f]{8}$/.test(hv), true);
+  eq("hash 去重 + 排序（与服务端同一份口径）", hv, M.deckHashOf(["a", "b", "c"]));
+  eq("hash 值（服务端 deckHashOf 对同一组的输出）", hv, "d5eb74f7");
+  eq("hash 对非字符串 / 空 id 不参与", M.deckHashOf(["a", "", null, undefined, "b"]), M.deckHashOf(["a", "b"]));
+
+  // ── 匹配请求体形状：字段名 / 顺序 / 卡种表 / 张数 / hash 都照服务端契约 ──
+  const reqCards = [...mk("scene", 2), ...mk("character", 4), ...mk("prop", 36)];
+  const request = M.duelDeckRequestOf({ deck: { id: "deck-net", name: "夜航四人组", cardIds: [...reqCards, reqCards[0]] }, cards });
+  ok("合法卡组拼得出请求体", request !== null);
+  const rq = request ?? {};
+  eq("请求体字段与顺序 = 服务端 parseDeck 认的那七个", Object.keys(request), [
+    "id",
+    "name",
+    "cardCount",
+    "hash",
+    "cardIds",
+    "cards",
+    "counts",
+  ]);
+  eq("请求体：id / 名字照搬", [rq.id, rq.name], ["deck-net", "夜航四人组"]);
+  eq("请求体：cardIds 去重（重复卡只发一次）", rq.cardIds.length, 42);
+  eq("请求体：cardCount = 有效卡去重后的总张数", rq.cardCount, 42);
+  eq("请求体：三个卡种计数", rq.counts, { character: 4, scene: 2, prop: 36 });
+  eq("请求体：cards 每张都有 id + 卡种", rq.cards.length, 42);
+  ok("请求体：hash 与 cardIds 同一套（服务端会复算比对）", rq.hash === M.deckHashOf(rq.cardIds));
+  const withBackground = M.duelDeckRequestOf({
+    deck: { id: "deck-bad", name: "混了背景卡", cardIds: ["bg-1", "c-1"] },
+    cards: [
+      { id: "bg-1", type: "background" },
+      { id: "c-1", type: "character" },
+    ],
+  });
+  eq("请求体：背景卡照发给服务端（它才判得出 unsupported-kind）", withBackground.cards, [
+    { id: "bg-1", type: "background" },
+    { id: "c-1", type: "character" },
+  ]);
+  eq("请求体：背景卡不算进有效张数", [withBackground.cardCount, withBackground.counts], [1, { character: 1, scene: 0, prop: 0 }]);
+  eq("空卡组 / 没 id 拼不出请求体（不发空 deck 上去）", [
+    M.duelDeckRequestOf({ deck: { id: "", name: "x", cardIds: ["a"] }, cards }),
+    M.duelDeckRequestOf({ deck: { id: "d", name: "x", cardIds: [] }, cards }),
+  ], [null, null]);
+
+  // ── 重连：服务端只存卡组元数据（没有 cardIds），按 id / hash 对回本机那一副 ──
+  const localDeck = { id: "deck-r", name: "重连套", cardIds: ["c1", "c2", "c3"] };
+  const sameHash = M.deckHashOf(localDeck.cardIds);
+  eq("重连：id + hash 都对得上 → 找回同一副牌", M.duelDeckForResume({ stored: { id: "deck-r", hash: sameHash }, decks: [localDeck] }).deck?.id, "deck-r");
+  eq("重连：id 被改过但 hash 对得上 → 仍按 hash 找回", M.duelDeckForResume({ stored: { id: "old-id", hash: sameHash }, decks: [localDeck] }).deck?.id, "deck-r");
+  eq("重连：同 id 但内容变了 → changed（不能拿新卡组假装同一副）", M.duelDeckForResume({
+    stored: { id: "deck-r", hash: "deadbeef" },
+    decks: [localDeck],
+  }).issue, "changed");
+  eq("重连：本机没有这套卡组 → missing", M.duelDeckForResume({ stored: { id: "nope", hash: sameHash }, decks: [] }).issue, "missing");
+  eq("重连种子：同一房间同一个人恒定（刷新前后抽到同一份 6 段牌）", M.duelSeedOf("K7M2QX", "u1") === M.duelSeedOf("K7M2QX", "u1"), true);
+  ok("重连种子：换房间 / 换人不同", M.duelSeedOf("K7M2QX", "u1") !== M.duelSeedOf("K7M2QX", "u2") && M.duelSeedOf("K7M2QX", "u1") !== M.duelSeedOf("AAAAAA", "u1"));
+  ok("重连种子是 32 位无符号数（createRng 认它）", Number.isInteger(M.duelSeedOf("K7M2QX", "u1")) && M.duelSeedOf("K7M2QX", "u1") >= 0);
+
+  // ── 能力位缺失时主卡隐藏（大厅首屏那条唯一判据）──
+  eq("能力位为真 → 摆「创意对对碰」主卡", G.duelLobbyCardVisible(true), true);
+  eq("能力位为假（老服务端 / GAME_DUEL=off）→ 藏", G.duelLobbyCardVisible(false), false);
+  eq("能力位读不到（null）→ 也藏（不先摆出来再点空）", G.duelLobbyCardVisible(null), false);
+
+  // ── 联机翻段：服务端说第 N 段 → 本机清台 + 重发那 5 张（**不经过 beginRound**）──
+  const netSeats = ["me", "ai-1", "ai-2", "ai-3"];
+  const netSetups = netSeats.map((id, index) =>
+    index === 0
+      ? { playerId: id, deck: { id: "deck-net", name: "夜航", cardIds: reqCards }, cards }
+      : DG.aiDuelSetup(id),
+  );
+  let netState = DG.createDuelGame(netSetups, R.createRng(11));
+  const netDealt = DG.dealDuelSegment(netState);
+  ok("联机建局：第 1 段发 5 张手牌", netDealt.ok && netDealt.state.players[0].bag.length === 5);
+  netState = netDealt.state;
+  const jumped = DG.beginOnlineDuelRound(netState, 3);
+  ok("联机翻段：服务端说第 3 段 → 本机翻到第 3 段", jumped.ok && jumped.state.round === 3);
+  if (jumped.ok) {
+    eq("联机翻段：第 3 段手牌仍是 5 张", jumped.state.players[0].bag.length, 5);
+    eq("联机翻段：前两段的手牌进了废纸篓（10 张）", DG.duelInfoOf(jumped.state, "me").trash, 10);
+    eq("联机翻段：不发金币 / 商店仍空 / 没有事件", [
+      jumped.state.players.every((p) => p.gold === 0),
+      Object.keys(jumped.state.shops).length,
+      jumped.state.drawnEventIds.length,
+    ], [true, 0, 0]);
+    // 与"单机逐段推进"拿到同一份手牌（同 seed → 同一份 6 段牌）
+    let step = netDealt.state;
+    for (let i = 0; i < 2; i += 1) {
+      const atEnd = { ...step, phase: "round-end" };
+      const advanced = DG.advanceDuelSegment(atEnd);
+      step = DG.dealDuelSegment(advanced.state).state;
+    }
+    eq("联机翻段 = 单机逐段推进（同一份抽牌，手牌逐张相等）", jumped.state.players[0].bag.map((c) => c.id), step.players[0].bag.map((c) => c.id));
+    eq("联机翻段：服务端回头说第 2 段 → 本机不动", DG.beginOnlineDuelRound(jumped.state, 2).state === jumped.state, true);
+    eq("联机翻段：服务端说超过 6 段 → 停在 6（不造第 7 段）", DG.beginOnlineDuelRound(jumped.state, 99).state.round, 6);
+  }
+}
+
 // ────────────────────────────── 汇总 ──────────────────────────────
 if (problems.length) {
   console.error(`\n❌ 创意对对碰卡组/抽牌检查没过（${problems.length} 条）：\n`);

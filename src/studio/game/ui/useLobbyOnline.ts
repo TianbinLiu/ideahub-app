@@ -26,7 +26,7 @@ import { roomsAvailable, type RemoteRoom } from "../../../api/game/rooms";
 import { roomStreamCapability, subscribeRoomStream } from "../../../api/game/roomStream";
 import { useLobby, QUEUE_POLL_MS, QUEUE_TIMEOUT_MS, ROOM_POLL_MS } from "../lobbyStore";
 import { useRounds } from "../roundsStore";
-import { startFromLobby, startOnlineFromLobby } from "./startFromLobby";
+import { startDuelOnlineFromLobby, startFromLobby, startOnlineFromLobby } from "./startFromLobby";
 
 /**
  * 房间已经 `playing`、但回合还没铺好时，**真错误**连续几拍才退回本机（2026-11-24 Bug A 之后）。
@@ -95,6 +95,10 @@ export function useLobbyOnline(): { startFailed: boolean } {
   const matchSize = useLobby((s) => s.matchSize);
   const matchStartedAt = useLobby((s) => s.matchStartedAt);
   const roomCode = useLobby((s) => s.remoteRoom?.code ?? null);
+  /** 创意对对碰：等匹配那一层的三个订阅（与经典那一组字段完全分开） */
+  const duelSearching = useLobby((s) => s.duelSnapshot !== null);
+  const duelOnline = useLobby((s) => s.duelSearchOnline);
+  const duelStartedAt = useLobby((s) => s.duelSearchAt);
   const [startFailed, setStartFailed] = useState(false);
 
   // 换一屏就把上一屏的"自动开局失败"收掉（与 Lobby 里手动开局那一条同一个理由）
@@ -142,6 +146,43 @@ export function useLobbyOnline(): { startFailed: boolean } {
       if (timer) clearTimeout(timer);
     };
   }, [open, screen, online, matchSize, matchStartedAt]);
+
+  // ── 创意对对碰：等匹配（2 秒一拍、60 秒到点；2026-11-29 联机接线） ──
+  // ★ 与经典那条 effect 是**两条**：store 里的字段（duelQueue / duelNote / duelSearchAt）与经典那组
+  //   完全分开，混成一条就会出现"经典匹配中取消顺手把 duel 快照扔了"这种跨玩法串台。
+  // ★ 判据 `duelStartedAt > 0`：与经典同一条（那一发 fresh 能力位 / 第一发 findDuelMatch 还在路上时
+  //   `Date.now() - 0` 恒 > 60 秒，一拍就会把刚进匹配的人判成超时）。
+  useEffect(() => {
+    if (!open || screen !== "duelMatch" || !duelSearching || !duelOnline || duelStartedAt <= 0) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let tick = 0;
+    const tickOnce = async () => {
+      if (cancelled) return;
+      if (Date.now() - duelStartedAt >= QUEUE_TIMEOUT_MS) {
+        useLobby.getState().duelTimedOut();
+        return;
+      }
+      let next: "waiting" | "matched" | "stop";
+      try {
+        next = await useLobby.getState().pollDuelQueue(tick % 2 === 0);
+      } catch (err) {
+        // store 里的网络错误都已经翻译成结果了；能抛到这里的是我们自己的 bug。
+        // 一轮询就静默死掉是最坏的一种（界面永远转圈），所以照样停拍并留下一句原因。
+        console.error("[lobby] duel 匹配轮询意外失败", err);
+        useLobby.setState({ duelSearchOnline: false, duelSearchAt: 0, busy: false, duelNote: { kind: "offline" } });
+        return;
+      }
+      tick += 1;
+      if (cancelled || next !== "waiting") return;
+      timer = setTimeout(tickOnce, QUEUE_POLL_MS);
+    };
+    timer = setTimeout(tickOnce, QUEUE_POLL_MS);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [open, screen, duelSearching, duelOnline, duelStartedAt]);
 
   // ── 房间屏的推送：接上服务端这条 SSE（2026-11-24） ──
   // ★★ 为什么大厅也要一条（对局里那条是另一条）：房间屏的成员表 / 人数直接决定房主键写哪一句
@@ -206,6 +247,19 @@ export function useLobbyOnline(): { startFailed: boolean } {
       if (cancelled) return;
       if (outcome.kind === "ready") {
         // 本机建局 + 接上服务端第 1 回合；大厅收掉（不退房，回合引擎还要这个房间码）
+        // ★★ 开局认 duel（2026-11-29 联机接线）：判据是**房间规则**（或房间模式是 duel4/duel8），
+        //   不是"玩家从哪一屏点进来的"。duel → createDuelGame（6 段 / 无经济），经典 → beginRound 那条。
+        //   两条路的失败说法也不同：duel 卡组对不上要单独说（不是"没连上"）。
+        const duelRoom = remote.rules === "duel" || remote.mode === "duel4" || remote.mode === "duel8";
+        if (duelRoom) {
+          const out = startDuelOnlineFromLobby(remote, outcome.round);
+          if (out === "deck-missing" || out === "deck-changed") {
+            useLobby.getState().abortDuelRoom(out === "deck-missing" ? "missing" : "changed");
+          } else if (!out) {
+            setStartFailed(true);
+          }
+          return;
+        }
         if (!startOnlineFromLobby(remote, outcome.round)) setStartFailed(true);
         return;
       }

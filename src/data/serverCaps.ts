@@ -140,6 +140,18 @@ export interface ServerCaps {
    * ★ 读不到这一位 = 老服务端：**不摆「观战」键**（点了会 404）。
    */
   gameSpectators: boolean;
+  /**
+   * 创意对对碰的**服务端联机**（2026-11-29 联机接线；健康端点 `gameDuel`，服务端 PR #167）。
+   * 为真 = 这台服务器认 `duel4` / `duel8` 队列、收 `deck` 元数据、回合引擎按 `rules: "duel"`
+   * 走 6 段不扣血。
+   * ★ 唯一读法是 `serverGameDuel()`（大厅首屏据此**摆不摆**「创意对对碰」主卡）：
+   *   读不到 / 为假时**藏掉主卡**（任务点名：不要点进去再吃一个 400 BAD_MODE）——
+   *   这一位与 gameTickets 同一条口径（"不知道"不当"有"）。离线 / dev 没有服务端那一层，
+   *   `ALL` 里为真：那时主卡进的是**本机 AI 对局**（3B 那条路），不是远程匹配。
+   * ★ 注意区分 `gameRooms`（房间服务）与这一位：老服务端有房间服务但没有 duel，
+   *   只看 gameRooms 会把主卡摆出来、点进去才发现队列不认 duel4。
+   */
+  gameDuel: boolean;
 }
 
 /** 布尔的那几位（serverSupports 只答这几样） */
@@ -163,7 +175,8 @@ export type BoolCap =
   | "gameReports"
   | "gameHistory"
   | "gamePublicRooms"
-  | "gameSpectators";
+  | "gameSpectators"
+  | "gameDuel";
 
 /** 健康端点的 JSON → ServerCaps（形状不对的位一律按「没有」）。**唯一解析处** */
 function capsOf(j: Record<string, unknown>): ServerCaps {
@@ -195,6 +208,7 @@ function capsOf(j: Record<string, unknown>): ServerCaps {
     gameHistory: j.gameHistory === true,
     gamePublicRooms: j.gamePublicRooms === true,
     gameSpectators: j.gameSpectators === true,
+    gameDuel: j.gameDuel === true,
   };
 }
 
@@ -225,6 +239,7 @@ const NONE: ServerCaps = {
   gameHistory: false,
   gamePublicRooms: false,
   gameSpectators: false,
+  gameDuel: false,
 };
 /**
  * 直连 / 离线：没有服务端那一层，能力全在；免费档清单按档位表（freeVideo null）。
@@ -261,6 +276,12 @@ const ALL: ServerCaps = {
   gameHistory: false,
   gamePublicRooms: false,
   gameSpectators: false,
+  /**
+   * ★ dev（无服务端那一层）/ 离线演示包：**创意对对碰照旧能玩** —— 进的是本机 AI 对局（3B 那条路），
+   *   一条远程请求都不发。这一位为真说的只是"主卡摆出来"，不等于"能远程匹配"
+   *   （远程匹配另看 gameRooms；`lobbyStore.startDuelSearch` 在没连上时会退回 AI 开局）。
+   */
+  gameDuel: true,
 };
 const listeners = new Set<() => void>();
 
@@ -491,6 +512,23 @@ export function serverGamePublicRooms(): boolean | null {
 export function serverGameSpectators(): boolean | null {
   if (!API_ON) return ALL.gameSpectators;
   if (caps) return caps.gameSpectators;
+  if (!probe && Date.now() - failedAt >= RETRY_MS) void probeServerCaps(true);
+  return null;
+}
+
+/**
+ * 这台服务端认不认**创意对对碰的联机**（健康端点 `gameDuel`，2026-11-29，服务端 PR #167）。
+ * ★ 唯一读法是 `ui/LobbyModeSelect`（大厅首屏摆不摆「创意对对碰」主卡）：
+ *   为假 / 读不到 → 藏掉主卡（任务点名：不要点进去再吃一个 400 BAD_MODE）。
+ * ★ 与 serverGameRooms / serverGameEvents 同一份理由单开一个读法（force 探测：
+ *   dev + 本地服务端要能问到这一位）。读不到（null）当**没有**：老服务端上真发出去的
+ *   `{mode:"duel4"}` 会被 `BAD_MODE` 拒，主卡摆出来只会把玩家送进一条走不通的路。
+ * ★ 没有服务端那一层（dev 直连 / 离线包）答 true：那是本机 AI 对局（3B），不是远程匹配。
+ *   判"能不能远程匹配"仍看 gameRooms（`lobbyStore.startDuelSearch` 内部会再问一次）。
+ */
+export function serverGameDuel(): boolean | null {
+  if (!API_ON) return ALL.gameDuel;
+  if (caps) return caps.gameDuel;
   if (!probe && Date.now() - failedAt >= RETRY_MS) void probeServerCaps(true);
   return null;
 }

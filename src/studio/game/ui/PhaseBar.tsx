@@ -54,7 +54,9 @@ export default function PhaseBar({
   let waitingForHost: string | null = null;
 
   // ── 对对碰：这一条只有四格（没有商店键，见下面那颗键的判据） ──
-  if (duelMode) {
+  // ★ 联机（2026-11-29 联机接线）**不走这一条**：段 / 展映 / 投票由服务端回合引擎推进，
+  //   走下面那段 online 分支（与经典联机同一批键与闸）；这条是本机 AI 对局的推进方式。
+  if (duelMode && !(online && session)) {
     const segment = duelSegmentOf(state);
     switch (state.phase) {
       case "create":

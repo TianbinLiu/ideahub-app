@@ -451,6 +451,37 @@ export function advanceDuelSegment(state: GameState): StateResult {
   };
 }
 
+/**
+ * 联机：服务端说到了第 N 段 → 本机也翻到第 N 段（**不经过 beginRound**，2026-11-29 联机接线）。
+ *
+ * ★ 与单机 `nextDuelSegment` 的分工：那个是"玩家关掉排行榜 → 下一段"的一次一步；
+ *   这个是"服务端已经翻页、本机可能差好几段"（轮询慢 / 切后台 / 重连回来）。做法是同一条
+ *   `advanceDuelSegment + dealDuelSegment` 的循环 —— 不另造一份段推进，也就不存在两份段规则。
+ * ★ 本机停在哪一阶段都收尾：服务端翻页时本机可能还在 create / screening / voting
+ *   （自己的阶段没跟上），一律当成"上一段已结算"（`phase = round-end`）再翻 —— 否则
+ *   第 1 段还没交片的人会在第 3 段里补第 1 段的操作。
+ * ★ 服务端只往前推，不回头：`serverRound <= state.round` 原样返回（与 phases.beginOnlineRound 同一条）。
+ * ★ 越界：服务端不应该给 > 6，但真给了就停在 6（不抛、不造第 7 段）—— 界面上宁可少一段
+ *   也不出现"第 7/6 段"这种读数。
+ */
+export function beginOnlineDuelRound(state: GameState, serverRound: number): StateResult {
+  if (!isDuel(state)) return reject("wrong-phase");
+  if (state.phase === "over") return { ok: true, state };
+  if (!Number.isFinite(serverRound) || serverRound < 1) return reject("wrong-phase");
+  const target = Math.min(DUEL_SEGMENTS, Math.floor(serverRound));
+  if (target <= state.round) return { ok: true, state };
+  let next = state;
+  for (let guard = 0; next.round < target && guard < DUEL_SEGMENTS; guard += 1) {
+    const atEnd: GameState = next.phase === "round-end" ? next : { ...next, phase: "round-end" };
+    const advanced = advanceDuelSegment(atEnd);
+    if (!advanced.ok) return advanced;
+    const dealt = dealDuelSegment(advanced.state);
+    if (!dealt.ok) return dealt;
+    next = dealt.state;
+  }
+  return next.round === target ? { ok: true, state: next } : reject("round-limit", { count: next.round, cap: DUEL_SEGMENTS });
+}
+
 export interface DuelSettleResult {
   ok: true;
   state: GameState;

@@ -253,7 +253,10 @@ console.log("7) 接线（store / GameLayer / TableScene / TripoNpc / StudioPage�
   //     单机 settle 与联机 applyOnlineSettlement 问同一处，不再写死 `true`。
   ok("结算按账本弹实时排行榜（leaderboardPhasesOf，不再是写死 true）", /leaderboardOpen:\s*leaderboardPhasesOf\(next\.phaseScores\)\s*!==\s*null/.test(store));
   ok("联机结算也走同一道闸门（账本换了才弹）", /leaderboardOpen:\s*ledger\.changed\s*\?\s*leaderboardPhasesOf\(ledger\.ledger\)\s*!==\s*null/.test(store));
-  ok("关闭排行榜回下一期（dismissLeaderboard → nextRound，单机才推）", /dismissLeaderboard:[\s\S]{0,900}!online && state\.phase === "round-end"[\s\S]{0,120}nextRound\(\)/.test(store));
+  // ★ 2026-11-29（对对碰联机）：关闭排行榜在经典局仍然推进下一期，而对对碰局推进的是**下一段**
+  //   （nextDuelSegment），联机局两条都不在本地推 —— 段 / 回合都是服务端翻的。
+  ok("关闭排行榜回下一期（dismissLeaderboard → nextRound，单机才推）", /!online && state\.phase === "round-end"[\s\S]{0,120}nextRound\(\)/.test(store));
+  ok("关闭排行榜对对碰回下一段（dismissLeaderboard → nextDuelSegment，单机才推）", /if \(isDuel\(state\)\) \{[\s\S]{0,160}?if \(!online && state\.phase === "round-end"\) get\(\)\.nextDuelSegment\(\)/.test(store));
   // ★★ 2026-11-28（事件回合）：事件回合不结算 → 账本不长 → 排行榜自然不弹；旧顺序必须删干净。
   ok("事件回合不往账本里写段分（结算拍才会写）", /phaseScores:\s*\[\.\.\.\(state\.phaseScores/.test(read("src/studio/game/rules.ts")));
   ok("事件回合有收口动作（closeEvent → rules.closeEventRound）", /closeEventRound\(/.test(store) && /closeEvent:\s*\(\)/.test(store));
