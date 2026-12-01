@@ -1,3 +1,15 @@
+启梦 2.89
+
+· 修：联机对对碰的「用占位片交片」现在真的提交到服务端——服务端收下才清掉本机待交并提示「已交片，等其他人」；提交失败显示「提交失败，点此重试」，点一下只重发服务端那一半，单机局不受影响。
+· 废纸篓顺序在刷新、重连后不再洗牌：按卡片实例固定排序，现玩、重放、本机存档、服务端桌面四条路给出同一个排列。
+· 对对碰 6 段打完显示胜者卡：第 1 名与累计段分，并列写「并列第 1」，与实时排行榜共用同一本账。
+
+QiMeng 2.89
+
+· Fixed: online Creative Duel's "submit with a placeholder clip" now really submits — local pending clears only after the server accepts; failures show "Submit failed, tap to retry", retrying just the server half. Solo games unchanged.
+· Trash order is stable after refresh and reconnect: cards sort by instance id across live play, replay, local save and the server table.
+· After 6 segments, a winner card shows 1st place and total score ("tied for 1st" when tied), same ledger as the leaderboard.
+
 启梦 2.88
 
 · 创意对对碰：中途换设备、清掉数据或重进对局，当前这一段的桌面会恢复成你上次摆好的样子；旧段留下的记录不会盖掉现在的桌面。
