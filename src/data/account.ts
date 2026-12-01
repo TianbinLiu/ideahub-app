@@ -398,7 +398,7 @@ const AVATARS = ["🦊", "🐺", "🐱", "🦉", "🐙", "🦋", "🌙", "⭐", 
 /**
  * 登录或注册（本地账号：account 不存在即注册）。密码在本地阶段不校验，留参数位给 server。
  *
- * ★ 远端模式下 LoginPage 走的是异步的 signInWithPassword / registerWithEmailOtp（密码注册那条 2026-10-15 删了：全仓零调用方），
+ * ★ 远端模式下 LoginPage 走的是异步的 signInWithPassword / registerAccount（密码注册那条 2026-10-15 删了：全仓零调用方），
  *   不会调到这里。这里只保留一条兜底：已有有效 token 就直接返回当前用户，
  *   否则 throw——绝不伪造登录态（伪造的后果是进得去工坊、每次写都 401 被踢，更难查）。
  *   服务器不可达时 remoteOn() 为 false，会落到下面的本地分支，离线照常能用。
@@ -3595,9 +3595,10 @@ export async function signInWithPassword(account: string, password: string): Pro
 }
 
 /**
- * 注册时填的昵称：注册端点不收 displayName（controller 只解构 username / email / password / role，
+ * 注册时填的昵称：注册端点不收 displayName（controller 只解构 username / email / password / role / code，
  * 契约 docs/api-contract.md 的 /register 与 /email/register/verify 同一条），所以昵称要在注册成功之后**补一次**
- * PUT /api/me/profile —— 注册只剩验证码一条路（registerWithEmailOtp）；密码注册 signUpWithPassword 2026-10-15 删了（零调用方，留着就是第二份收尾实现）。
+ * PUT /api/me/profile —— 注册只有 registerAccount 一条路（`code` 带不带由能力位决定；
+ * 旧的 signUpWithPassword / registerWithEmailOtp 两份收尾实现已并进来，别再分叉）。
  *
  * ★★ 这一发 PUT 就是昵称的**唯一真相**（2026-10-15 教材人格评审）：远端模式 persist() 一个字节都不落盘（见它的 ★），
  *   内存里那份 `local.name` 活不过重启。原来写成 `void updateProfile().catch(emitApiError)` —— 全 app 没有任何地方监听
@@ -3639,13 +3640,20 @@ async function finishRemoteSignIn(remote: authApi.ApiUser): Promise<User> {
   return local;
 }
 
-/** 邮箱验证码注册：验码通过即建号并登录（server 侧 /email/register/verify） */
-export async function registerWithEmailOtp(
-  input: authApi.RegisterInput & { code: string; displayName?: string },
+/**
+ * 注册（**唯一一份提交逻辑**）：直接注册与邮箱验证码注册都走这里。
+ *
+ * @param input.code 带不带由 `capabilities.registerRequiresOtp` 决定（判据在 data/registerFlow）；
+ *   这一层**不再判一次** —— 界面与请求必须读同一份结论，否则会出现"表单没收码、请求却要码"。
+ *   ★ 服务端开着第二层而 App 探到旧结论没带码时，`/register` 回 403 OTP_REQUIRED；
+ *     界面据此切到两步式，见 AuthPanel 的 catch。
+ */
+export async function registerAccount(
+  input: authApi.RegisterInput & { code?: string; displayName?: string },
 ): Promise<User> {
-  const { user } = await authApi.emailRegisterVerify(input);
+  const { user } = await authApi.register(input);
   const local = await finishRemoteSignIn(user);
-  // 昵称后台补发、失败要响（settleSignUpNick 头上的 ★★）；这里不 await —— LoginPage 的 done() 紧跟其后
+  // 昵称后台补发、失败要响（settleSignUpNick 头上的 ★★）；这里不 await —— 调用方的 done() 紧跟其后
   settleSignUpNick(local, input.displayName);
   return local;
 }

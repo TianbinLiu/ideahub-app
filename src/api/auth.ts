@@ -5,10 +5,12 @@
 //      本文件的 login(account, password) 对外仍叫 account，内部映射成 emailOrUsername。
 //   2. 取当前用户是 GET /api/auth/me，不是 GET /api/me——后者只有 /likes、/bookmarks、
 //      /profile 等子路由，根路径没有 handler（会命中 notFound）。
-//   3. 注册强制要 username + email + password（password ≥ 6），没有"手机号即账号"的口子；
-//      手机号登录走的是另一套 /api/auth/otp（authOtp.routes），本文件暂不封装。
+//   3. 注册要 username + email + password（password ≥ 6），没有"手机号即账号"的口子；
+//      2026-11-30 起注册第二层 `code` 可有可无、由 capabilities.registerRequiresOtp 决定
+//      （见 register() 的 ★）。手机号登录是另一套 /api/auth/phone/login/*。
 //   ——以上若 server 端后续加了别名字段，改这一处即可，data/account.ts 不用动。
 import { t } from "@lingui/core/macro";
+import { registerRequiresOtpFromPayload } from "../data/registerFlow";
 import { API_BASE, apiGet, apiPost, apiPut, getToken, setToken, withAppVersion } from "./client";
 
 /** server 的 serializeAuthUser 输出；displayName/bio 只有 /api/me/profile 那条返回带 */
@@ -83,6 +85,31 @@ export interface RegisterInput {
   username: string;
   email: string;
   password: string;
+}
+
+/**
+ * POST /api/auth/register —— **注册的唯一端点**（2026-11-30 起密码注册回到这里）。
+ *
+ * ★ 与 /api/auth/email/register/verify 的关系：两者验码、建号的语义一样；差别只在
+ *   「不带 code 时能不能建号」——`/register` 可以（服务端第二层关着时），`/email/register/verify` 永远要码。
+ *   服务端开第二层（`REGISTER_REQUIRE_OTP=on`）后 `/register` 缺码回 **403 OTP_REQUIRED**，
+ *   码错 / 过期仍是 400 VALIDATION_ERROR（与 verify 同一套文案）。
+ * ★ 带不带 code 由调用方按 `capabilities.registerRequiresOtp` 决定（判据在 data/registerFlow）；
+ *   这里只做透传 —— 别在这一层再判一次，否则界面与请求会各有一套结论。
+ */
+export async function register(input: RegisterInput & { code?: string }): Promise<AuthResult> {
+  const body = {
+    username: input.username,
+    email: input.email,
+    password: input.password,
+    ...(input.code ? { code: input.code } : {}),
+  };
+  const out = readAuth(await apiPost<{ token?: string; user?: ApiUser }>("/api/auth/register", body, { auth: false }));
+  // ★ 必须 setToken：注册成功后的 finishRemoteSignIn 立刻用这个 token 拉 profile / 卡片 / 草稿，
+  //   不落盘的话每一发都 401（api/client 的 401 处理会广播 AUTH_EXPIRED、把刚建好的登录态清掉）。
+  //   这一步曾经漏过：界面照样进大厅（内存里有 user），但一刷新就退回未登录，昵称也补不上。
+  setToken(out.token);
+  return out;
 }
 
 /**
@@ -198,6 +225,13 @@ export interface AuthCapabilities {
   guestEnabled: boolean;
   /** 游客可以绑定成正式账号的方式（`guestUpgrade: ["email","phone"]`）。空 = 绑定接口还没上线 */
   guestUpgrade: Array<"email" | "phone">;
+  /**
+   * 注册第二层开关（服务端 `REGISTER_REQUIRE_OTP`，默认 false）：为 true 时
+   * `POST /api/auth/register` 必须带邮箱验证码（缺码 403 OTP_REQUIRED）。
+   * ★ 只有明确 `true` 才切两步式；老服务端没有这一位 / 离线 → false（保持直接注册）。
+   *   读法只有 data/registerFlow.registerRequiresOtpFromPayload 一处（构建里实跑）。
+   */
+  registerRequiresOtp: boolean;
   // ── 游客能力位（2026-11-29 主人收紧游客权限；**线上已部署**，形状见下）──────
   // ★★ 线上回包（2026-11-29 实测 https://api.ideahubs.org/api/auth/capabilities）：
   //   { guestEnabled: true, guestUpgrade: ["email","phone"],
@@ -235,6 +269,8 @@ export async function fetchCapabilities(): Promise<AuthCapabilities | null> {
       guestUpgrade: Array.isArray(r.guestUpgrade)
         ? (r.guestUpgrade.filter((m): m is "email" | "phone" => m === "email" || m === "phone"))
         : [],
+      // ★ 注册第二层：只有服务端明确给 true 才切 OTP；缺位 / 老服务端 / 读不出 = false
+      registerRequiresOtp: registerRequiresOtpFromPayload(r),
       // ★ 游客能力位：形状与语义的知识在 data/guest.parseGuestCaps（这里只原样搬 guests 对象）
       ...(r.guests && typeof r.guests === "object" ? { guests: r.guests as Record<string, unknown> } : {}),
       // ★ 兼容别名（线上没有这四位 → 全是 undefined，由本机规则兜底）

@@ -21,10 +21,11 @@ import ConfirmDialog from "../ConfirmDialog";
 import InfoDialog from "../InfoDialog";
 import Icon from "../Icon";
 import { AGREEMENTS, clearPendingTerms, recordTermsAccepted, termsPendingAccepted, type AgreementId } from "../../data/agreements";
+import { ApiError } from "../../api/client";
 import {
   consumeAuthNotice,
   isRemoteMode,
-  registerWithEmailOtp,
+  registerAccount,
   signIn,
   signInWithOauthToken,
   signInWithPassword,
@@ -38,17 +39,13 @@ import {
   phoneLoginStart,
   type AuthCapabilities,
 } from "../../api/auth";
+import { registerFormPlan, registerRequiresOtpOf, retryAfterSecondsOf } from "../../data/registerFlow";
 import { startOauth } from "../../utils/oauth";
 import { qqLoginSupported, signInWithQQ } from "../../utils/qqLogin";
 import { wechatSupported, signInWithWeChat } from "../../utils/wechat";
 import BrandIcon, { BRAND_CHIP, brandLabel, type BrandName } from "../BrandIcon";
-
-const INPUT =
-  "w-full rounded-xl border border-slate-700 bg-panel px-3.5 py-2.5 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-brand";
-
-/** 验证码重发冷却。与服务端 OTP_RESEND_COOLDOWN_SECONDS 默认值对齐——
- *  比它短的话用户点了只会拿到一个 429，看起来像坏了 */
-const RESEND_SEC = 60;
+import OtpCodeField, { AUTH_INPUT, OTP_RESEND_SEC } from "./OtpCodeField";
+import { registerErrorText } from "./registerMessages";
 
 type Method = "password" | "email" | "phone";
 
@@ -141,6 +138,16 @@ export default function AuthPanel({ next = "/", onDone, compact = false, showBro
   /** 邮箱这一栏在做"注册"还是"忘了密码" */
   const [emailFlow, setEmailFlow] = useState<"register" | "reset">("register");
   const [cooldown, setCooldown] = useState(0);
+  /**
+   * 能力位说 false、服务端实际要求验证码（403 OTP_REQUIRED）时置位：本次会话改走两步式。
+   * ★ 这是「探到的旧结论 vs 服务端真开着」那一种不一致的兜底 —— 不能把错误吞掉只留一句红字，
+   *   用户会以为这台服务器坏了；切到发码那一步他还能继续把号注册完。
+   */
+  const [otpRequired, setOtpRequired] = useState(false);
+
+  // 注册页签画哪几个字段 / 哪一步：唯一判据在 data/registerFlow（构建里跑正反例）。
+  // ★ 能力位为假 = 旧表单直连；为真 = 两步式；服务端当场回 OTP_REQUIRED 也切两步式。
+  const regPlan = registerFormPlan(registerRequiresOtpOf(caps) || otpRequired, sent);
 
   useEffect(() => {
     if (!remote) return;
@@ -162,8 +169,10 @@ export default function AuthPanel({ next = "/", onDone, compact = false, showBro
     return () => clearTimeout(timer);
   }, [cooldown]);
 
-  function fail(e: unknown) {
-    setErr(e instanceof Error ? e.message : String(e));
+  /** @param mapped true = 走注册那条错误映射（DUPLICATE / REGISTER_RATE_LIMITED / OTP…），
+   *  手机号 / 密码 / 重置密码仍原样显示服务端那句（它们各自的提示已经被人读过，不在这轮改） */
+  function fail(e: unknown, mapped = false) {
+    setErr(mapped ? registerErrorText(e) : e instanceof Error ? e.message : String(e));
   }
 
   function done() {
@@ -178,18 +187,23 @@ export default function AuthPanel({ next = "/", onDone, compact = false, showBro
     setNote("");
     setSent(false);
     setCode("");
+    setOtpRequired(false);
   }
 
   async function sendCode() {
     if (busy || cooldown > 0) return;
     setErr("");
+    setNote("");
     setBusy(true);
     try {
       if (method === "phone") {
         if (!/^1[3-9]\d{9}$/.test(phone.trim())) throw new Error(t`请输入有效的中国大陆手机号`);
         await phoneLoginStart(phone.trim());
       } else if (emailFlow === "register") {
-        if (!email.trim() || !username.trim()) throw new Error(t`请填邮箱和用户名`);
+        // 服务端 /email/register/start 要 email + username + password（它先在发码前挡重名 / 短密码），
+        // 所以两步式的第一步必须把这三栏收齐 —— 见 data/registerFlow 文件头 ★。
+        if (!email.trim()) throw new Error(t`请填邮箱`);
+        if (!username.trim()) throw new Error(t`请填用户名`);
         if (password.length < 6) throw new Error(t`密码至少 6 位`);
         await emailRegisterStart({ username: username.trim(), email: email.trim(), password });
       } else {
@@ -197,10 +211,21 @@ export default function AuthPanel({ next = "/", onDone, compact = false, showBro
         await emailResetStart(email.trim());
       }
       setSent(true);
-      setCooldown(RESEND_SEC);
-      setNote(t`验证码已发出，10 分钟内有效`);
+      setCooldown(OTP_RESEND_SEC);
+      setNote(
+        emailFlow === "register"
+          ? // 「发到哪个邮箱」由第二步那行常驻文字说（紧贴码框），这里只说有效期
+            t`10 分钟内有效`
+          : t`验证码已发出，10 分钟内有效`,
+      );
     } catch (e) {
-      fail(e);
+      // ① 发码太密：服务端 429 OTP_RESEND_COOLDOWN（或 400 那句 wait before requesting）带 retryAfter
+      //    —— 把冷却对齐到服务端的秒数，否则用户照着我们的 60s 倒计时点还是会被拒
+      const retry = retryAfterSecondsOf(
+        e instanceof ApiError ? { code: e.code, message: e.message, details: e.details } : {},
+      );
+      if (retry !== null) setCooldown(retry);
+      fail(e, emailFlow === "register");
     } finally {
       setBusy(false);
     }
@@ -220,12 +245,17 @@ export default function AuthPanel({ next = "/", onDone, compact = false, showBro
         if (!code.trim()) throw new Error(t`请输入验证码`);
         await signInWithPhoneOtp(phone.trim(), code.trim());
       } else if (emailFlow === "register") {
-        if (!code.trim()) throw new Error(t`请输入验证码`);
-        await registerWithEmailOtp({
+        if (!email.trim()) throw new Error(t`请填邮箱`);
+        if (!username.trim()) throw new Error(t`请填用户名`);
+        if (password.length < 6) throw new Error(t`密码至少 6 位`);
+        // ★ 带不带 code 只看 regPlan.stage：direct 不带（服务端第二层关着），code 必带。
+        //   不在这里另判能力位 —— 界面画了几栏、请求就发几栏，同一份判据。
+        if (regPlan.stage === "code" && !code.trim()) throw new Error(t`请输入验证码`);
+        await registerAccount({
           username: username.trim(),
           email: email.trim(),
           password,
-          code: code.trim(),
+          ...(regPlan.stage === "code" ? { code: code.trim() } : {}),
           displayName: nick.trim() || undefined,
         });
       } else {
@@ -236,7 +266,16 @@ export default function AuthPanel({ next = "/", onDone, compact = false, showBro
       }
       done();
     } catch (e) {
-      fail(e);
+      // ★ 能力位探到 false、服务端其实开着第二层：403 OTP_REQUIRED。切到两步式第一步并说清楚，
+      //   别只留一句红字让人以为注册坏了（服务端 details.startEndpoint 也是这个意思）。
+      if (method === "email" && emailFlow === "register" && e instanceof ApiError && e.code === "OTP_REQUIRED") {
+        setOtpRequired(true);
+        setSent(false);
+        setCode("");
+        setErr(registerErrorText(e));
+      } else {
+        fail(e, method === "email" && emailFlow === "register");
+      }
     } finally {
       setBusy(false);
     }
@@ -296,8 +335,22 @@ export default function AuthPanel({ next = "/", onDone, compact = false, showBro
     }
   }
 
+  const onEnterKey = () => {
+    // 两步式的第一步：回车 = 发码（这时还没有码可提交）
+    if (method === "email" && emailFlow === "register" && regPlan.stage === "account") {
+      void sendCode();
+      return;
+    }
+    requireAgree(() => void submit());
+  };
   const onEnter = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter") requireAgree(() => void submit());
+    if (e.key === "Enter") onEnterKey();
+  };
+
+  /** 验证码行那颗键：自己说「发送中…」（原来发码时只有底下主键在忙，人不知道是哪件事在跑） */
+  const sendFromButton = () => {
+    setSending(true);
+    void sendCode().finally(() => setSending(false));
   };
 
   // 服务端没报 phoneEnabled 就不给这一栏——摆一个发不出码的按钮比没有更糟
@@ -325,14 +378,14 @@ export default function AuthPanel({ next = "/", onDone, compact = false, showBro
             onChange={(e) => setAccount(e.target.value)}
             onKeyDown={onEnter}
             placeholder={t`手机号 / 用户名`}
-            className={INPUT}
+            className={AUTH_INPUT}
           />
           <input
             value={nick}
             onChange={(e) => setNick(e.target.value)}
             onKeyDown={onEnter}
             placeholder={t`昵称（首次登录时使用，可留空）`}
-            className={INPUT}
+            className={AUTH_INPUT}
           />
         </>
       ) : capsLoading ? (
@@ -363,7 +416,7 @@ export default function AuthPanel({ next = "/", onDone, compact = false, showBro
                 onKeyDown={onEnter}
                 placeholder={t`用户名 / 邮箱`}
                 autoComplete="username"
-                className={INPUT}
+                className={AUTH_INPUT}
               />
               <input
                 value={password}
@@ -372,7 +425,7 @@ export default function AuthPanel({ next = "/", onDone, compact = false, showBro
                 placeholder={t`密码`}
                 type="password"
                 autoComplete="current-password"
-                className={INPUT}
+                className={AUTH_INPUT}
               />
               {/* 两条路都摆在密码框下面（2026-10-14 UX 课走查）：原来「注册」藏在「邮箱验证码」页签里的一枚小芯片后面，
                   第一次装 App 的人在登录页上找不到一个写着「注册」的字 */}
@@ -411,6 +464,9 @@ export default function AuthPanel({ next = "/", onDone, compact = false, showBro
                       setSent(false);
                       setCode("");
                       setErr("");
+                      setNote("");
+                      // 换页签 = 换一件事：上一轮撞出来的 OTP_REQUIRED 不应该带到重置密码上
+                      setOtpRequired(false);
                     }}
                     aria-pressed={emailFlow === f}
                     className={`rounded-full px-3 py-1 transition ${
@@ -421,33 +477,68 @@ export default function AuthPanel({ next = "/", onDone, compact = false, showBro
                   </button>
                 ))}
               </div>
-              <input
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder={t`邮箱`}
-                type="email"
-                autoComplete="email"
-                className={INPUT}
-              />
-              {emailFlow === "register" && (
-                <input
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder={t`用户名（登录用，字母数字下划线）`}
-                  autoComplete="username"
-                  className={INPUT}
-                />
-              )}
-              <input
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder={emailFlow === "register" ? t`密码（至少 6 位）` : t`新密码（至少 6 位）`}
-                type="password"
-                autoComplete="new-password"
-                className={INPUT}
-              />
-              {emailFlow === "register" && (
-                <input value={nick} onChange={(e) => setNick(e.target.value)} placeholder={t`昵称（可留空）`} className={INPUT} />
+              {emailFlow === "reset" ? (
+                <>
+                  <input
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder={t`邮箱`}
+                    type="email"
+                    autoComplete="email"
+                    className={AUTH_INPUT}
+                  />
+                  <input
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={t`新密码（至少 6 位）`}
+                    type="password"
+                    autoComplete="new-password"
+                    className={AUTH_INPUT}
+                  />
+                </>
+              ) : (
+                <>
+                  {/* ★ 画哪几栏只问 regPlan（data/registerFlow）：direct = 旧表单直连；
+                      account = 第一步（这几栏 + 底下「发送验证码」）；code = 第二步只剩码框。
+                      别在这里再写一遍 `requiresOtp ?` —— 那等于第二份判据。 */}
+                  {regPlan.email && (
+                    <input
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder={t`邮箱`}
+                      type="email"
+                      autoComplete="email"
+                      className={AUTH_INPUT}
+                    />
+                  )}
+                  {regPlan.username && (
+                    <input
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      placeholder={t`用户名（登录用，字母数字下划线）`}
+                      autoComplete="username"
+                      className={AUTH_INPUT}
+                    />
+                  )}
+                  {regPlan.password && (
+                    <input
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder={t`密码（至少 6 位）`}
+                      type="password"
+                      autoComplete="new-password"
+                      className={AUTH_INPUT}
+                    />
+                  )}
+                  {regPlan.nickname && (
+                    <input
+                      value={nick}
+                      onChange={(e) => setNick(e.target.value)}
+                      placeholder={t`昵称（可留空）`}
+                      className={AUTH_INPUT}
+                    />
+                  )}
+                </>
               )}
             </>
           )}
@@ -460,34 +551,53 @@ export default function AuthPanel({ next = "/", onDone, compact = false, showBro
               type="tel"
               inputMode="numeric"
               autoComplete="tel"
-              className={INPUT}
+              className={AUTH_INPUT}
             />
           )}
 
-          {/* 验证码那一行：发码与填码放在一起，省一次视线跳转 */}
-          {method !== "password" && (
-            <div className="flex gap-2">
-              <input
+          {/* 验证码那一行：注册两步式的第二步、重置密码、手机号登录共用同一个组件
+              （OtpCodeField：码框 + 会读秒的发送键；冷却 60s 与服务端 OTP_RESEND_COOLDOWN_SECONDS 对齐） */}
+          {method === "phone" && (
+            <OtpCodeField
+              value={code}
+              onChange={setCode}
+              onSend={sendFromButton}
+              sending={sending}
+              cooldown={cooldown}
+              sent={sent}
+              disabled={busy}
+              onEnter={onEnterKey}
+            />
+          )}
+          {method === "email" && emailFlow === "reset" && (
+            <OtpCodeField
+              value={code}
+              onChange={setCode}
+              onSend={sendFromButton}
+              sending={sending}
+              cooldown={cooldown}
+              sent={sent}
+              disabled={busy}
+              onEnter={onEnterKey}
+            />
+          )}
+          {method === "email" && emailFlow === "register" && regPlan.code && (
+            <>
+              {/* 「验证码已发到 xxx」是两步式第二步必须看见的那句话（发到哪了、干不干净再填） */}
+              <p className="text-xs leading-relaxed text-slate-400">
+                <Trans>验证码已发到</Trans> <span className="text-slate-200">{email.trim()}</span>
+              </p>
+              <OtpCodeField
                 value={code}
-                onChange={(e) => setCode(e.target.value)}
-                onKeyDown={onEnter}
-                placeholder={t`6 位验证码`}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                className={`${INPUT} flex-1`}
+                onChange={setCode}
+                onSend={sendFromButton}
+                sending={sending}
+                cooldown={cooldown}
+                sent={sent}
+                disabled={busy}
+                onEnter={onEnterKey}
               />
-              <button
-                onClick={() => {
-                  // 这颗键自己说「发送中…」：原来发码时它的字不变，忙的只有底下主键（写着「处理中…」），人不知道是哪件事在跑
-                  setSending(true);
-                  void sendCode().finally(() => setSending(false));
-                }}
-                disabled={busy || cooldown > 0}
-                className="flex-none rounded-xl bg-panel px-3.5 text-xs text-slate-200 ring-1 ring-slate-700 active:opacity-60 disabled:opacity-40"
-              >
-                {sending ? t`发送中…` : cooldown > 0 ? `${cooldown}s` : sent ? t`重发` : t`发送验证码`}
-              </button>
-            </div>
+            </>
           )}
         </>
       )}
@@ -537,7 +647,14 @@ export default function AuthPanel({ next = "/", onDone, compact = false, showBro
       </div>
 
       <button
-        onClick={() => requireAgree(() => void submit())}
+        onClick={() => {
+          // 两步式的第一步：主键就是「发送验证码」，拿到码之后它才变成「验证并注册」
+          if (method === "email" && emailFlow === "register" && regPlan.stage === "account") {
+            void sendCode();
+            return;
+          }
+          requireAgree(() => void submit());
+        }}
         disabled={busy || capsLoading}
         className="w-full rounded-xl bg-brand py-2.5 text-sm font-bold text-ink transition hover:brightness-110 active:opacity-60 disabled:opacity-40"
       >
@@ -550,7 +667,11 @@ export default function AuthPanel({ next = "/", onDone, compact = false, showBro
               : method === "phone"
                 ? t`登录 / 注册`
                 : emailFlow === "register"
-                  ? t`验证并注册`
+                  ? regPlan.stage === "account"
+                    ? t`发送验证码`
+                    : regPlan.stage === "direct"
+                      ? t`注册`
+                      : t`验证并注册`
                   : t`重置密码并登录`}
       </button>
 

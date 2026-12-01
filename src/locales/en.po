@@ -5129,6 +5129,10 @@ msgstr "① Card name and intro"
 msgid "1.20× 快"
 msgstr "1.20× fast"
 
+#: src/components/auth/AuthPanel.tsx
+msgid "10 分钟内有效"
+msgstr "Valid for 10 minutes"
+
 #: src/studio/ui/SceneRails.tsx
 #~ msgid "100 血 · 4 人单机 · 先选风格卡，再买卡"
 #~ msgstr "100 HP · 4 players, solo vs AI · pick a style card, then buy cards"
@@ -5263,8 +5267,7 @@ msgstr "Budget 480p tier · can render straight from the cards' reference images
 msgid "4K 贴图 · 15 万面 · 最清楚但吃显存（她 3.9MB／他 3.8MB）"
 msgstr "4K textures · 150K faces · sharpest but heavy on GPU memory (she 3.9MB / he 3.8MB)"
 
-#: src/components/auth/AuthPanel.tsx
-#: src/components/auth/GuestUpgradePanel.tsx
+#: src/components/auth/OtpCodeField.tsx
 msgid "6 位验证码"
 msgstr "6-digit code"
 
@@ -12741,8 +12744,7 @@ msgstr "Text {sms}"
 msgid "发送"
 msgstr "Send"
 
-#: src/components/auth/AuthPanel.tsx
-#: src/components/auth/GuestUpgradePanel.tsx
+#: src/components/auth/OtpCodeField.tsx
 #: src/components/CommentSheet.tsx
 #: src/pages/AdminPage.tsx
 msgid "发送中…"
@@ -12762,7 +12764,7 @@ msgid "发送弹幕"
 msgstr "Send bullet comment"
 
 #: src/components/auth/AuthPanel.tsx
-#: src/components/auth/GuestUpgradePanel.tsx
+#: src/components/auth/OtpCodeField.tsx
 msgid "发送验证码"
 msgstr "Send code"
 
@@ -15449,6 +15451,14 @@ msgstr "One fewer seat"
 #: src/studio/scene/TableScene.tsx
 msgid "尚未就绪"
 msgstr "Not ready yet"
+
+#: src/components/auth/registerMessages.ts
+msgid "尝试太频繁，请 {mins} 分钟后再试"
+msgstr "Too many attempts — try again in {mins} min"
+
+#: src/components/auth/registerMessages.ts
+msgid "尝试太频繁，请稍后再试（也可以换个网络）"
+msgstr "Too many attempts — try again later (or try another network)"
 
 #: src/components/blockout/RoleCastBoard.tsx
 msgid "就是他"
@@ -24474,6 +24484,10 @@ msgstr "so wholesome"
 msgid "沿边描出轮廓"
 msgstr "Trace the outline"
 
+#: src/components/auth/AuthPanel.tsx
+msgid "注册"
+msgstr "Sign up"
+
 #: src/data/economy.ts
 #~ msgid "注册即得，每月刷新"
 #~ msgstr "Included when you sign up, refreshed monthly"
@@ -24481,6 +24495,10 @@ msgstr "Trace the outline"
 #: src/components/auth/AuthPanel.tsx
 msgid "注册新账号"
 msgstr "Create an account"
+
+#: src/components/auth/registerMessages.ts
+msgid "注册没成功，稍后再试"
+msgstr "Sign-up didn't go through — try again later"
 
 #: src/pages/CardDetailPage.tsx
 msgid "注意：这张卡的 3D 建模只存在这台设备上，分享出去的那份不会带建模。"
@@ -31372,12 +31390,16 @@ msgid "请填一个用户名（登录用）"
 msgstr "Choose a username (used to sign in)"
 
 #: src/components/auth/AuthPanel.tsx
+msgid "请填用户名"
+msgstr "Enter a username"
+
+#: src/components/auth/AuthPanel.tsx
 msgid "请填邮箱"
 msgstr "Enter your email"
 
 #: src/components/auth/AuthPanel.tsx
-msgid "请填邮箱和用户名"
-msgstr "Enter your email and username"
+#~ msgid "请填邮箱和用户名"
+#~ msgstr "Enter your email and username"
 
 #: src/api/client.ts
 msgid "请求超时"
@@ -34516,6 +34538,10 @@ msgstr "This account's wallet can't be charged right now (overdue balance or pla
 msgid "这个邮箱 / 手机号已经有一个正式账号了。可以先用那个账号登录（游客期间的卡片与草稿还在这台设备上），或者换一个。"
 msgstr "This email / phone number already has a full account. Sign in with that account (your guest cards and drafts stay on this device), or use a different one."
 
+#: src/components/auth/registerMessages.ts
+msgid "这个邮箱 / 用户名已注册，直接登录"
+msgstr "This email / username is already registered — sign in instead"
+
 #: src/utils/oauth.ts
 msgid "这个邮箱已经用别的方式注册过了：请用当初注册时的方式登录。"
 msgstr "This email is already registered with another sign-in method: please sign in the way you originally signed up."
@@ -34544,6 +34570,10 @@ msgstr "the lighting in this rain is unreal"
 #: src/studio/game/ui/PublicRooms.tsx
 msgid "这个页签下暂时没有房；换个页签看看，或者自己开一间。"
 msgstr "No rooms under this tab right now; try another tab or open your own."
+
+#: src/components/auth/registerMessages.ts
+msgid "这个验证码已经用过了，重新获取一个"
+msgstr "This code has already been used — get a new one"
 
 #: src/components/MaterialSheet.tsx
 msgid "这些卡本段已经有了"
@@ -34805,6 +34835,10 @@ msgstr "This server currently has no video model that {ability}"
 #: src/data/account.ts
 msgid "这台服务器目前没有接上出片模型"
 msgstr "This server has no video models connected right now"
+
+#: src/components/auth/registerMessages.ts
+msgid "这台服务器要求邮箱验证码，请先获取验证码再注册"
+msgstr "This server requires an email code — get one before signing up"
 
 #: src/api/companion.ts
 msgid "这台服务器还不会解析 Live2D 模型包（需要更新服务端），暂时传不了。"
@@ -36739,7 +36773,7 @@ msgstr "Wine-red cloak · green-and-gold bodice dress"
 msgid "重写人格的一个字段"
 msgstr "Rewrite one persona field"
 
-#: src/components/auth/AuthPanel.tsx
+#: src/components/auth/OtpCodeField.tsx
 msgid "重发"
 msgstr "Resend"
 
@@ -37656,10 +37690,38 @@ msgstr "Dismiss = the report doesn't hold up"
 msgid "验证并注册"
 msgstr "Verify and sign up"
 
+#: src/components/auth/registerMessages.ts
+msgid "验证码不对，请检查后重试"
+msgstr "That code isn't right — check it and try again"
+
+#: src/components/auth/registerMessages.ts
+msgid "验证码不正确或已过期，重新获取一个"
+msgstr "The code is incorrect or expired — get a new one"
+
+#: src/components/auth/registerMessages.ts
+msgid "验证码刚发过，{sec} 秒后可重发"
+msgstr "A code was just sent — you can resend in {sec}s"
+
+#: src/components/auth/registerMessages.ts
+msgid "验证码刚发过，稍等一下再重发"
+msgstr "A code was just sent — wait a moment before resending"
+
 #: src/components/auth/AuthPanel.tsx
 #: src/components/auth/GuestUpgradePanel.tsx
 msgid "验证码已发出，10 分钟内有效"
 msgstr "Code sent — it's valid for 10 minutes"
+
+#: src/components/auth/AuthPanel.tsx
+msgid "验证码已发到"
+msgstr "Code sent to"
+
+#: src/components/auth/registerMessages.ts
+msgid "验证码已过期，重新获取一个"
+msgstr "The code has expired — get a new one"
+
+#: src/components/auth/registerMessages.ts
+msgid "验证码输错太多次，重新获取一个"
+msgstr "Too many wrong codes — get a new one"
 
 #: src/pages/SettingsPage.tsx
 msgid "高斯场景（实验）"
