@@ -1,3 +1,15 @@
+启梦 2.90
+
+· 注册流程加固：支持邮箱验证码注册——服务端开启后，注册页签自动变成两步式（先发验证码，再输 6 位码建号）；服务端没开时仍是现在的一步式表单。
+· 注册报错说得更准：邮箱或用户名重复会直接提示「已注册，直接登录」；尝试太频繁会按服务端返回的秒数换算成分钟，告诉你还要等多久。
+· 修：注册完成后偶发「刷新就掉登录」。
+
+QiMeng 2.90
+
+· Registration hardening: email-code sign-up. If the server enables it, the sign-up tab turns into two steps (send a code, enter the 6-digit code, create the account); otherwise the current one-step form stays.
+· Clearer sign-up errors: a taken email or username says "already registered, log in instead"; trying too often tells you how long to wait, based on the server's retry-after seconds.
+· Fixed: occasional "signed out on refresh" right after registering.
+
 启梦 2.89
 
 · 修：联机对对碰的「用占位片交片」现在真的提交到服务端——服务端收下才清掉本机待交并提示「已交片，等其他人」；提交失败显示「提交失败，点此重试」，点一下只重发服务端那一半，单机局不受影响。
