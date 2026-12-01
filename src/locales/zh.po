@@ -4587,6 +4587,7 @@ msgstr "🎵 上传本地音频（{VOICE_MIN_SEC}~{VOICE_MAX_SEC} 秒）"
 msgid "🎵 配乐建议：{0}（在「音频」页签里挑一条自己的）"
 msgstr "🎵 配乐建议：{0}（在「音频」页签里挑一条自己的）"
 
+#: src/studio/game/ui/DuelWinnerCard.tsx
 #: src/studio/game/ui/RoundResultPanel.tsx
 msgid "🏁 本局结束"
 msgstr "🏁 本局结束"
@@ -16757,6 +16758,10 @@ msgstr "平视"
 msgid "平静"
 msgstr "平静"
 
+#: src/studio/game/ui/DuelWinnerCard.tsx
+msgid "并列第 1"
+msgstr "并列第 1"
+
 #: src/components/flow/SkillPanel.tsx
 msgid "广场上还没有人发布技能——发布你的第一条？"
 msgstr "广场上还没有人发布技能——发布你的第一条？"
@@ -19464,6 +19469,10 @@ msgstr "提交后这几条的描述文字找不回来（这几个位置随时能
 #: src/components/blockout/RoleConfirmSheet.tsx
 msgid "提交后这几条的描述文字找不回来（这几个编号随时能再加回来，描述要自己重写）。"
 msgstr "提交后这几条的描述文字找不回来（这几个编号随时能再加回来，描述要自己重写）。"
+
+#: src/studio/game/ui/DuelPanel.tsx
+msgid "提交失败，点此重试"
+msgstr "提交失败，点此重试"
 
 #: src/pages/SupportPage.tsx
 msgid "提交失败，稍后再试"
@@ -23135,6 +23144,10 @@ msgstr "正在把整条视频切成 {count} 段登记…（每段都要独立转
 #: src/pages/PublishPage.tsx
 msgid "正在把本片卡组存进你的工坊…"
 msgstr "正在把本片卡组存进你的工坊…"
+
+#: src/studio/game/ui/DuelPanel.tsx
+msgid "正在把这一段提交给服务端…"
+msgstr "正在把这一段提交给服务端…"
 
 #: src/components/flow/LeadShotsWizard.tsx
 msgid "正在拆镜头…"
@@ -28948,6 +28961,10 @@ msgstr "第 {startSec} 秒起 {durSec} 秒 · 裁后 {cropW}×{cropH}（{pixels}
 msgid "第 {v} 版"
 msgstr "第 {v} 版"
 
+#: src/studio/game/ui/DuelWinnerCard.tsx
+msgid "第 1 名"
+msgstr "第 1 名"
+
 #: src/components/guide/tours.tsx
 msgid "第 1 屏只<0>挑卡种</0>。点「人物卡」会弹小窗，<1>看图挑一套图位方案</1>（{schemeNames}）或选<2>「真人素材扫脸认证」</2>，之后按<3>选来源 → 图位预览 → 人物信息 → 定名完成</3>四步走。"
 msgstr "第 1 屏只<0>挑卡种</0>。点「人物卡」会弹小窗，<1>看图挑一套图位方案</1>（{schemeNames}）或选<2>「真人素材扫脸认证」</2>，之后按<3>选来源 → 图位预览 → 人物信息 → 定名完成</3>四步走。"
@@ -29453,6 +29470,10 @@ msgstr "紫"
 #: src/studio/game/ui/LeaderboardWindow.tsx
 msgid "累计"
 msgstr "累计"
+
+#: src/studio/game/ui/DuelWinnerCard.tsx
+msgid "累计段分"
+msgstr "累计段分"
 
 #: src/studio/game/ui/LeaderboardWindow.tsx
 msgid "累计段分 = 已结算各期相加"
