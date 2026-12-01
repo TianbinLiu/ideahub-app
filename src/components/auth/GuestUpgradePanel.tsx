@@ -15,12 +15,8 @@ import { useNavigate } from "react-router";
 import { fetchCapabilities, type AuthCapabilities } from "../../api/auth";
 import { ApiError } from "../../api/client";
 import { guestUpgradeStart, guestUpgradeVerify, isGuest, isRemoteMode } from "../../data/account";
-
-const INPUT =
-  "w-full rounded-xl border border-slate-700 bg-panel px-3.5 py-2.5 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-brand";
-
-/** 重发冷却与服务端 OTP_RESEND_COOLDOWN_SECONDS 默认值对齐（与 AuthPanel 同一个数） */
-const RESEND_SEC = 60;
+import OtpCodeField, { AUTH_INPUT, OTP_RESEND_SEC } from "./OtpCodeField";
+import { registerErrorText } from "./registerMessages";
 
 export interface GuestUpgradePanelProps {
   /** 放弃 / 绑定接口不可用 / 不是游客时去哪（启动页给：当前页或竖屏首页，不会是游客进不去的大厅） */
@@ -84,8 +80,9 @@ export default function GuestUpgradePanel({ next, done, onDone }: GuestUpgradePa
       setErr(t`这个用户名已经被占用了，换一个。`);
       return;
     }
-    const text = e instanceof Error ? e.message : String(e);
-    setErr(text);
+    // OTP 那一批（码错 / 过期 / 输太多次 / 发码太密）与注册共用一份中文映射 ——
+    // 两个面板的验证码来自同一套服务端实现，话也应当一样。
+    setErr(registerErrorText(e));
   }
 
   async function sendCode() {
@@ -97,7 +94,7 @@ export default function GuestUpgradePanel({ next, done, onDone }: GuestUpgradePa
     setSending(true);
     try {
       const out = await guestUpgradeStart({ mode, ...(mode === "email" ? { email: email.trim() } : { phone: phone.trim() }) });
-      setCooldown(out.cooldown && out.cooldown > 0 ? out.cooldown : RESEND_SEC);
+      setCooldown(out.cooldown && out.cooldown > 0 ? out.cooldown : OTP_RESEND_SEC);
       setNote(t`验证码已发出，10 分钟内有效`);
     } catch (e) {
       fail(e);
@@ -221,7 +218,7 @@ export default function GuestUpgradePanel({ next, done, onDone }: GuestUpgradePa
           placeholder={t`邮箱`}
           type="email"
           autoComplete="email"
-          className={INPUT}
+          className={AUTH_INPUT}
         />
       ) : (
         <input
@@ -231,7 +228,7 @@ export default function GuestUpgradePanel({ next, done, onDone }: GuestUpgradePa
           type="tel"
           inputMode="numeric"
           autoComplete="tel"
-          className={INPUT}
+          className={AUTH_INPUT}
         />
       )}
       <input
@@ -239,7 +236,7 @@ export default function GuestUpgradePanel({ next, done, onDone }: GuestUpgradePa
         onChange={(e) => setUsername(e.target.value)}
         placeholder={t`用户名（登录用，字母数字下划线）`}
         autoComplete="username"
-        className={INPUT}
+        className={AUTH_INPUT}
       />
       <input
         value={password}
@@ -247,26 +244,17 @@ export default function GuestUpgradePanel({ next, done, onDone }: GuestUpgradePa
         placeholder={t`密码（至少 6 位）`}
         type="password"
         autoComplete="new-password"
-        className={INPUT}
+        className={AUTH_INPUT}
       />
-      <input value={nick} onChange={(e) => setNick(e.target.value)} placeholder={t`昵称（可留空）`} className={INPUT} />
-      <div className="flex gap-2">
-        <input
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-          placeholder={t`6 位验证码`}
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          className={`${INPUT} flex-1`}
-        />
-        <button
-          onClick={() => void sendCode()}
-          disabled={busy || sending || cooldown > 0}
-          className="flex-none rounded-xl bg-panel px-3.5 text-xs text-slate-200 ring-1 ring-slate-700 active:opacity-60 disabled:opacity-40"
-        >
-          {sending ? t`发送中…` : cooldown > 0 ? `${cooldown}s` : t`发送验证码`}
-        </button>
-      </div>
+      <input value={nick} onChange={(e) => setNick(e.target.value)} placeholder={t`昵称（可留空）`} className={AUTH_INPUT} />
+      <OtpCodeField
+        value={code}
+        onChange={setCode}
+        onSend={() => void sendCode()}
+        sending={sending}
+        cooldown={cooldown}
+        disabled={busy}
+      />
 
       {err && <div className="text-xs leading-relaxed text-danger-300">{err}</div>}
       {note && !err && <div className="text-xs text-ok-300">{note}</div>}

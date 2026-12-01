@@ -50,6 +50,9 @@ const ZERO_DEP = [
   "src/data/cardFit.ts",
   "src/data/guidedModes.ts",
   "src/data/oauthState.ts",
+  // 注册能力位 / 两步式表单 / 错误映射的唯一判据（2026-11-30）：scripts/check-register-flow.mjs
+  // 直接 import 它跑正反例；值 import 一个都没有，Node 里能整局起来。
+  "src/data/registerFlow.ts",
   "src/data/live2dMotionCheck.ts",
   "src/data/gameTicketRules.ts",
   "src/studio/game/rules.ts",

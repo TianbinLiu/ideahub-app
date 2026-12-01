@@ -628,3 +628,159 @@
 5. **升级入口只有首页右上角一颗胶囊**：游客从 `/me` / 发布页这类受限页进来的升级卡也能用，但
    首页胶囊在沉浸全屏时按既有口径收起（抖音式全屏里不叠按钮）—— 这是有意的，不是丢入口。
 
+## 14. 阶段 2.3（2026-11-30 夜）：服务端注册加固第二层 —— App 支持 OTP 注册
+
+> 分支 `feat/app-otp-register` · 基线 main `8dde52b0`（#601 之后）。
+> 服务端 `ideahub-server#169` 已合并（capabilities 新增 `registerRequiresOtp`，默认 false）。
+> 本轮只动「注册」一条线：**读能力位 / 注册页签两种形态 / 错误映射 / 抽出共用的验证码行**；
+> 游客闸、对局、大厅、发布与 AI 生成一个字节没改；**没有打开生产环境的 OTP 开关**（那是部署决策）。
+
+### 14.1 结论（五句话）
+
+1. **能力位只认服务端明确给 `true`**：`registerRequiresOtp=true` 才走「发码 → 带码注册」；
+   缺省 / 老服务端 / 离线 / 字段写成 `"true"` 一律按 false（保持直接注册）。读法只有
+   `data/registerFlow.registerRequiresOtpFromPayload` 一处，`check-register-flow.mjs` 实跑。
+2. **能力位为假**：注册页签 = **一张表单**（邮箱 + 用户名 + 密码 + 昵称，没有验证码行），
+   `POST /api/auth/register` **不带 code**，注册成功直接进大厅/首页。
+3. **能力位为真**：同一份表单拆两步 —— 第一步收齐邮箱/用户名/密码（服务端 `/email/register/start`
+   要先挡重名与短密码才发码），主键是「发送验证码」；第二步只剩 6 位码 + 会读秒的重发键，
+   并常驻一句「验证码已发到 xxx」。提交仍走同一个 `registerAccount`，只多带 `code`。
+4. **错误映射只有一份**（`components/auth/registerMessages.ts` + 零依赖的 `data/registerFlow.ts`）：
+   `DUPLICATE` / 400 "already in use" → 「这个邮箱 / 用户名已注册，直接登录」；
+   `REGISTER_RATE_LIMITED` → 读 `details.retryAfter`（秒）向上取整成分钟 →「尝试太频繁，请 N 分钟后再试」；
+   `OTP_REQUIRED` → 当场切两步式并提示先取码；验证码错误 / 过期 / 重放 / 输太多次 / 发码太密各一句。
+5. **游客升级面板复用了同一套零件**：验证码行抽成 `OtpCodeField`（码框 + 冷却发送键，60s 与
+   `OTP_RESEND_COOLDOWN_SECONDS` 对齐），错误映射也共用；面板自身的 `ACCOUNT_TAKEN` / `USERNAME_TAKEN`
+   仍留在它那一层（绑定语义不同，不能乱并）。
+
+### 14.2 能力位怎么读（在线为准，离线 / 老服务端 = false）
+
+| 场景 | 读到什么 | 注册形态 |
+|---|---|---|
+| 在线，服务端 `REGISTER_REQUIRE_OTP=off`（默认） | `registerRequiresOtp:false` | 一张表单直连 `/api/auth/register` |
+| 在线，服务端 `REGISTER_REQUIRE_OTP=on` | `registerRequiresOtp:true` | 两步式，`/api/auth/register` 带 `code` |
+| 老服务端没有这一位 / 回包读不出 | 缺省 `false` | 一张表单直连（与第二层未上线时一致） |
+| 离线（`VITE_API_BASE` 为空）/ 能力位请求失败 | `false` | 本机账号（`signIn`），不碰网络 |
+
+- `api/auth.ts` 的 `fetchCapabilities()` 把这一位收进 `AuthCapabilities`，**只认 `=== true`**；
+  `AuthPanel` 用 `registerRequiresOtpOf(caps) || otpRequired` 交给 `registerFormPlan` 决定画什么。
+- 多一个兜底：能力位说 false、服务端其实开着 → `/register` 回 **403 `OTP_REQUIRED`**；
+  `AuthPanel` 的 catch 把本次会话切到两步式（第一步）并显示「这台服务器要求邮箱验证码」，
+  不把人卡在一句红字上。
+
+### 14.3 两种表单与「为什么第一步带用户名/密码」
+
+- **false（旧表单）**：`email / username / password / nickname` 四栏，没有验证码框、没有「发送验证码」键；
+  主键「注册」。这是本轮**唯一一处行为变化**：注册请求从 `POST /api/auth/email/register/verify`
+  换成 `POST /api/auth/register`（不带 code）。服务端契约里第一层本来就允许这样注册（老版本一直如此），
+  代价是**服务端第二层关着时不再强制邮箱验证**；要维持"注册即验邮箱"应把第二层打开（见 14.7）。
+- **true（两步式）**：`registerFormPlan(true, codeSent)` 的两格 ——
+  - `account`（未发码）：email / username / password / nickname + 主键「发送验证码」；
+  - `code`（已发码）：只剩码框 + 重发键，顶部常驻「验证码已发到 xxx」。
+  发码冷却 60s（`OTP_RESEND_SEC`，与服务端默认一致）；服务端回 `OTP_RESEND_COOLDOWN` 带
+  `details.retryAfter` 时，冷却按服务端秒数对齐。
+- **顺序受服务端约束**：`POST /api/auth/email/register/start` 的 body 要 `{ email, username, password }`
+  （发码前先挡重名 / 短密码）。所以两步式的第一步必须把用户名与密码一起收齐，
+  不能做成「只填邮箱 → 发码 → 再填用户名密码」——那样发码这一发就会 400。
+  这条约束写在 `data/registerFlow.ts` 文件头；要改顺序得先改服务端契约。
+
+### 14.4 错误映射（两种模式共用一份）
+
+| 服务端回包 | 界面说 |
+|---|---|
+| 409 `DUPLICATE` / 400 "username or email already in use" | 这个邮箱 / 用户名已注册，直接登录 |
+| 429 `REGISTER_RATE_LIMITED` + `details.retryAfter`（秒） | 尝试太频繁，请 **N 分钟**后再试（向上取整；读不到 N 时退回「稍后再试 / 换网络」） |
+| 403 `OTP_REQUIRED` | 这台服务器要求邮箱验证码，请先获取验证码再注册（并切两步式） |
+| 400 "Invalid code" | 验证码不对，请检查后重试 |
+| 400 "Code expired" | 验证码已过期，重新获取一个 |
+| 400 "Invalid or expired code" | 验证码不正确或已过期，重新获取一个 |
+| 400 "Code already used" | 这个验证码已经用过了，重新获取一个 |
+| 400 "Too many attempts…" | 验证码输错太多次，重新获取一个 |
+| 429 `OTP_RESEND_COOLDOWN` / 400 "Please wait before requesting…" | 验证码刚发过，N 秒后可重发（冷却同步到服务端秒数） |
+
+★ OTP 那几种全是 `VALIDATION_ERROR`，只能在服务端 message 上按子串认（顺序从具体到宽泛）；
+种类判定在零依赖的 `registerFailureKind`，构建里对 9 种回包跑正反例，`retryAfter` 另钉了
+3210→54 分钟、59→1、61→2、details 优先于顶层、负数 / 非数字 → null 等边界。
+
+### 14.5 复用（游客升级面板）
+
+- 抽出的两样：`components/auth/OtpCodeField.tsx`（码框 + 发送/重发键 + 冷却读秒 + `AUTH_INPUT`；
+  注册两步式、重置密码、手机号登录、游客升级四处同一份）与 `registerMessages.ts`（错误映射）。
+- `GuestUpgradePanel` 的 `fail()` 先处理自己的 `ACCOUNT_TAKEN` / `USERNAME_TAKEN`（绑定语义），
+  其余交给 `registerErrorText`；验证码行换成 `OtpCodeField`。**绑定流程 / 落点一个字节没改**，
+  改的只是"错误怎么说"。
+- 没有把整个注册表单与游客绑定面板并成一个组件：两者的第一步字段与提交端点不同
+  （注册是 `register/start → register`，绑定是 `guest/upgrade/start → verify`），
+  强行合并会把两套契约缠在一起。共用的是**零件**，不是流程。
+
+### 14.6 验收（模拟器 + 真机）
+
+- **设备**：`emulator-5554`（sdk_gphone64_x86_64，1080×2400 @ dpr 2.625，横屏 WebView 864×360）；
+  真机 `3C15CJ00C8V00000`（1272×2800，补一张旧表单）。
+- **包**：本分支 `assembleSideloadDebug`（`com.ideahub.branchvideo.debug`，`versionName=2.89-debug`，
+  `versionCode=101`，`lastUpdateTime=2026-12-01 00:21:36`）。e2e 构建：
+  `vite build --mode e2e` + `.env.e2e.local` 写 `VITE_API_BASE=http://127.0.0.1:4211` + `adb reverse tcp:4211 tcp:4211`
+  （e2e 模式 CSP 放行 loopback；debug 的 `network_security_config` 放行 localhost/127.0.0.1 明文）。
+- **本地服务端**：`ideahub-server/scripts/dev-memory-server.js`（一次性内存 Mongo，**不碰生产 env**），
+  `EMAIL_PROVIDER=dev`（验证码打到日志：`[DEV EMAIL OTP] to=… code=…`，不真发邮件）、
+  `CORS_ORIGINS=https://localhost,…`（App 的源是 `https://localhost`；不加这一条 WebView 会
+  因 CORS 报 `Failed to fetch`）。两轮：
+  - 旧表单：`REGISTER_REQUIRE_OTP=off`；
+  - 两步式 + 限流：`REGISTER_REQUIRE_OTP=on`、`REGISTER_RATE_IP_HOUR=1`（第一发注册成功用掉额度，
+    第二发必 429，`Retry-After≈3600`）。
+- **走了一遍**：注册页签（能力位 false）→ 截图；切服务端 OTP on、重载 App → 填邮箱/用户名/密码 →
+  发送验证码（日志取码）→ 输入码 → 验证并注册 → **落地 `/studio` 大厅**；
+  此时 `localStorage` 的 token 已落盘（`tokenLen=213`），**reload 之后仍在 `/studio`**（修复前这一步会退回未登录）。
+  再发起第二次注册 → 429 → 显示「尝试太频繁，请 **60** 分钟后再试」。
+- **截图**（`C:\Users\tliu7\ideahub\_agent111_evidence\`）
+
+| 文件 | 内容 |
+|---|---|
+| `01-old-form-caps-false.png` | 能力位 false：`/start` 登录窗口注册页签（邮箱 / 用户名 / 密码 / 昵称，**无验证码行、无发送键**） |
+| `01b-old-form-submit.png` | 同一表单下半：协议勾选 + 主键「注册」 |
+| `02-otp-code-sent.png` | 能力位 true：发码后第二步 —— 「验证码已发到 otp-final@example.com」、6 位码框、59s 冷却 |
+| `03-otp-code-entered.png` | 填入 6 位码 + 勾协议，主键「验证并注册」 |
+| `04-otp-register-success-lobby.png` | 注册成功 → `/studio` 对局大厅（无「昵称没存上」提示；token 已落盘） |
+| `05-register-rate-limited.png` | 第二次注册 → 429 → 「尝试太频繁，请 60 分钟后再试」（`details.retryAfter≈3600`） |
+| `06-real-device-old-form.png` | 真机 `3C15CJ00C8V00000` 同包（debug）旧表单一张（能力位 false） |
+
+- **验收中抓到并修掉的一条**：新写的 `api/auth.register` 一开始只 `readAuth`、漏了 `setToken`。
+  界面照样进大厅（内存里有 user），但 `finishRemoteSignIn` 的每一发都 401：`api/client` 收到 401
+  会广播 `AUTH_EXPIRED`、把 token 清掉 —— 表现是**刷新即退出登录、昵称补不上**。
+  修复后 `register()` 当场 `setToken(out.token)`；`check-register-flow.mjs` 加断言钉住。
+
+### 14.7 构建 / CI / PR / 落地记录（待补 PR 号与 main commit）
+
+- `npm run build`：绿（tsc + lingui extract + 52 道 check + vite build）。
+- `npm run check:all`：绿（新增 `check-register-flow.mjs` **64 条**；`check-i18n` en 缺译 0）。
+- 新增英文文案 16 条随 `src/locales/{zh,en}.po` 提交。
+- 分支 `feat/app-otp-register`（基线 main `8dde52b0`）；PR：[#602](https://github.com/TianbinLiu/ideahub-app/pull/602)。
+- CI：PR 的 `build` job（`npm run build` + `git diff --exit-code src/locales`）与不设 required 的 `android` job，
+  以 PR checks 为准。merge：`gh pr merge --merge`；merge 后 main commit 以 PR #602 的 merge commit 为准。
+- 改动文件：`src/data/registerFlow.ts`（新）、`src/components/auth/{OtpCodeField.tsx,registerMessages.ts}`（新）、
+  `src/{api/auth.ts,data/account.ts,components/auth/AuthPanel.tsx,components/auth/GuestUpgradePanel.tsx}`、
+  `scripts/{check-register-flow.mjs（新）,check-import-direction.mjs}`、`package.json`、`src/locales/{zh,en}.po`、本文件。
+
+### 14.8 打开服务端第二层之前还要做的准备（逐条）
+
+1. **先把带 OTP 能力的 App 发出去**：本 PR merge 只是代码在 main；要等一次正式发版（versionCode 涨到
+   main 的下一个号）并确认目标用户装上。2.63 及以后的版本注册走 `/email/register/verify`，
+   第二层打开**不会**打断它们；2.62 及更早的老包走 `/api/auth/register` 不带 code，打开后会全部 403
+   —— 需要先查版本分布 / 走强制更新。
+2. **确认能力位真的按环境走**：打开后 `curl https://api.ideahubs.org/api/auth/capabilities` 必须看到
+   `registerRequiresOtp:true`，且中间层（CDN / 反代）没缓存这份 JSON。
+3. **邮箱通道**：`EMAIL_PROVIDER` / `RESEND_API_KEY` 真发得出去（本轮验收用的是 dev 日志，不是真收件箱）；
+   退信率、发信限额、垃圾箱提示准备好。
+4. **验证码参数对齐**：`OTP_RESEND_COOLDOWN_SECONDS=60`（App 的 `OTP_RESEND_SEC`）、
+   `OTP_TTL_MINUTES=10`（界面说"10 分钟内有效"）、`OTP_MAX_ATTEMPTS=5`（"输太多次"的判据）。
+   任一改动，App 文案/常量要跟着发版。
+5. **限流参数**：`REGISTER_RATE_IP_HOUR` / `REGISTER_RATE_IP_DAY` 按真实出口（CGNAT / 校园网）定；
+   打开后盯 429，必要时把 `Retry-After` / `details.retryAfter` 调到用户能接受的分钟数。
+6. **观测**：403 `OTP_REQUIRED`（说明还有老客户端或能力位缓存）、429 `REGISTER_RATE_LIMITED`、
+   邮件发送失败、注册成功率分开看；建议先小流量或只在内测域名打开一天。
+7. **回退**：`REGISTER_REQUIRE_OTP=off` 即回，不用发版；App 下一次探到 false 自动回直连。
+8. **产品口径**：第二层关着时本版 App 注册**不再强制邮箱验证**（与第一层的老行为同形）。
+   如果要保持"注册即验证邮箱"，应把第二层打开 —— 不要长期停在 false。
+9. **顺序不可单方面改**：两步式第一步带用户名/密码是因为 `/email/register/start` 的契约；
+   若产品坚持「先邮箱后账号名」，要先改服务端 start 端点，再改 App 与本节。
+
