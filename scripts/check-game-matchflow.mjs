@@ -547,6 +547,43 @@ console.log("8) 俯视桌面机位（tableTop / TABLE_AABB / 拖拽落点换算�
   ok("DuelHandRail：废纸篓计数 + 清单（只进不出的那个读法）", /data-duel-trash-count/.test(duelHand) && /discarded\.map/.test(duelHand));
   ok("DuelHandRail：道具是「拖到角色身上」（equip）", /kind: card\.type === "item" \? "equip" : "place"/.test(duelHand));
   ok("DuelPanel：生成按钮开 GenSheet（出片链路与经典同一份）", /GenSheet view=\{view\}/.test(duelPanel) && duelPanel.includes("生成这一段"));
+  // ── 2026-12-01 双端验收的三件修复：接线只在这几处，React 层用源码断言钉住 ──
+  const winnerCard = read("src/studio/game/ui/DuelWinnerCard.tsx");
+  const duelGameSrc = read("src/studio/game/duel/duelGame.ts");
+  const classicPanel = read("src/studio/game/ui/CreatePanel.tsx");
+  ok(
+    "DuelPanel：占位片联机时**真的提交**（useRounds.submit + entryPayloadOf，不只写本机）",
+    duelPanel.includes("useRounds") && duelPanel.includes("entryPayloadOf(view, prompt)") && /\.submit\(/.test(duelPanel),
+  );
+  ok(
+    "DuelPanel：服务端收下才 markOnlineSubmitted（清本机待交）",
+    /then\(\(ok\) =>[\s\S]{0,160}markOnlineSubmitted\(\)/.test(duelPanel),
+  );
+  ok(
+    "DuelPanel：失败给「提交失败，点此重试」（data-duel-submit-retry 重走同一发）",
+    duelPanel.includes("提交失败，点此重试") && /data-duel-submit-retry/.test(duelPanel) && /setSubmitState\("failed"\)/.test(duelPanel),
+  );
+  ok("DuelPanel：单机（没有 online）不碰回合服务（行为与修复前一致）", /if \(!online\) return;/.test(duelPanel));
+  ok(
+    "经典 CreatePanel 原样（同一处 if (!online) return + submit，没被这次改动牵着走）",
+    /if \(!online\) return;/.test(classicPanel) && /useRounds\.getState\(\)\.submit\(entryPayloadOf\(view, prompt\)\)/.test(classicPanel),
+  );
+  ok(
+    "GameLayer：duel 的 over 挂胜者卡，经典结束屏仍是 RoundResultPanel",
+    /duelMode && state\.phase === "over" && <DuelWinnerCard/.test(gameLayerSrc) && /!duelMode && <RoundResultPanel/.test(gameLayerSrc),
+  );
+  ok(
+    "胜者卡与实时排行榜同一份取数（leaderboardViewOf，一个数都不自己算）",
+    winnerCard.includes("leaderboardViewOf(") && winnerCard.includes("data-duel-winner-card") && winnerCard.includes("data-duel-winner-score"),
+  );
+  ok(
+    "胜者卡并列时写「并列第 1」（判据是账本里的竞赛名次 rank===1 有多人）",
+    winnerCard.includes("并列第 1") && /top\.length > 1/.test(winnerCard) && winnerCard.includes('rank === 1'),
+  );
+  ok(
+    "废纸篓稳定排序：两个写入口都过 stableDiscardOrder（刷新 / 重放同一顺序）",
+    (duelGameSrc.match(/discarded: stableDiscardOrder\(/g) ?? []).length >= 2 && duelGameSrc.includes("export function stableDiscardOrder"),
+  );
 }
 
 // ── 汇总 ───────────────────────────────────────────────────────────────────

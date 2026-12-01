@@ -289,6 +289,24 @@ export function dealDuelSegment(state: GameState): StateResult {
 
 // ────────────────────────────── 废纸篓 ──────────────────────────────
 
+/**
+ * 废纸篓的**稳定顺序**（按卡片实例 id 升序）。
+ *
+ * ★★ 2026-12-01 双端验收（缺陷 2）：刷新 / 重连后废纸篓**集合相同、顺序会洗牌**。
+ *   根因不在恢复函数：本机重连优先用服务端那份桌面（它没有废纸篓），废纸篓是
+ *   `createDuelGame` + `beginOnlineDuelRound` **重放清台**重建的 —— 清台顺序
+ *   `clearBoardToDiscard` 是"手牌 → 角色位 → 场景位 → 装备"，取决于牌当时在手里还是桌上；
+ *   而刷新前那一份是玩家当时真正下架 / 清台的顺序。两条路给出同一堆卡的不同排列。
+ * ★ 服务端不存手牌 / 废纸篓（契约：那两样是本机事实），重放也拿不回"进篓时间" ——
+ *   所以顺序按**实例 id** 定死：同一堆卡在任何路径（现玩 / 重放 / 本机存档 / 服务端桌面）
+ *   上都得到同一个顺序，刷新前后逐项一致。只换顺序、不增删（废纸篓只进不出）。
+ * ★ 比较用 `<` / `>`（按代码元的确定序），**不用** localeCompare：后者随界面语言变，
+ *   同一份存档换语言就会再洗一次牌。
+ */
+export function stableDiscardOrder(cards: readonly GameCard[]): GameCard[] {
+  return [...cards].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
 /** 把这几张卡从手牌 / 桌面 / 装备上摘下来、记进废纸篓（**唯一的废纸篓写入口**）。 */
 function discardCards(state: GameState, playerId: string, cards: readonly GameCard[]): GameState {
   const ids = new Set(cards.map((card) => card.id));
@@ -313,7 +331,7 @@ function discardCards(state: GameState, playerId: string, cards: readonly GameCa
     duel: {
       seats: {
         ...state.duel!.seats,
-        [playerId]: { ...seat, discarded: [...seat.discarded, ...inHand, ...onTable, ...equipped] },
+        [playerId]: { ...seat, discarded: stableDiscardOrder([...seat.discarded, ...inHand, ...onTable, ...equipped]) },
       },
     },
   };
@@ -419,7 +437,7 @@ function clearBoardToDiscard(state: GameState): GameState {
     const cleared: GamePlayer = { ...found.player, bag: [], table: emptyTable(), equipment: [] };
     next = replacePlayer(next, cleared);
     const seatNow = next.duel!.seats[player.id];
-    next = { ...next, duel: { seats: { ...next.duel!.seats, [player.id]: { ...seatNow, discarded: [...seatNow.discarded, ...cards] } } } };
+    next = { ...next, duel: { seats: { ...next.duel!.seats, [player.id]: { ...seatNow, discarded: stableDiscardOrder([...seatNow.discarded, ...cards]) } } } };
   }
   return next;
 }
@@ -628,7 +646,7 @@ export interface DuelInfo {
   hand: number;
   /** 废纸篓几张（整局累计） */
   trash: number;
-  /** 废纸篓里都有谁（顺序 = 掉落顺序；界面的"废纸篓"列表读它） */
+  /** 废纸篓里都有谁（**顺序 = 实例 id 升序**，见 stableDiscardOrder；界面"废纸篓"列表读它） */
   discarded: GameCard[];
   /** 这套卡组的名字（HUD 抬头） */
   deckName: string;

@@ -8,22 +8,37 @@
 // ★ 生成**没有风格选择**：对对碰整局 styleCardId 恒 null（不抽风格卡、不选风格），出片链路
 //   （GenSheet → flowStore.genNode）与经典**同一份**，这里只是不摆那一屏。
 // ★ 提示词住 store.createPrompt（GenSheet 读同一份），上限问 rules.promptLimitOf。
+// ★★ 2026-12-01 验收阻塞级修复：「用占位片交片」必须**同时**写本机与发给服务端。
+//   这一屏原来只调 `useGame.saveEntry()`（只写本机），联机时服务端 `entries` 永远是 0 ——
+//   房间停在 creating、展映开不了，玩家只能真出片（花券）。现在与经典 `CreatePanel` 同一条路：
+//   先写本机（单机的展映 / 结算也要它），联机再 `useRounds.submit(entryPayloadOf(...))`，
+//   成功才 `markOnlineSubmitted()`（清掉"待交"那一格、弹「已交片，等其他人」）。
+//   ★ 失败**不许静默**：网络失败时这一屏留一颗「提交失败，点此重试」，点它重走同一发
+//   （本机那一条已经写进去了，重试只重发服务端那一半，不会把片子交两遍）。
+//   ★ 单机对对碰没有 `online`（没有服务端会话）→ 提交那一步整段跳过，行为与修复前逐字节一致。
 import { useState } from "react";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { VIDEO_SECONDS, promptLimitOf } from "../rules";
 import { gameCardName } from "../labels";
 import { useGame } from "../store";
+import { useRounds } from "../roundsStore";
 import { roundViewOf, type GameView } from "../view";
+import { entryPayloadOf } from "./entryPayload";
 import GameBtn from "./GameBtn";
 import GameCardTile from "./GameCardTile";
 import GenSheet from "./GenSheet";
+
+/** 占位片提交这一发在 UI 上的三种状态（idle = 没在提交 / sending / failed = 服务端没收下） */
+type SubmitState = "idle" | "sending" | "failed";
 
 export default function DuelPanel({ view }: { view: GameView }) {
   const { t } = useLingui();
   const meId = useGame((s) => s.meId);
   const state = useGame((s) => s.state);
   const prompt = useGame((s) => s.createPrompt);
+  const online = useGame((s) => s.online);
   const [genOpen, setGenOpen] = useState(false);
+  const [submitState, setSubmitState] = useState<SubmitState>("idle");
   const roundView = state ? roundViewOf(state, meId) : null;
   const duel = view.hud.duel;
 
@@ -33,8 +48,27 @@ export default function DuelPanel({ view }: { view: GameView }) {
   const itemCount = tableRoles.reduce((sum, card) => sum + (view.equippedOnRole[card.id]?.length ?? 0), 0);
   const mine = roundView?.mine ?? null;
 
-  /** 占位片：不花 token 的那一条（展映要全员有片，没钱 / 不想花时也得走得下去） */
-  const submitPlaceholder = () => useGame.getState().saveEntry();
+  /** 占位片：先写本机这一期（单机的展映 / 结算也要它），联机再交给服务端（与经典 CreatePanel 同一份翻译） */
+  const submitPlaceholder = () => {
+    if (submitState === "sending") return;
+    useGame.getState().saveEntry();
+    if (!online) return;
+    setSubmitState("sending");
+    void useRounds
+      .getState()
+      .submit(entryPayloadOf(view, prompt))
+      .then((ok) => {
+        if (ok) {
+          // 服务端收下了才清掉本机的"待交"（轻提示「已交片，等其他人」）
+          useGame.getState().markOnlineSubmitted();
+          setSubmitState("idle");
+        } else {
+          setSubmitState("failed");
+        }
+      })
+      // submit 约定回 boolean；真抛了（我们的 bug / 被中断）也落到同一颗重试键上，别静默吞
+      .catch(() => setSubmitState("failed"));
+  };
 
   return (
     <div
@@ -111,7 +145,11 @@ export default function DuelPanel({ view }: { view: GameView }) {
               <GameBtn onClick={() => setGenOpen(true)} tone="primary" className="ml-auto">
                 <Trans>🎬 生成这一段</Trans>
               </GameBtn>
-              <GameBtn onClick={submitPlaceholder} title={t`不花 token：用占位片交这一段`}>
+              <GameBtn
+                onClick={submitPlaceholder}
+                title={t`不花 token：用占位片交这一段`}
+                disabled={submitState === "sending"}
+              >
                 <Trans>用占位片交片</Trans>
               </GameBtn>
             </div>
@@ -130,6 +168,24 @@ export default function DuelPanel({ view }: { view: GameView }) {
                 </Trans>
               )}
             </div>
+            {/* ★ 2026-12-01：联机占位片提交的失败出口（铁律八：网络失败别静默吞）。
+                本机那一条已经写进去了；这里只重发服务端那一半，点一下即重试。 */}
+            {online && submitState === "sending" && (
+              <div data-duel-submit-state="sending" className="text-[9px] leading-snug text-brand-200">
+                <Trans>正在把这一段提交给服务端…</Trans>
+              </div>
+            )}
+            {online && submitState === "failed" && (
+              <button
+                type="button"
+                role="alert"
+                data-duel-submit-retry
+                onClick={submitPlaceholder}
+                className="pointer-events-auto w-fit text-left text-[10px] font-semibold leading-snug text-danger-200 underline decoration-dotted underline-offset-2 active:text-danger-100"
+              >
+                <Trans>提交失败，点此重试</Trans>
+              </button>
+            )}
             {duel && (
               <div className="text-[9px] leading-snug text-[#a08a66]">
                 <Trans>

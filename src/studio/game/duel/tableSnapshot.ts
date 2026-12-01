@@ -27,7 +27,7 @@
  *   这一层只做「快照 ↔ 状态」的翻译与"三者一致"的校验。
  */
 import { equipItem, placeOnTable } from "../rules.ts";
-import { isDuel } from "./duelGame.ts";
+import { isDuel, stableDiscardOrder } from "./duelGame.ts";
 import { duelSeatTableFromPlayer, type DuelSeatTable } from "./seatTable.ts";
 import type { GameCard, GameState, TableSlot } from "../types.ts";
 
@@ -40,7 +40,7 @@ import type { GameCard, GameState, TableSlot } from "../types.ts";
 export interface DuelSeatSnapshot extends DuelSeatTable {
   /** 手牌（= `player.bag`，顺序即界面上的顺序） */
   hand: string[];
-  /** 废纸篓（整局累计，顺序即掉落顺序） */
+  /** 废纸篓（整局累计；顺序 = 实例 id 升序，见 duelGame.stableDiscardOrder） */
   trash: string[];
 }
 
@@ -81,7 +81,7 @@ function idsOf(snapshot: DuelSeatSnapshot): string[] {
  *      自动落位会把第 3 位的卡摆到第 1 位）；
  *   ② 按快照把道具挂回角色；
  *   ③ 手牌按快照重排，并丢掉"快照里不在手牌"的多余牌（那几张是这一段里换下 / 拆下来丢进废纸篓的）；
- *   ④ 废纸篓整份换成快照那一份（顺序也就是刷新前屏幕上的顺序）。
+ *   ④ 废纸篓整份换成快照那一份（顺序 = 实例 id 升序，刷新前后逐项一致；见 stableDiscardOrder）。
  *
  * ★ 为什么多余牌不补进废纸篓：快照里的废纸篓**已经**包含它们（快照是同一拍打的），
  *   再补一次就是重复计数（废纸篓上会看到两张一样的卡）。
@@ -146,6 +146,8 @@ export function restoreDuelSeat(state: GameState, playerId: string, snapshot: Du
     trash.push(card);
   }
   if (trash.length !== snapshot.trash.length) return { ok: false, reason: "inconsistent" };
+  // ★ 老版本写下的存档可能是"掉落顺序"：恢复时顺手归一成稳定顺序（同一堆卡刷新前后逐项一致）
+  const orderedTrash = stableDiscardOrder(trash);
 
   return {
     ok: true,
@@ -155,7 +157,7 @@ export function restoreDuelSeat(state: GameState, playerId: string, snapshot: Du
         candidate.id === playerId ? { ...candidate, bag: hand } : candidate,
       ),
       duel: {
-        seats: { ...next.duel!.seats, [playerId]: { ...seatNow, discarded: trash } },
+        seats: { ...next.duel!.seats, [playerId]: { ...seatNow, discarded: orderedTrash } },
       },
     },
   };

@@ -4587,6 +4587,7 @@ msgstr "🎵 Upload audio from device ({VOICE_MIN_SEC}–{VOICE_MAX_SEC}s)"
 msgid "🎵 配乐建议：{0}（在「音频」页签里挑一条自己的）"
 msgstr "🎵 Music suggestion: {0} (pick one of your own under the Audio tab)"
 
+#: src/studio/game/ui/DuelWinnerCard.tsx
 #: src/studio/game/ui/RoundResultPanel.tsx
 msgid "🏁 本局结束"
 msgstr "🏁 Match over"
@@ -16749,6 +16750,10 @@ msgstr "Eye level"
 msgid "平静"
 msgstr "Calm"
 
+#: src/studio/game/ui/DuelWinnerCard.tsx
+msgid "并列第 1"
+msgstr "Tied 1st"
+
 #: src/components/flow/SkillPanel.tsx
 msgid "广场上还没有人发布技能——发布你的第一条？"
 msgstr "No one has published a skill yet. Publish the first one?"
@@ -19456,6 +19461,10 @@ msgstr "After submitting, these descriptions can't be recovered (the positions c
 #: src/components/blockout/RoleConfirmSheet.tsx
 msgid "提交后这几条的描述文字找不回来（这几个编号随时能再加回来，描述要自己重写）。"
 msgstr "After submitting, these descriptions can't be recovered (the numbers can be added back anytime, but you'd have to rewrite the descriptions)."
+
+#: src/studio/game/ui/DuelPanel.tsx
+msgid "提交失败，点此重试"
+msgstr "Submit failed. Tap to retry"
 
 #: src/pages/SupportPage.tsx
 msgid "提交失败，稍后再试"
@@ -23127,6 +23136,10 @@ msgstr "Splitting the whole video into {count, plural, one {# segment} other {# 
 #: src/pages/PublishPage.tsx
 msgid "正在把本片卡组存进你的工坊…"
 msgstr "Saving this video's deck to your Studio…"
+
+#: src/studio/game/ui/DuelPanel.tsx
+msgid "正在把这一段提交给服务端…"
+msgstr "Submitting this segment to the server…"
 
 #: src/components/flow/LeadShotsWizard.tsx
 msgid "正在拆镜头…"
@@ -28940,6 +28953,10 @@ msgstr "{durSec, plural, one {# second} other {# seconds}} from {startSec}s · {
 msgid "第 {v} 版"
 msgstr "Version {v}"
 
+#: src/studio/game/ui/DuelWinnerCard.tsx
+msgid "第 1 名"
+msgstr "1st place"
+
 #: src/components/guide/tours.tsx
 msgid "第 1 屏只<0>挑卡种</0>。点「人物卡」会弹小窗，<1>看图挑一套图位方案</1>（{schemeNames}）或选<2>「真人素材扫脸认证」</2>，之后按<3>选来源 → 图位预览 → 人物信息 → 定名完成</3>四步走。"
 msgstr "Screen 1 only <0>picks the card type</0>. “Character card” opens a sheet to <1>pick a slot scheme by picture</1> ({schemeNames}) or <2>“Real-person face verification”</2>, then four steps: <3>Source → Slot preview → Character info → Name & finish</3>."
@@ -29445,6 +29462,10 @@ msgstr "purple"
 #: src/studio/game/ui/LeaderboardWindow.tsx
 msgid "累计"
 msgstr "Total"
+
+#: src/studio/game/ui/DuelWinnerCard.tsx
+msgid "累计段分"
+msgstr "Cumulative score"
 
 #: src/studio/game/ui/LeaderboardWindow.tsx
 msgid "累计段分 = 已结算各期相加"

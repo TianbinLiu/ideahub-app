@@ -363,6 +363,8 @@ export interface RoundSettlement {
  * ★ `draft` 是**整局 6 段 × 5 张**（duel/draft.drawDuelDraft 的产出）：同一张卡整局只出现一次；
  *   牌不够时由保底卡补并标 `fallback`。每段开始时只把当前那 5 张发进手牌。
  * ★ `discarded` 只进不出（一张卡不可能"从废纸篓捡回来"）：废纸篓计数与列表都读这一格。
+ *   顺序按实例 id 定死（不是掉落的先后）：重连时废纸篓是从"重放清台"重建的，掉落先后拿不回来，
+ *   按 id 排才能保证刷新前后逐项一致（2026-12-01 验收缺陷 2，判据在 duelGame.stableDiscardOrder）。
  */
 export interface DuelSeatState {
   deckId: string;
@@ -373,7 +375,7 @@ export interface DuelSeatState {
   draft: DraftedSegment[];
   /** 已经发到第几段（1~6；0 = 还没发）。发过就不再发 —— 同一段重进也不补手牌。 */
   dealt: number;
-  /** 废纸篓（顺序 = 掉落顺序；**只进不出**） */
+  /** 废纸篓（顺序 = 实例 id 升序，duelGame.stableDiscardOrder；**只进不出**） */
   discarded: GameCard[];
   /** 保底卡整局补了几张（HUD / 战报用；抽牌那一刻统计） */
   fallbacks: number;

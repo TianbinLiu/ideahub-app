@@ -37,6 +37,7 @@ import ConnectionBanner from "./ConnectionBanner";
 import CreatePanel from "./CreatePanel";
 import DuelHandRail from "./DuelHandRail";
 import DuelPanel from "./DuelPanel";
+import DuelWinnerCard from "./DuelWinnerCard";
 import EventPanel from "./EventPanel";
 import GameDragLayer from "./GameDragLayer";
 import GenPreview from "./GenPreview";
@@ -374,6 +375,11 @@ export default function GameLayer() {
       {/* 实时排行榜小窗（2026-11-28 主人规格）：结算完立起来，关闭回桌面进下一阶段。
           ★ 挂在最前面（z-50）：它盖住结算屏 / 事件屏，关掉之后下面那一屏原样露出来。 */}
       <LeaderboardWindow />
+
+      {/* 对对碰胜者卡（2026-12-01 验收缺陷 3）：6 段打完后屏幕中央摆"谁赢了 + 多少分"，
+          与实时排行榜同一本账（见 ui/DuelWinnerCard 文件头）。经典局的结束屏仍是
+          RoundResultPanel（下面 `inResult` 那一支，`!duelMode` 原样不变）。 */}
+      {duelMode && state.phase === "over" && <DuelWinnerCard />}
 
       {/* ── 连接横幅（2026-11-24 对局内 P0-2）：正常时不摆；断了黄条、恢复绿条 2 秒、房间没了红条 + 回大厅 ──
           ★ 挂在最上面（安全区下沿那一条）：底栏原来那行「实时连接中」已经撤了（正常时不该占地方）。

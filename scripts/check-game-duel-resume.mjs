@@ -218,6 +218,32 @@ function playTable(state) {
   eq("经典状态打不出对对碰快照", TS.duelSeatSnapshotOf(classicish, "me"), null);
 }
 
+// ────────────────────────────── 4. 服务端桌面优先的重连：废纸篓从重放重建也会洗牌 ──
+// ★★ 2026-12-01 双端验收缺陷 2 的回归：本机重连优先用服务端那份桌面（它没有废纸篓），
+//   废纸篓由 `createDuelGame` + `beginOnlineDuelRound` 重放清台重建。重放时卡都在手里，
+//   清台顺序是"发牌顺序"；而现玩那一段结束时的清台顺序取决于卡当时在手里还是桌上 ——
+//   同一堆卡两种排列。修法是把废纸篓按实例 id 定序（duelGame.stableDiscardOrder）。
+{
+  // 现玩：第 1 段摆卡 → 换卡（产生废纸篓）→ 服务端直接推到第 3 段（清台两次）
+  let live = playTable(freshGame(1));
+  const swapped = live.players[0].bag.find((card) => card.type === "role");
+  if (swapped) {
+    const replaced = DG.duelPlaceCard(live, "me", swapped.id, { kind: "role", index: 0 });
+    if (replaced.ok) live = replaced.state;
+  }
+  const jumped = DG.beginOnlineDuelRound(live, 3);
+  ok("现玩推到第 3 段（两次清台进废纸篓）", jumped.ok);
+  const before = jumped.ok ? tableOf(jumped.state).trash : [];
+  ok("第 3 段废纸篓里有前两段清台的卡", before.length >= 10);
+  // 重连（服务端桌面优先）那一份：同一 seed 从空局重放，废纸篓由 clearBoardToDiscard 重建
+  const replay = freshGame(3);
+  const fromReplay = tableOf(replay).trash;
+  eq("服务端桌面优先的重连：重放重建的废纸篓顺序与刷新前逐项一致", fromReplay, before);
+  // 顺序就是实例 id 升序 —— 换成语言 / 换一台设备也是同一张清单
+  const sorted = [...before].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  eq("废纸篓顺序 = 实例 id 升序（稳定排序键）", before, sorted);
+}
+
 if (problems.length) {
   console.error(`✗ 对对碰刷新恢复检查：${problems.length} 条没过（正例 ${positives} / 反例 ${negatives}）`);
   for (const one of problems) console.error(`  · ${one}`);

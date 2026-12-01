@@ -911,8 +911,84 @@ diffSummary: { allEqual: true, round: [1,1],
 - **桌面仍以"本机事实"为前提**：服务端只保证"这个人 / 这一副卡组 / 这一段"的那一份
   （卡组指纹与段号不符读回 `null`）；"这张卡是不是我这副牌的"只有 App 判（`duelSeatTableInDeck`）。
 - **写入不判阶段**：服务端接受展映 / 投票阶段写桌面（只给本人读、不影响计分）；App 只在桌面有变化时发。
-- **占位片交片的联机那一支**：`ui/DuelPanel` 的「用占位片交片」只写本机、**没有**调
-  `roundsStore.submit`（这是本轮之前就有的洞，与本轮无关）；所以交片内联 `seatTable` 今天只在
-  真出片那条路（`GenSheet`）生效。要补是另一件（会让占位片也上传服务端）。
+- **占位片交片的联机那一支**（2026-12-01 已修，见 §14.1）：`ui/DuelPanel` 的「用占位片交片」原来只写本机、
+  **没有**调 `roundsStore.submit` —— 联机时服务端 `entries` 永远是 0，房间停在 creating；现在与经典
+  `CreatePanel` 同一条路（本机 + 服务端），失败给「提交失败，点此重试」。
 - **"服务端空桌 + 本机有卡 → 本机"的边界**：同一账号在两台设备上同时打同一局、且其中一台刚把桌面清空时，
   另一台带旧卡的存档会盖过服务端的空桌（一台设备 / 顺序切换的常见路径不受影响：清空那一拍本机也写空桌）。
+
+---
+
+## 14. 2026-12-01 双端验收的三件修复（分支 `feat/duel-submit-fix`）
+
+验收基线：生产 API + `emulator-5554`（A=e2e-duel-a）/ `emulator-5556`（B=e2e-duel-b）两端同一个 debug 包，
+duel4 房 `3XJVDE`，第 3/4 席是只看 API 的 e2e 机器人（`e2e-duel-c107` / `e2e-duel-d107`；匹配模式要 4 席、
+不能 2 人开）。**两端交片只点 UI 的「用占位片交片」**，阶段推进 / 机器人交片 / 赞票走服务端契约 API。
+全程 0 张券消耗（验收前后 A/B `spent:0 used:0 left:6`），未真出片。读数与截图在本机
+`_duel_evidence/agent107/`（不进仓库）。
+
+### 14.1 🔴 联机占位片交片真的提交（阻塞级）
+
+**根因**：`ui/DuelPanel` 的「用占位片交片」只调 `useGame.saveEntry()`（只写本机），联机时没有
+`roundsStore.submit` —— 服务端 `entries` 永远是 0，房间停在 `creating`，展映开不了。经典 `ui/CreatePanel`
+一直是对的（本机 + `submit(entryPayloadOf(view, prompt))` + 成功后 `markOnlineSubmitted`），对对照着接上。
+
+**改法**（`ui/DuelPanel.tsx`）：
+
+- 先 `saveEntry()`（单机的展映 / 结算也要它），`if (!online) return;` —— **单机对对碰与经典局行为一个字节没变**；
+- 联机：`useRounds.submit(entryPayloadOf(view, prompt))`，**成功才** `markOnlineSubmitted()`（清本机待交、弹
+  「已交片，等其他人」）；提交中按钮灰掉；
+- **失败不静默**（铁律八）：`submit` 回 false 或真抛 → 提示词下方一颗红色「提交失败，点此重试」
+  （`data-duel-submit-retry`，`role=alert`），点它重走同一发（本机那条已写进去，只重发服务端那一半）。
+
+**验收**（6 段，每段两端都点 UI）：服务端每段 `entries=4 / allSubmitted=true / 4 条 placeholder=true`，
+阶段逐段 `creating→screening→voting→settled`，6 段后 `next` 回 409 `GAME_OVER`（winners=[A]）；累计
+888 / 696 / 600 / 600。第 2 段用 CDP `Fetch` 把 `POST …/rounds/entries` 打成网络失败：界面出现
+「提交失败，点此重试」、服务端 entries 为空；放开后点重试 → entries 落库。截图：占位片交片成功
+（房间推进到展映）、失败 + 重试提示。
+
+### 14.2 废纸篓顺序刷新后不再洗牌
+
+**根因**：重连优先用服务端那份桌面（服务端不存手牌 / 废纸篓），废纸篓由 `createDuelGame` +
+`beginOnlineDuelRound` **重放清台**重建；`clearBoardToDiscard` 的顺序是「手牌 → 角色位 → 场景位 → 装备」，
+取决于卡当时在手里还是桌上，与玩家当时真正下架 / 清台的顺序不同 —— 同一堆卡、两种排列。
+
+**改法**：`duelGame.stableDiscardOrder`（**按卡片实例 id 升序**，`<`/`>` 代码元序、不用
+`localeCompare`）作为唯一稳定顺序：`discardCards`、`clearBoardToDiscard` 两个写入口 + `restoreDuelSeat`
+恢复（老存档顺手归一）都过它。服务端拿不回"进篓时间"，顺序按 id 定死之后**现玩 / 重放 / 本机存档 /
+服务端桌面四条路给出同一个排列**，刷新前后逐项一致。只换顺序、不增删（废纸篓只进不出）。
+
+**验收**：第 3 段 create（10 张）打开清单记录 → reload → 自动恢复到同一段 → 再记录：`idsEqual:true`、
+`domEqual:true`、`sortedByInstanceId:true`；刷新前后前 8 项逐项相同。截图：刷新前 / 刷新后对照。
+
+### 14.3 结束态胜者卡
+
+**根因**：`GameLayer` 的结束屏一直写着 `!duelMode && <RoundResultPanel />` —— 对对碰的 over 没有任何
+结果块，屏幕上只剩阶段条一句「6 段打完了…」。
+
+**改法**：新增 `ui/DuelWinnerCard`（duel + `phase === "over"` 才挂）。数据**不自己算**：与实时排行榜
+共用 `view.leaderboardViewOf`（同一本 `phaseScores` 账、同一套竞赛名次）—— 第 1 名 + 累计段分 +
+「🏁 本局结束」；并列判据是 `rank === 1` 有多人，>1 写「并列第 1」。UI 沿用对局 A/B/C：不铺面板底，
+只靠 1px 铜线（`.game-seam`）+ 衬线标题（`.lobby-serif`）+ 名次印（`.game-seal`）+ 累计分铜牌
+（`.game-plate`）。经典结束屏仍是 `RoundResultPanel`，一个字没动。
+
+**验收**：6/6 段后两端胜者卡文本一致 `1 🏁 本局结束 第 1 名 e2e-duel-a 888 累计段分`，888 = 实时排行榜
+第 1 行的累计分；`next` 的 `GAME_OVER` winners 与卡上名字一致。并列分支本次没有实跑（需要两账号同分），
+由 `check-game-matchflow` 源码断言钉住。
+
+### 14.4 构建期断言 / 门禁
+
+- `scripts/check-game-duel-resume.mjs` 新增第 4 节：服务端桌面优先重连时，重放重建的废纸篓顺序与刷新前
+  **逐项一致**，且就是实例 id 升序（修前这条会红）。
+- `scripts/check-game-matchflow.mjs` 新增：占位片真的 `submit + entryPayloadOf`、成功才
+  `markOnlineSubmitted`、失败有「提交失败，点此重试」、单机 `if (!online) return;`、经典 `CreatePanel`
+  原样、duel over 挂胜者卡 / 经典仍挂 `RoundResultPanel`、胜者卡与排行榜同取数且并列写「并列第 1」、
+  两个废纸篓写入口都过 `stableDiscardOrder`。
+- `npm run build` + `npm run check:all` 绿；新文案中英都补了（`lingui extract` + `check-i18n` 绿）。
+
+### 14.5 剩余风险
+
+- 废纸篓清单是**实例 id 序**，不再等于"进篓先后"（服务端不存垃圾篓、重放拿不回时间）。要时间序必须
+  服务端把 `trash` 也落库；本轮按验收要求选了不依赖服务端改造的稳定序。
+- 胜者卡没有账本（老服务端 / 房间没有 `phaseScores`）时整块不摆——与实时排行榜同一道闸，不伪造分数。
+- 本次未验：真机、`duel8`、iOS、并列胜者卡的实跑（仅源码断言）。
