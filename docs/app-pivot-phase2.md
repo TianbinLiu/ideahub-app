@@ -754,7 +754,9 @@
 - `npm run build`：绿（tsc + lingui extract + 52 道 check + vite build）。
 - `npm run check:all`：绿（新增 `check-register-flow.mjs` **64 条**；`check-i18n` en 缺译 0）。
 - 新增英文文案 16 条随 `src/locales/{zh,en}.po` 提交。
-- 分支 `feat/app-otp-register`；PR / CI / merge 记录随后补在这里。
+- 分支 `feat/app-otp-register`（基线 main `8dde52b0`）；PR：[#602](https://github.com/TianbinLiu/ideahub-app/pull/602)。
+- CI：PR 的 `build` job（`npm run build` + `git diff --exit-code src/locales`）与不设 required 的 `android` job，
+  以 PR checks 为准。merge：`gh pr merge --merge`；merge 后 main commit 以 PR #602 的 merge commit 为准。
 - 改动文件：`src/data/registerFlow.ts`（新）、`src/components/auth/{OtpCodeField.tsx,registerMessages.ts}`（新）、
   `src/{api/auth.ts,data/account.ts,components/auth/AuthPanel.tsx,components/auth/GuestUpgradePanel.tsx}`、
   `scripts/{check-register-flow.mjs（新）,check-import-direction.mjs}`、`package.json`、`src/locales/{zh,en}.po`、本文件。
