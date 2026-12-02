@@ -3742,7 +3742,9 @@ export async function startGuest(): Promise<GuestStartResult> {
  * ★ 绑定接口的能力位（capabilities.guestUpgrade）为假 = 服务端这版还没有升级端点 ——
  *   调用处据此改走「注册新账号」并说清楚（见 StartPage 升级窗口）。
  */
-export async function guestUpgradeStart(input: authApi.GuestUpgradeStartInput): Promise<{ cooldown?: number }> {
+export async function guestUpgradeStart(
+  input: authApi.GuestUpgradeStartInput,
+): Promise<{ cooldown?: number; requestId?: string }> {
   if (!remoteOn()) throw new Error(t`绑定需要联网，连上服务器后再试`);
   if (!isGuest()) throw new Error(t`当前登录的不是游客账号，不需要绑定`);
   return authApi.guestUpgradeStart(input);

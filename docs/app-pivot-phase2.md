@@ -784,3 +784,146 @@
 9. **顺序不可单方面改**：两步式第一步带用户名/密码是因为 `/email/register/start` 的契约；
    若产品坚持「先邮箱后账号名」，要先改服务端 start 端点，再改 App 与本节。
 
+## 15. 阶段 2.4（2026-12-02）：「邮件可能没收到」提示（服务端 #170，未部署）
+
+> 分支 `feat/otp-status-ui` · 基线 main `803d0283`（2.90 版本线，在 `8dde52b0` 之后）。
+> 服务端 [ideahub-server#170](https://github.com/TianbinLiu/ideahub-server/pull/170) **未合并、未部署**：
+> 本轮只接 App 侧契约，并保证老服务端上**完全静默**——没有部署服务端、没有改生产 env、
+> 没有打开 `REGISTER_REQUIRE_OTP`，注册主流程与对局一个字节没动。
+
+### 15.1 结论（六句）
+
+1. 发码成功后只把回包里的 `requestId` 记在**内存**（`useState`，不落盘、不进日志），交给共用的验证码行 `OtpCodeField`。
+2. 验证码行在发出后 **15 / 30 / 45 秒**各查一次 `GET /api/auth/email/otp/status?requestId=…`（3 次封顶），
+   按**绝对时刻**排，不是「查完再等下一次」。
+3. 只有 `deliveryFailed === true` 才在码框正下方多画一行「**邮件可能没收到，点这里重发**」；
+   点击复用宿主原来的发送函数（`onSend`），冷却中灰着并读剩余秒数（与发送键共用同一个 `cooldown`）。
+4. 同一 `requestId` 只提示一次；重发换新 id 后提示行**留着给冷却反馈**（灰着读秒），不会重新弹。
+5. 注册两步式与游客升级面板**共用同一个组件**里的这套逻辑，没有第二份定时器 / 第二套文案。
+6. 没有 `requestId`（老服务端）/ 404 / 网络失败 / 非 200：一律静默。404 当场停，其余按计划下一拍再查；
+   一个错误字符都不上屏。
+
+### 15.2 契约（服务端 #170，未部署；App 只消费）
+
+| 端点 | 回包 / 用途 |
+|---|---|
+| `POST /api/auth/email/register/start` | `{ ok, requestId }`（= 那条 `OtpToken` 的 `_id`）。**老服务端没有这一位** |
+| `POST /api/auth/guest/upgrade/start`（email） | 同上带 `requestId`；phone 模式没有（短信不走 Resend） |
+| `GET /api/auth/email/otp/status?requestId=…` | `{ ok: true, deliveryFailed: boolean }`。**按 requestId 查，不按邮箱查**（防账号探测）；查不到 / 过期 / 已用掉一律 `false`；老服务端没有这个端点 → 404 |
+
+`api/auth.ts` 里 `emailRegisterStart` / `guestUpgradeStart` 只把 `requestId` 读出来（空 / 非字符串当没有），
+回包形状不在那儿判；`reset/start` 服务端也带 `requestId`，本轮没接（见 15.8 第 6 条）。
+契约同步写进了 [`docs/api-contract.md`](api-contract.md)「验证码（authOtp.routes）」下面。
+
+### 15.3 轮询与状态机（判据只在 `src/data/otpStatus.ts`）
+
+- 目标时刻是**发出后 15 / 30 / 45 秒**（`otpStatusDelayMs`），每次查询前用
+  `otpStatusWaitMs(attempt, Date.now() - startedAt)` 现算还差多久 —— 上一发慢一点也不会把后两发往后拖。
+  ★ 第一版写成「查完再等 30s」，模拟器上量到 **50 秒只查了 2 次**（第二发落 45s、第三发落 90s）；
+  改成绝对时刻后 50 秒时正好 3 次（见 15.7 的 B/E 两行）。
+- 一次查询压三档（`otpStatusOutcomeOf`）：
+  - `200 + deliveryFailed === true` → **hint**（只认严格 `true`，字符串 `"true"`、数字 1 都不算）；
+  - `404` → **stop**（这台服务端没有这个端点，不每 15 秒再撞）；
+  - 其余（200 false / 别的非 2xx / 网络失败 status 0）→ **quiet**（这一拍静默，按计划下一拍再查）。
+- 命中 hint 后立刻停，同一 `requestId` 不再查；`shouldPromptOnce(prompted, id)` 保证三次轮询里只弹一次。
+- 没有可用 `requestId` → `useEffect` 第一行就 return，**一次 fetch 都不发**。
+
+### 15.4 提示与重发交互
+
+- 提示行在 `OtpCodeField` 内部（`hintUp`），位置在验证码输入行**正下方**；文案「邮件可能没收到，点这里重发」，
+  有冷却时后面跟「（{cooldown}s 后可重发）」。
+- `resendAllowed(cooldown)` 是唯一判据；按钮 `disabled={!resendLive}`，点击处理器里**再判一次**
+  （`if (resendLive) onSend()`）——两把尺同一个 `cooldown`，不会出现「提示能点、发送键还在冷却」。
+- 提示一旦出现就留到这一行验证码卸载 / 换流程：重发之后冷却还有 60s，用户需要看到那一下确实发出去了；
+  它本来也不是一次性 toast，而是「没收到？重发」的常驻入口。换登录方式 / 换注册-重置页签 / `OTP_REQUIRED`
+  兜底 / 换游客绑定方式时宿主会把 `requestId` 清成 null，提示跟着收起。
+
+### 15.5 两个面板共用（同一份实现）
+
+- `OtpCodeField` 新增 `requestId` prop；轮询、去重、提示、冷却全在组件里，**页面只负责把 start 回包的 id 交过来**。
+- `AuthPanel`（注册两步式的第二步）与 `GuestUpgradePanel`（游客升级）都只多了一个
+  `const [otpRequestId, setOtpRequestId] = useState<string | null>(null)` + `requestId={otpRequestId}`。
+- 重置密码、手机号登录的 `OtpCodeField` 不传 `requestId` → 行为与以前逐字节一致。
+
+### 15.6 门禁（`scripts/check-otp-status.mjs`，63 条，已接进 `build` 串）
+
+断言五件事，全部零依赖实跑 + 源码接线：
+
+1. **有 requestId 才轮询**：`null` / `undefined` / 空串 / 纯空白 / 数字 / 对象 / 数组都当没有；
+   合法字符串才算；老服务端回包没有这一位 → 0 次请求。
+2. **deliveryFailed 才显示**：200 + `true` → hint；`false` / 缺位 / 字符串 `"true"` / 数字 1 / 空 body → quiet。
+3. **404 不显示**：`404` → stop（带任何 body 都是 stop），不提示也不再查。
+4. **同一 requestId 不重复提示**：`shouldPromptOnce` 第一次 true、加入 Set 后 false，换 id 才又能提示。
+5. **冷却中点击被拦**：`resendAllowed(0)=true`、`45/1=false`；组件里 `disabled={!resendLive}` + 点击处理器再判。
+
+另钉了轮询时刻（15/30/45s、`otpStatusWaitMs` 在 20s/50s 等边界的剩余量）、两个面板都传 `requestId`、
+`api/auth.ts` 走 `/otp/status?requestId=`（没有按邮箱查的分支）、`otpStatus.ts` 无 import。
+写完先造真违规试红过（把 `=== true` 改成 `!= null`，3 条断言当场红、退出码 1）。
+
+### 15.7 验收（模拟器）
+
+- **设备**：`emulator-5554`（Pixel 8 API 36，1080×2400 @ 420dpi；横屏 WebView 截图 2268×945）。
+- **包**：本分支 `assembleSideloadDebug`（`com.ideahub.branchvideo.debug`，`versionName=2.90-debug`，
+  `versionCode=102`，`lastUpdateTime=2026-12-02 02:41:32`）。
+- **e2e 构建**：`npx vite build --mode e2e` + `.env.e2e.local` 写 `VITE_API_BASE=http://127.0.0.1:4211` +
+  `adb reverse tcp:4211 tcp:4211`（不碰 `.env.local` / `.env.production`）。
+- **构造响应**：本机一次性 Node 桩（只在验收目录，不入仓）实现 start / otp-status 与 capabilities，
+  可切 `fail`（true）/ `ok`（false）/ `404` / `500` / `old`（无 requestId）五档，并把每次请求写日志；
+  驱动与截图走 WebView CDP（`adb forward` + `Runtime.evaluate` / `Page.captureScreenshot`）。
+- **实跑读数**（原始日志在 `_agent117_evidence\requests.log`）：
+
+| 场景 | 结果 |
+|---|---|
+| 注册 + `deliveryFailed=true` | 提示在 **15003ms** 出现，文案「邮件可能没收到，点这里重发（45s 后可重发）」，`disabled=true`；冷却中点击后 mock 的 send 计数 **+0** |
+| 冷却结束再点重发 | **60555ms** 时可点；点击后 send 计数 +1，提示行变「（58s 后可重发）」且 `disabled=true` |
+| `deliveryFailed=false` | 20s 时 1 次查询、50s 时 **3 次**（15/30/45s），全程不显示 |
+| `404` | 只查 **1 次**就停，不显示、无错误 |
+| 老服务端（无 `requestId`） | status 查询 **0 次**，不显示 |
+| `500` | 静默、查满 **3 次**，不显示 |
+| 游客升级面板 + `true` | 提示在 **14949ms** 出现，同款文案与冷却拦截 |
+
+- **截图**（`C:\Users\tliu7\ideahub\_agent117_evidence\`）：
+
+| 文件 | 内容 |
+|---|---|
+| `01-hint-appears.png` | 提示出现：验证码框下方「邮件可能没收到，点这里重发（45s 后可重发）」，灰着 |
+| `02-resend-cooldown.png` | 点重发之后的冷却：新码已发、提示行灰着读「（58s 后可重发）」 |
+| `03-404-silent.png` | 404 静默：码框下面什么都没有，无提示、无错误 |
+| `04-guest-upgrade-hint.png` | 游客升级面板同款提示（17s 冷却） |
+| `03b-false-no-hint.png` | `deliveryFailed=false`：不显示 |
+| `05-upgrade-panel.png` | 游客升级面板（发送前） |
+
+- 真机 `3C15CJ00C8V00000` 本轮**不在线**（`adb devices` 只有 `emulator-5554`），按约定未补真机截图；
+  下一次真机联调时补一张即可。
+
+### 15.8 构建 / CI / PR / 落地记录
+
+- `npm run build`：绿（tsc + lingui extract + 53 道 check + vite build）。
+- `npm run check:all`：绿（53 道；新增 `check-otp-status.mjs` **63 条**）。
+- 新增英文文案 2 条随 `src/locales/{zh,en}.po` 提交（`（{cooldown}s 后可重发）` / `邮件可能没收到，点这里重发`）；
+  `en` 缺译条数不变。
+- 分支 `feat/otp-status-ui`（基线 main `803d0283`）；PR：[#605](https://github.com/TianbinLiu/ideahub-app/pull/605)。
+- CI 以 PR #605 的 checks 为准（`build` job = `npm run build` + `git diff --exit-code src/locales`；
+  `android` job 不设 required）；merge 用 `gh pr merge --merge`。
+- 改动文件：`src/data/otpStatus.ts`（新）、`scripts/check-otp-status.mjs`（新）、
+  `src/{api/auth.ts,data/account.ts,components/auth/OtpCodeField.tsx,components/auth/AuthPanel.tsx,components/auth/GuestUpgradePanel.tsx}`、
+  `src/locales/{zh,en}.po`、`package.json`、`docs/api-contract.md`、本文件。
+- **没做**：没部署服务端 #170、没改生产 env、没打开发信开关 / `REGISTER_REQUIRE_OTP`、没打印 token / 验证码。
+
+### 15.9 剩余风险（服务端 #170 未部署期间 / 上线后）
+
+1. **未部署期间**：start 回包没有 `requestId` → 一次 status 都不发、什么都不显示；这就是 15.7 里
+   「老服务端 0 次查询」那一行。回归风险是 0，但也拿不到任何退信信号。
+2. **部署后没配 webhook secret**：webhook 端点会 503，`deliveryFailed` 永远是 false → 提示永远不出现
+   （**方向安全**：不会误报「邮件没收到」）。真正的提示要等 `RESEND_WEBHOOK_SECRET` 配好、Resend 面板注册 webhook 之后。
+3. **45 秒窗口**：Resend 的 bounced 事件一般在秒级到达，但延迟超过 45 秒就错过了这一轮轮询 —— 不提示，
+   用户仍可手动重发；这是有意的上限（不为一个退信提示长期打请求）。
+4. **`requestId` 只在内存**：发出后 App 被杀 / 页面重挂，退信提示不会补 —— 用户重发即可；不落盘的代价是有意换来的（少一个可被探测的凭据）。
+5. **重发后提示行仍留着**：新邮件若正常到达，用户输入码就离开，提示行不挡路；它的语义是「没收到？这里重发」，
+   不是「这封一定没收到」。若要改成「重发后立刻消失」，冷却反馈就看不出来了。
+6. **重置密码这一条没接**：服务端 `reset/start` 也回 `requestId`（邮箱不存在时回随机 id），
+   本轮只按任务接「注册 + 游客升级」两个宿主；同一行验证码已经支持，下一轮把 `requestId` 传进去即可（判据无需改）。
+7. **手机号游客升级没有提示**：短信不走 Resend，没有退信回连；接口本来就不回 `requestId`。
+8. **验证用的是构造响应**：真 Resend webhook 的联调要等服务端 #170 合并部署后，用一个会永久退信的测试邮箱
+   走一遍「bounced → deliveryFailed=true → App 显示提示」；本轮无法替服务端验这一跳。
+

@@ -2217,6 +2217,20 @@ body `{ roles: [{ label, desc }] }`（**1~9 条**，见上面 `roles` 的铁则 
 与 auth.controller 的 `serializeAuthUser` 不是同一套。客户端在 `api/auth.ts` 里归一，
 不要让上层去认两种形状。
 
+#### 邮件退信回连（2026-12-02，server#170；**尚未部署**）
+
+| 方法 | 路径 | body → 返回 |
+|---|---|---|
+| POST | `/api/auth/email/register/start` | 回包多一位 `requestId`（= 那条 `OtpToken` 的 `_id`）。**老服务端没有这一位**，客户端必须整段跳过 |
+| POST | `/api/auth/email/reset/start` | 同样带 `requestId`；邮箱不存在时回一个**查不到的随机 id**（否则能靠“有没有 requestId”反推这个邮箱注册过没有） |
+| POST | `/api/auth/guest/upgrade/start`（email 模式） | 同样带 `requestId`；**phone 模式没有**（短信不走 Resend） |
+| GET | `/api/auth/email/otp/status?requestId=…` | `{ ok: true, deliveryFailed: boolean }`。**按 requestId 查，不按邮箱查**（按邮箱查等于给了一个“这个邮箱最近发过码没有”的探测器）；查不到 / 过期 / 已用掉一律 `false`；老服务端没有这个端点 → 404 |
+
+App 侧（2026-12-02）：发出后 15 / 30 / 45 秒各查一次，只有 `deliveryFailed === true` 才在验证码行下面
+显示「邮件可能没收到，点这里重发」；404 / 网络失败 / 非 200 / 没有 requestId 一律静默，不影响注册。
+规则只在 `data/otpStatus.ts` 一处，构建里 `check-otp-status.mjs` 实跑；客户端行为与降级矩阵见
+`docs/app-pivot-phase2.md` §15。
+
 ### 第三方登录回跳（含 App 深链）
 
 | 方法 | 路径 | 说明 |

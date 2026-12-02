@@ -139,6 +139,11 @@ export default function AuthPanel({ next = "/", onDone, compact = false, showBro
   const [emailFlow, setEmailFlow] = useState<"register" | "reset">("register");
   const [cooldown, setCooldown] = useState(0);
   /**
+   * 这一次发码的退信查询凭据（服务端 #170 的 requestId）。**只在内存里**：它是查「这一封邮件
+   * 退信没有」的钥匙，不落盘、不进日志；老服务端没有这一位 → null，验证码行整段不轮询。
+   */
+  const [otpRequestId, setOtpRequestId] = useState<string | null>(null);
+  /**
    * 能力位说 false、服务端实际要求验证码（403 OTP_REQUIRED）时置位：本次会话改走两步式。
    * ★ 这是「探到的旧结论 vs 服务端真开着」那一种不一致的兜底 —— 不能把错误吞掉只留一句红字，
    *   用户会以为这台服务器坏了；切到发码那一步他还能继续把号注册完。
@@ -188,6 +193,8 @@ export default function AuthPanel({ next = "/", onDone, compact = false, showBro
     setSent(false);
     setCode("");
     setOtpRequired(false);
+    // 换登录方式 = 换一件事：上一轮发码的 requestId 不能再拿去查新流程的退信
+    setOtpRequestId(null);
   }
 
   async function sendCode() {
@@ -205,7 +212,9 @@ export default function AuthPanel({ next = "/", onDone, compact = false, showBro
         if (!email.trim()) throw new Error(t`请填邮箱`);
         if (!username.trim()) throw new Error(t`请填用户名`);
         if (password.length < 6) throw new Error(t`密码至少 6 位`);
-        await emailRegisterStart({ username: username.trim(), email: email.trim(), password });
+        // ★ 回包里的 requestId 只交给验证码行轮询退信（老服务端没有 → 传 null，整段跳过）。
+        const out = await emailRegisterStart({ username: username.trim(), email: email.trim(), password });
+        setOtpRequestId(out.requestId ?? null);
       } else {
         if (!email.trim()) throw new Error(t`请填邮箱`);
         await emailResetStart(email.trim());
@@ -272,6 +281,7 @@ export default function AuthPanel({ next = "/", onDone, compact = false, showBro
         setOtpRequired(true);
         setSent(false);
         setCode("");
+        setOtpRequestId(null);
         setErr(registerErrorText(e));
       } else {
         fail(e, method === "email" && emailFlow === "register");
@@ -467,6 +477,7 @@ export default function AuthPanel({ next = "/", onDone, compact = false, showBro
                       setNote("");
                       // 换页签 = 换一件事：上一轮撞出来的 OTP_REQUIRED 不应该带到重置密码上
                       setOtpRequired(false);
+                      setOtpRequestId(null);
                     }}
                     aria-pressed={emailFlow === f}
                     className={`rounded-full px-3 py-1 transition ${
@@ -596,6 +607,7 @@ export default function AuthPanel({ next = "/", onDone, compact = false, showBro
                 sent={sent}
                 disabled={busy}
                 onEnter={onEnterKey}
+                requestId={otpRequestId}
               />
             </>
           )}

@@ -298,9 +298,39 @@ function readOtpAuth(res: { token?: string; user?: OtpUser }): AuthResult {
   return { token: res.token, user: { _id: id, username: u?.username ?? "", email: u?.email, role: u?.role } };
 }
 
-/** POST /api/auth/email/register/start —— 只发码，不建号 */
-export async function emailRegisterStart(input: RegisterInput): Promise<void> {
-  await apiPost("/api/auth/email/register/start", input, { auth: false });
+/**
+ * 发码回包的退信回连凭据（服务端 ideahub-server#170，2026-12-02；**尚未部署**）。
+ * ★ 老服务端没有 requestId → 返回 `{}`，调用方据此整段跳过轮询（不弹错、不影响注册）。
+ */
+export interface EmailStartResult {
+  requestId?: string;
+}
+
+/** 从任意回包里取出可用的 requestId；形状不对一律当没有（判据只在 data/otpStatus 一处） */
+function readRequestId(res: { requestId?: unknown } | null | undefined): string | undefined {
+  return typeof res?.requestId === "string" && res.requestId.trim() ? res.requestId : undefined;
+}
+
+/**
+ * POST /api/auth/email/register/start —— 只发码，不建号。
+ * 回包带 `requestId` 时由界面拿去轮询退信状态（GET /email/otp/status），老服务端忽略。
+ */
+export async function emailRegisterStart(input: RegisterInput): Promise<EmailStartResult> {
+  const res = await apiPost<{ requestId?: unknown }>("/api/auth/email/register/start", input, { auth: false });
+  const requestId = readRequestId(res);
+  return requestId ? { requestId } : {};
+}
+
+/**
+ * GET /api/auth/email/otp/status?requestId=… —— 这一封验证码邮件退信了没有。
+ * ★ 只认 start 回包里那张 requestId，**不按邮箱查**（按邮箱查等于给了一个账号探测器）。
+ * ★ 老服务端没有这个端点 → 404；调用方按 data/otpStatus.otpStatusOutcomeOf 静默停掉。
+ * ★ 回包形状不在这里判：`deliveryFailed` 只认严格 true，判据也只有一处。
+ */
+export async function emailOtpStatus(requestId: string): Promise<{ deliveryFailed?: unknown }> {
+  return apiGet<{ deliveryFailed?: unknown }>(`/api/auth/email/otp/status?requestId=${encodeURIComponent(requestId)}`, {
+    auth: false,
+  });
 }
 
 /** POST /api/auth/email/register/verify —— 验码通过才真正建号并登录 */
@@ -408,10 +438,20 @@ export interface GuestUpgradeStartInput {
   phone?: string;
 }
 
-/** 发绑定验证码（游客 → 正式；服务端校验目标是否已被别的账号占用） */
-export async function guestUpgradeStart(input: GuestUpgradeStartInput): Promise<{ cooldown?: number }> {
-  const res = await apiPost<{ cooldown?: number }>("/api/auth/guest/upgrade/start", input);
-  return { ...(typeof res.cooldown === "number" ? { cooldown: res.cooldown } : {}) };
+/**
+ * 发绑定验证码（游客 → 正式；服务端校验目标是否已被别的账号占用）。
+ * ★ 邮箱模式与注册共用同一套 OtpToken，服务端#170 起回包也带 `requestId`
+ *   （手机模式没有——短信没有 Resend 退信这回事），有就交给验证码行轮询。
+ */
+export async function guestUpgradeStart(
+  input: GuestUpgradeStartInput,
+): Promise<{ cooldown?: number; requestId?: string }> {
+  const res = await apiPost<{ cooldown?: number; requestId?: unknown }>("/api/auth/guest/upgrade/start", input);
+  const requestId = readRequestId(res);
+  return {
+    ...(typeof res.cooldown === "number" ? { cooldown: res.cooldown } : {}),
+    ...(requestId ? { requestId } : {}),
+  };
 }
 
 export interface GuestUpgradeVerifyInput extends GuestUpgradeStartInput {
