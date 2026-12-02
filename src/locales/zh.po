@@ -574,6 +574,10 @@ msgstr "‹ 重新框"
 msgid "（{0}）"
 msgstr "（{0}）"
 
+#: src/components/auth/OtpCodeField.tsx
+msgid "（{cooldown}s 后可重发）"
+msgstr "（{cooldown}s 后可重发）"
+
 #. 进度行尾巴上那一串提示（出片 / 铸卡 / 重画共用）：括起来接在进度句后面（英文前面留一个空格）
 #: src/ai/real.ts
 msgid "（{joined}）"
@@ -36686,6 +36690,10 @@ msgstr "那扇门后面是什么"
 #: src/components/guide/tours.tsx
 msgid "那颗按钮只是把配方铺到出片那一屏，<0>钱要到那边点生成才扣</0>。 有角色位的模板会先领你去给人偶挂卡。"
 msgstr "那颗按钮只是把配方铺到出片那一屏，<0>钱要到那边点生成才扣</0>。 有角色位的模板会先领你去给人偶挂卡。"
+
+#: src/components/auth/OtpCodeField.tsx
+msgid "邮件可能没收到，点这里重发"
+msgstr "邮件可能没收到，点这里重发"
 
 #: src/data/danmaku.ts
 msgid "邮包比人还高哈哈哈"

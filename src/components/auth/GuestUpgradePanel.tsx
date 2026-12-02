@@ -42,6 +42,11 @@ export default function GuestUpgradePanel({ next, done, onDone }: GuestUpgradePa
   const [nick, setNick] = useState("");
   const [code, setCode] = useState("");
   const [cooldown, setCooldown] = useState(0);
+  /**
+   * 这一次发码的退信查询凭据（服务端 #170 的 requestId）。**只在内存里**，不落盘。
+   * 手机模式没有（短信不走 Resend）；老服务端 / 老短信通道 → null，验证码行不轮询。
+   */
+  const [otpRequestId, setOtpRequestId] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -95,6 +100,8 @@ export default function GuestUpgradePanel({ next, done, onDone }: GuestUpgradePa
     try {
       const out = await guestUpgradeStart({ mode, ...(mode === "email" ? { email: email.trim() } : { phone: phone.trim() }) });
       setCooldown(out.cooldown && out.cooldown > 0 ? out.cooldown : OTP_RESEND_SEC);
+      // 邮箱模式才有 requestId（与注册共用同一套 OTP token / 退信状态端点）
+      setOtpRequestId(out.requestId ?? null);
       setNote(t`验证码已发出，10 分钟内有效`);
     } catch (e) {
       fail(e);
@@ -201,6 +208,8 @@ export default function GuestUpgradePanel({ next, done, onDone }: GuestUpgradePa
                 setErr("");
                 setNote("");
                 setCode("");
+                // 换邮箱 / 手机 = 换一个收件目标，上一轮的 requestId 不能再用
+                setOtpRequestId(null);
               }}
               aria-pressed={mode === m}
               className={`flex-1 rounded-lg py-2 text-sm transition ${mode === m ? "bg-brand font-semibold text-ink" : "text-slate-400"}`}
@@ -254,6 +263,7 @@ export default function GuestUpgradePanel({ next, done, onDone }: GuestUpgradePa
         sending={sending}
         cooldown={cooldown}
         disabled={busy}
+        requestId={otpRequestId}
       />
 
       {err && <div className="text-xs leading-relaxed text-danger-300">{err}</div>}
