@@ -7,6 +7,8 @@
 > `FlyCloud.tsx`（挂载点）、`matchCam.ts`（相机 + 黑幕）、`moonGeometry.ts`（飞行轨迹 / 横滚）、
 > `WindowLook.tsx`（贴图化点 + 夜空淡出 + 平贴图预热）、`WindowSplat.tsx`（**每点 stagger** + 穿窗淡出）、
 > `TableScene.tsx`（把横滚真的转到相机上）。
+
+> **后续状态（2026-12-18）**：本文记录时 `window-moon-deep.spz` 尚未接线、走廊为 6 层；2026-11-27 后续 `gs-tunnel-log.md` 已接入夜档深空并改为 12 层。当前实现与资源预算以 `gs-tunnel-log.md` 为准，本文旧读数保留为历史记录。
 >
 > 资产（agent-63 同一分支提交）：`window-moon-full.spz` / `window-sea-full.spz`（整图 26 万点，大厅底表）、
 > `window-moon-deep.spz`（夜间 24 m 深空副本，**本版没接线**）；点云廊用旧的两份 12 万点
