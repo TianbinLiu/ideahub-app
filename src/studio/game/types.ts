@@ -132,7 +132,7 @@ export interface EntryTally {
  *
  * ★ 为什么放在 state 里、不放在结算回执里：一局 6 期的段分要**累加**成最终排行，
  *   而清算之后 `entries` 会被 beginRound 清掉（作品只在"本期"有意义）—— 不在这一拍记账，
- *   下一期就再也算不出前几期的分了。联机局暂时也走这一份本机账本（服务端还没有这些字段，见 store 的 TODO）。
+ *   下一期就再也算不出前几期的分了。联机账本同样由本机 state 承载，数据由服务端 `settlement.phaseScores` 更新。
  */
 export interface PhaseScoreEntry {
   playerId: string;
