@@ -1,16 +1,17 @@
-# App 转向 · 阶段 2：游戏启动 + 游客登录 + 直接进大厅
+# App 转向 · 阶段 2：游戏启动 + 游客登录 + 直接进大厅（2026-11 实施快照）
 
 > 2026-11-29 · 分支 `feat/app-boot-guest` · 基线 main `0cad5b00`（阶段 1 已 merge）
 > 设计正本：[`docs/app-pivot-plan.md`](app-pivot-plan.md) §C2 / §D。本文只记**落地了什么、量到多少、和方案差在哪、怎么验的**。
 > 阶段 2 的边界：启动入口、登录/游客、方向、创意工坊 / 我的横屏、游客受限入口。
 > **对局规则 / 计分 / 阶段机、两场景、穿窗时间线、匹配逻辑一个字节都没动**（`check-game-*` 全绿）。
 
+> **现行状态（2026-12-18）**：本文记录阶段 2 当时的实现与验收，部分游客能力已被后续产品设置收紧。当前游客仅能浏览视频，不能进大厅/对局、生成 AI 或使用额度/游戏券（线上 `guests.play=false`）；游客升级仍沿用同一账号 id。注册 OTP 已在生产开启，App 2.90 已发布；Resend webhook #170 已部署，但生产 signing secret 尚未配置，退信提示暂不可用。下文旧快照保留作历史记录。
+
 ---
 
 ## 1. 结论（一两句话）
 
-打开 App 不再是竖屏视频流：**横屏游戏加载页（品牌 + 看板娘 + 进度）→ 登录/注册窗口（游客优先）→ 横屏工坊大厅**。
-游客「以游客身份开始」一键进大厅，能玩、能存本机；发布 / 社交 / 充值 / 跨设备由统一提示卡挡下并给升级入口。
+本文当时记录的目标路径为：横屏游戏加载页 → 登录/注册窗口 → 横屏工坊大厅；当时的游客能力描述是历史快照，现行限制见本文顶部状态说明与 §13。
 除「手机入口 → 竖屏首页及其分区页面」外，方向统一锁横屏（启动 / 登录 / 大厅 / 对局 / 工坊 / 我的）；
 创意工坊与我的改成横屏宽屏版式（左导航 / 资料 + 右内容）。启动入口有一条**可回滚的开关**，关掉即与今天完全一致。
 
@@ -54,7 +55,7 @@
 | 过期提示 | 服务端 `created:true` 且本机 `guestSeenBefore()` = 旧游客过期后重建新账号 → 轻提示「旧数据找不回」；本机游客不走这条（没有服务端过期这回事） |
 | 退出 | 退出登录回 `/start`（不是竖屏首页）；`guestKey` 保留，下次点游客回到同一身份。清除本机游客数据 = 系统「清除应用数据」（v1 不另做按钮） |
 
-- 服务端契约（server 仓 agent-89，PR #166 `feat/guest-accounts`，**尚未 merge / 部署**）：
+- 服务端契约（server 仓 agent-89，PR #166 `feat/guest-accounts`；撰写本文时尚未 merge / 部署，后于 2026-11-29 合并部署）：
   `created` / `guestExpiresAt` / `guestUpgrade` / `409 ACCOUNT_TAKEN` / `409 USERNAME_TAKEN` / 写操作 403 `GUEST_FORBIDDEN`。
   App 侧对这些码的展示在 `GuestUpgradePanel.fail()` 一处。
 - 老服务端 / capabilities 读不到：`guestEnabled=false` → 启动窗口**不摆游客按钮**（不偷偷退成本机游客），
@@ -148,10 +149,7 @@
 
 ## 8. 剩余风险（尤其与服务端 guest / 绑定的对接点）
 
-1. **服务端游客接口尚未部署**：server PR #166（`feat/guest-accounts`）CI 绿但**没 merge**。生产包连的是
-   `https://api.ideahubs.org`，老服务端 capabilities 没有 `guestEnabled` → **启动窗口不摆游客按钮**（按设计降级），
-   正式登录照旧。要等 server 合并 + 部署后，游客按钮才会在生产出现；**App 不需要再改**。
-   本轮验收因此用离线包（本机游客）完成，**在线游客 / 绑定路径没有端到端证据**。
+1. **历史阻塞（已解除）**：本节验收时 server PR #166 尚未合并；它随后已合并部署，线上 `guestEnabled` 已可用。当前游客能力仍以线上 `guests` 矩阵为准，`play=false`，所以游客不能进入大厅/对局。
 2. **绑定接口路径**：`api/auth.ts` 按 server 最终契约实现（`upgrade/start`、`upgrade/verify` 无 challengeId，
    verify 再带 mode + 目标 + username + password；`ACCOUNT_TAKEN` / `USERNAME_TAKEN` 已接文案）。
    若 server 合并时字段有变，只改 `api/auth.ts` 一处；`data/account.guestUpgradeVerify` 里留了 **TODO**：
@@ -631,9 +629,9 @@
 ## 14. 阶段 2.3（2026-11-30 夜）：服务端注册加固第二层 —— App 支持 OTP 注册
 
 > 分支 `feat/app-otp-register` · 基线 main `8dde52b0`（#601 之后）。
-> 服务端 `ideahub-server#169` 已合并（capabilities 新增 `registerRequiresOtp`，默认 false）。
+> 服务端 `ideahub-server#169` 已合并（capabilities 新增 `registerRequiresOtp`）；生产现已开启该能力位，见本文顶部状态说明。
 > 本轮只动「注册」一条线：**读能力位 / 注册页签两种形态 / 错误映射 / 抽出共用的验证码行**；
-> 游客闸、对局、大厅、发布与 AI 生成一个字节没改；**没有打开生产环境的 OTP 开关**（那是部署决策）。
+> 游客闸、对局、大厅、发布与 AI 生成一个字节没改；**当时没有打开生产环境的 OTP 开关**（那是部署决策）。
 
 ### 14.1 结论（五句话）
 
@@ -784,10 +782,12 @@
 9. **顺序不可单方面改**：两步式第一步带用户名/密码是因为 `/email/register/start` 的契约；
    若产品坚持「先邮箱后账号名」，要先改服务端 start 端点，再改 App 与本节。
 
-## 15. 阶段 2.4（2026-12-02）：「邮件可能没收到」提示（服务端 #170，未部署）
+## 15. 阶段 2.4（2026-12-02）：「邮件可能没收到」提示（服务端 #170）
+
+> **后续状态（2026-12-18）**：#170 已合并并部署；App 2.90 已发布。生产 `RESEND_WEBHOOK_SECRET` 尚未配置，因此 endpoint 暂回 503，`deliveryFailed` 退信提示尚不能触发。不要按下面的“未部署”快照判断当前代码状态。
 
 > 分支 `feat/otp-status-ui` · 基线 main `803d0283`（2.90 版本线，在 `8dde52b0` 之后）。
-> 服务端 [ideahub-server#170](https://github.com/TianbinLiu/ideahub-server/pull/170) **未合并、未部署**：
+> 本文记录当时服务端 [ideahub-server#170](https://github.com/TianbinLiu/ideahub-server/pull/170) **尚未合并、部署**：
 > 本轮只接 App 侧契约，并保证老服务端上**完全静默**——没有部署服务端、没有改生产 env、
 > 没有打开 `REGISTER_REQUIRE_OTP`，注册主流程与对局一个字节没动。
 
@@ -803,7 +803,7 @@
 6. 没有 `requestId`（老服务端）/ 404 / 网络失败 / 非 200：一律静默。404 当场停，其余按计划下一拍再查；
    一个错误字符都不上屏。
 
-### 15.2 契约（服务端 #170，未部署；App 只消费）
+### 15.2 契约（服务端 #170；App 只消费）
 
 | 端点 | 回包 / 用途 |
 |---|---|
@@ -908,11 +908,11 @@
 - 改动文件：`src/data/otpStatus.ts`（新）、`scripts/check-otp-status.mjs`（新）、
   `src/{api/auth.ts,data/account.ts,components/auth/OtpCodeField.tsx,components/auth/AuthPanel.tsx,components/auth/GuestUpgradePanel.tsx}`、
   `src/locales/{zh,en}.po`、`package.json`、`docs/api-contract.md`、本文件。
-- **没做**：没部署服务端 #170、没改生产 env、没打开发信开关 / `REGISTER_REQUIRE_OTP`、没打印 token / 验证码。
+- **当时没做**：本轮未部署服务端 #170、未改生产 env、未打开生产发信开关 / `REGISTER_REQUIRE_OTP`、未打印 token / 验证码。
 
-### 15.9 剩余风险（服务端 #170 未部署期间 / 上线后）
+### 15.9 剩余风险（历史兼容性与当前状态）
 
-1. **未部署期间**：start 回包没有 `requestId` → 一次 status 都不发、什么都不显示；这就是 15.7 里
+1. **当时未部署期间（历史）**：start 回包没有 `requestId` → 一次 status 都不发、什么都不显示；这就是 15.7 里
    「老服务端 0 次查询」那一行。回归风险是 0，但也拿不到任何退信信号。
 2. **部署后没配 webhook secret**：webhook 端点会 503，`deliveryFailed` 永远是 false → 提示永远不出现
    （**方向安全**：不会误报「邮件没收到」）。真正的提示要等 `RESEND_WEBHOOK_SECRET` 配好、Resend 面板注册 webhook 之后。
