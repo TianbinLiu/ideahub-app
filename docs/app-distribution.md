@@ -183,6 +183,8 @@ CI 是绿的、仓库看着也正常，只有所有已安装用户的「检查�
 
 ## GitHub 不可用时的直发（`--local`，2026-11-16 起）
 
+> **后续状态（2026-12-18）**：GitHub 已恢复；server `main` 已包含本地清单支持（`APP_MANIFEST_LOCAL`），2.90 已走正常 GitHub Release。`--local` 保留为备用通道。生产 `APP_MANIFEST_LOCAL` 当前是否开启、2.90 是否设置了 `minVersionCode` 均待主人确认；不要从本节历史记录推断生产配置。
+
 GitHub 账号被停用期间（`git fetch` 403、服务器上 `git ls-remote` 也是 `Repository not found`），
 `gh` 那几步全走不通 —— 建 Release、打 tag 都做不了，而「已装的用户能不能收到更新」只取决于
 **清单与包到没到位**。这一条通道把清单改成**直接放镜像机**，服务端 `APP_MANIFEST_LOCAL=1` 时读它
@@ -205,10 +207,7 @@ npm run release -- --local --dry   # 只检查，不发布
 - 这一版**没有 GitHub Release、也没有 tag**：按 tag 回溯源码的路暂时断着。第 0 步只能核
   「工作区干净 + HEAD 是最后一次 fetch 到的 `origin/main` 的后代」，**它不等于**「包是从某个 tag 出的」。
 - `--withdraw` 用不了（它要把 Release 标成 pre-release）：发错了只能**涨版本号重发**。
-- 服务器那处改动是在 GitHub 停用期间**直接改在生产上**的（备份 `src/routes/appRelease.routes.js.bak-20261116`，
-  对应的本地 commit 在 server 仓、还没推）。GitHub 恢复后：先把 server 那条改动合进 `main` 并部署，
-  再照旧走不带 `--local` 的路径。`deploy.sh` 的 `git reset --hard origin/main` 会把这处直接改的补丁冲掉 ——
-  冲掉之后清单回到 GitHub 上游，那时 GitHub 已经能用，不会 503。
+- **历史部署记录**：服务器那处改动曾在 GitHub 停用期间直接落在线上；后续已由 `c200faf` / `feef4d0` 合入 server `main` 并部署。当前 GitHub Release 路径可用；生产是否仍启用 `APP_MANIFEST_LOCAL` 尚待确认。
 
 ★ 为什么要有它（2026-11-10 ~ 11-16 的真事）：GitHub 被停用后服务端拉不到上游，进程一重启内存缓存就空了，
 `/api/app/latest.json` 一直 503 —— 而 App 的检查更新失败是**静默**的，所有老用户几天里一个更新提示都没收到，

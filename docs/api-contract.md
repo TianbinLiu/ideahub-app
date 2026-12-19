@@ -1,5 +1,7 @@
 # 分支视频 · 服务端 API 契约（v1）
 
+> **联机经典回合口径（2026-12-18）**：App 单机是 8 回合（第 1、2 回合事件）；server 联机经典仍在第 2/4/6 回合结算后发事件且无 8 回合上限。主人决定暂保留差异，是否对齐待产品决策；不得把单机规则当成联机契约。
+
 接入 `ideahub-server`（Express 5 + MongoDB + JWT）。所有响应遵循既有约定：
 成功 `{ ok: true, ... }`，失败 `{ ok: false, message }`；鉴权用 `requireAuth` / `optionalAuth`。
 挂载点：`app.use("/api/branch", require("./routes/branchVideo.routes"))`。

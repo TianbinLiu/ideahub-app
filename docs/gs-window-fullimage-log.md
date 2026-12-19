@@ -8,6 +8,8 @@
 > `feat/gs-flythrough-dissolve` 的那次代码提交改，本文档只记路径）。截图/一次性脚本在 `.tmp-gs-full/`
 > （**不提交**）。
 
+> **后续状态（2026-12-18）**：本文记录时 `window-moon-deep.spz` 尚未接线；后续 `gs-tunnel-log.md` 已接入夜档深空，并从 `prune-app-assets` 裁剪名单移除。当前资源状态以该文及 `src/studio/scene/flyCorridor.ts` 为准。
+
 ## 0. 一句话结论
 
 | 问题 | 结论 |
