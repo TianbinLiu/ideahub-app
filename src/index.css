@@ -410,25 +410,6 @@ canvas {
   transition: transform 150ms ease-out, box-shadow 150ms ease-out, background-color 150ms ease-out;
 }
 
-/* 等匹配的雷达：conic-gradient 扇面 + mask 裁成一圈。不单开 Canvas（为一圈动画不值一块画布）。 */
-@keyframes lobby-radar-sweep {
-  to { transform: rotate(360deg); }
-}
-.lobby-radar {
-  background: conic-gradient(from 0deg, rgb(56 189 248 / 0) 0deg, rgb(56 189 248 / 0) 250deg, rgb(56 189 248 / 0.6) 360deg);
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 4px));
-  mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 4px));
-  animation: lobby-radar-sweep 2.4s linear infinite;
-}
-/* 雷达中心的呼吸光：只呼吸 box-shadow 的扩散，不动位置 */
-@keyframes lobby-radar-glow {
-  0%, 100% { box-shadow: 0 0 0 0 rgb(56 189 248 / 0.28); }
-  50% { box-shadow: 0 0 0 6px rgb(56 189 248 / 0); }
-}
-.lobby-radar-glow {
-  animation: lobby-radar-glow 2.4s ease-in-out infinite;
-}
-
 /* 复制成功浮字：往上飘 12px 再淡出（一次性 1.2s，与 RoomScreen 的 1.4s 停留配套） */
 @keyframes lobby-copy-pop {
   0% { opacity: 0; transform: translateY(6px); }
@@ -495,8 +476,6 @@ canvas {
      ★ 复制浮字**不能**写 animation: none —— 它靠动画自己走完把透明度带到 0，
        停掉的话那行字会一直挂着（与上面弹幕那条同一个理由）。 */
   .lobby-mode-card { transition: none !important; }
-  .lobby-radar,
-  .lobby-radar-glow { animation: none !important; }
   .lobby-copy-pop { animation-name: lobby-copy-fade !important; }
 
   /* 对局内 P0（2026-11-24）：横幅 / 玩家面板**不做入场位移**（内容照旧，瞬间到位）、
